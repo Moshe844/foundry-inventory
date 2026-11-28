@@ -1,12 +1,13 @@
 'use strict';
-const ledger=require('../accounting/postgres-ledger'),{createHash}=require('node:crypto');
+const ledger=require('../accounting/postgres-ledger'),{createHash}=require('node:crypto'),exactQuantity=require('../domain/exact-quantity');
 // Large quantity and lot receipts share a balanced journal header, retaining
 // an exact asset line, movement and source row for every receipt. Lot identity
 // remains on the canonical stock movement. Measured receipts (2.25 m) share it
 // too: each keeps its own exact asset line, so the books are identical, and a
 // parallel stock lane reserves exactly one journal per batch. Counts and
 // serials retain their individual posting contract.
-function batchQuantity(value){try{return require('../domain/exact-quantity').safeNumber(value,{precision:6,positive:true})>0;}catch{return false;}}
+// Called once per row: a require() here cost about 6 s per 150,000 rows.
+function batchQuantity(value){try{return exactQuantity.safeNumber(value,{precision:6,positive:true})>0;}catch{return false;}}
 async function post(client,ctx,plan,values,options={}){
  const valued=values.filter(v=>v.totalCostMinor>0),groups=[],ordinary=[];
  const canBatch=plan.recordsValid>=5000&&plan.transformations.importMode!=='set';
