@@ -109,6 +109,21 @@ async function renewWebhooks({ credentials, webhookUrl }) {
     if (error.status === 404) return registerWebhooks({ credentials: {
       ...credentials, subscriptionId: null, subscriptionExpiresAt: null,
     }, webhookUrl });
+    // Graph also refuses to extend a subscription it no longer serves, for example
+    // one whose notifications failed while StockChief was unreachable (HTTP 400
+    // after the 21-hour outage on 28 Nov 2026). Waiting for it to expire left the
+    // mailbox without instant alerts for hours. Remove it and start a fresh one:
+    // the fresh client state is the only one saved, so a notification the old
+    // subscription still sends is rejected, and if Graph refuses the new one too,
+    // that refusal is the error reported. Authentication failures stay visible.
+    if (error.status === 400) {
+      try {
+        await graph(credentials, `/subscriptions/${encodeURIComponent(credentials.subscriptionId)}`, { method: 'DELETE' });
+      } catch { /* Already gone or unremovable: its old client state is discarded below. */ }
+      return registerWebhooks({ credentials: {
+        ...credentials, subscriptionId: null, subscriptionExpiresAt: null,
+      }, webhookUrl });
+    }
     throw error;
   }
 }

@@ -5,7 +5,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 // A join planned on that estimate read every product once per SKU: a 60 s search
 // and a statement timeout in the parallel-saving check during a 150,000-row
 // import. Both now read each product at most once, whatever the statistics say.
-test('search, the stock table, the home stock total and the parallel-saving check read each product at most once while a new catalogue is unsampled',{timeout:240000},async t=>{
+test('search, the stock table, the home stock total, the plan limit check and the parallel-saving check read each product at most once while a new catalogue is unsampled',{timeout:240000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
  t.after(async()=>{await db.close();await cluster.stop();});
  await require('../../src/db/migrate-postgres').migratePostgres(db);
@@ -58,6 +58,12 @@ test('search, the stock table, the home stock total and the parallel-saving chec
    if(term==='SKU')assert.equal(result.results.filter(r=>r.type==='sku'||r.type==='variant').length,0);
    else assert(result.results.length>0,'search found '+term);
   }
+  // The plan limit check that every import runs counts the business's active SKUs.
+  // Joined through a business-wide product scan, it compared every SKU with every
+  // product of an unsampled catalogue (16-22 s for 50,000 SKUs, twice per import).
+  const entitlements=require('../../src/commercial/entitlements');
+  const limit=await entitlements.meterState(explaining('plan limit check '+mode,c,'inventory_capacity'),await entitlements.ownerScopeForWorkspace(c,ctx.workspaceId),'active_skus');
+  assert.equal(limit.used,products*perProduct+1);
  },{readOnly:true,isolation:'REPEATABLE READ',statementTimeoutMs:20000,jit:false});
  t.diagnostic(JSON.stringify({unsampledProducts:products,unsampledSkus:products*perProduct,repeatedNodes:shapes.length,shapes:shapes.slice(0,6)}));
 });

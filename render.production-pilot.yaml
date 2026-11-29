@@ -1,7 +1,9 @@
 # Sync is paused for this Blueprint. Do not run a Manual Sync without reviewing every
 # change: the shared settings group is maintained in the dashboard and differs from
-# this file. The Ohio services (stockchief-production-web-ohio, and the worker on
-# switch day) are created in the dashboard; the move plan is aws-move-plan.md (C:/tmp).
+# this file. Production runs on the Ohio services (stockchief-production-web-ohio and
+# stockchief-production-worker-ohio), created in the dashboard, with the database on
+# AWS; the move plan is aws-move-plan.md (C:/tmp). The retired Virginia database, web and
+# worker are deliberately not defined here, so a sync can never recreate them.
 previews:
   generation: off
 
@@ -40,63 +42,3 @@ projects:
                 value: resend
               - key: FOUNDRY_SUPPORT_EMAIL
                 value: support@stockchiefhq.com
-        databases:
-          - name: stockchief-production
-            databaseName: stockchief_production
-            region: virginia
-            # Matches the live database (upgraded in the dashboard). A Manual Sync with
-            # 0.5c-1g here would shrink and restart production's database.
-            plan: 1c-2g
-            postgresMajorVersion: "17"
-            diskSizeGB: 15
-            ipAllowList: []
-        services:
-          - type: web
-            name: stockchief-production-web
-            runtime: node
-            repo: https://github.com/Moshe844/foundry-inventory
-            branch: codex/production-pilot
-            region: virginia
-            plan: 1c-2g
-            autoDeployTrigger: off
-            buildCommand: npm ci --omit=dev
-            preDeployCommand: npm run db:apply:postgres
-            startCommand: exec node src/postgres-web-server.js
-            healthCheckPath: /healthz
-            maxShutdownDelaySeconds: 120
-            envVars:
-              - fromGroup: stockchief-production-runtime
-              - key: FOUNDRY_DATABASE_URL
-                fromDatabase:
-                  name: stockchief-production
-                  property: connectionString
-              - key: FOUNDRY_PROCESS_ROLE
-                value: web
-              - key: RESEND_API_KEY
-                sync: false
-              - key: FOUNDRY_FROM_EMAIL
-                sync: false
-          - type: worker
-            name: stockchief-production-worker
-            runtime: node
-            repo: https://github.com/Moshe844/foundry-inventory
-            branch: codex/production-pilot
-            region: virginia
-            plan: 1c-2g
-            autoDeployTrigger: off
-            buildCommand: npm ci --omit=dev
-            preDeployCommand: npm run db:apply:postgres
-            startCommand: exec node src/postgres-worker-server.js
-            maxShutdownDelaySeconds: 120
-            envVars:
-              - fromGroup: stockchief-production-runtime
-              - key: FOUNDRY_DATABASE_URL
-                fromDatabase:
-                  name: stockchief-production
-                  property: connectionString
-              - key: FOUNDRY_PROCESS_ROLE
-                value: worker
-              - key: RESEND_API_KEY
-                sync: false
-              - key: FOUNDRY_FROM_EMAIL
-                sync: false
