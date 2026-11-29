@@ -62,6 +62,7 @@ test('shipping: link Shippo, no new EasyPost, weight to rates from the order, an
 
   // Ship this order: weight in, packed parcel with rates out, nothing bought.
   await page.goto(base+'/orders/'+order.salesOrderId);
+  await page.getByLabel('Ship-from email',{exact:true}).fill('dispatch@example.test');
   await page.getByLabel('Parcel weight').fill('2.5');
   await Promise.all([page.waitForURL(new RegExp('/orders/'+order.salesOrderId+'#ship-now$')),page.getByRole('button',{name:'Get shipping rates'}).click()]);
   assert.match(await page.locator('body').innerText(),/Rates are ready/);assert(await page.getByRole('button',{name:'Buy label'}).isVisible());
