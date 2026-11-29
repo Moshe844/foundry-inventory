@@ -1,5 +1,5 @@
 'use strict';
-const {createHash}=require('node:crypto'),rows=require('./postgres-row-store'),{ValidationError}=require('../domain/errors');
+const {createHash}=require('node:crypto'),rows=require('./postgres-row-store'),{ValidationError}=require('../domain/errors'),exactQuantity=require('../domain/exact-quantity');
 const hash=value=>createHash('sha256').update(value).digest('hex');
 // A row may join a parallel stock lane when its batch writes only that SKU's
 // stock, cost and journal lines. A SKU this import creates qualifies the same
@@ -13,7 +13,8 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 // Measured stock (2.25 m) uses the same exact batch receipt as whole units,
 // and lane receipts add quantities exactly to six decimal places. A decimal
 // row must not send a whole million-row file back to one serial session.
-function lanePositive(value){try{return require('../domain/exact-quantity').safeNumber(value,{precision:6,positive:true})>0;}catch{return false;}}
+// Called once per row: a require() here cost about 6 s per 150,000 rows.
+function lanePositive(value){try{return exactQuantity.safeNumber(value,{precision:6,positive:true})>0;}catch{return false;}}
 function ordinaryStock(row){const p=row.parsed,created=!p.existingSkuId&&!p.existingItemId;
  const tracking=p.trackingMode==='quantity'?!p.lotCode&&!p.expiresAt:p.trackingMode==='lot'&&typeof p.lotCode==='string'&&p.lotCode.length>0;
  return Boolean((p.existingSkuId&&p.existingItemId||created)&&tracking
