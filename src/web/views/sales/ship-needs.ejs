@@ -17,7 +17,7 @@
   <% if (needs.from) { %>
     <div class="ship-needs__group"><p class="ship-needs__g">Ship from <%= needs.from.name %></p>
       <% if (!locals.canEditLocation) { %>
-        <p class="ship-now__warn">Only an owner can add this location's <%= needs.from.addressMissing ? 'address' : 'phone' %>. Ask them to add it, then get rates.</p>
+        <p class="ship-now__warn">Only an owner can add this location's <%= [needs.from.addressMissing?'address':null,needs.from.phoneMissing?'phone':null,needs.from.emailMissing?'shipping email':null].filter(Boolean).join(', ') %>. Ask them to add it, then get rates.</p>
       <% } else { %>
         <% if (needs.from.addressMissing) { %>
           <%- include('../partials/address-fields',{idPrefix:'ship-from-addr',target:'ship-from-address'}) %>
@@ -25,6 +25,9 @@
         <% } %>
         <% if (needs.from.phoneMissing) { %>
           <label class="ship-needs__f"><span>Ship-from phone <i aria-hidden="true">*</i></span><input name="shipFromPhone" type="tel" autocomplete="off" required aria-label="Ship-from phone"></label>
+        <% } %>
+        <% if (needs.from.emailMissing) { %>
+          <label class="ship-needs__f"><span>Ship-from email <i aria-hidden="true">*</i></span><input name="shipFromEmail" type="email" autocomplete="off" required aria-label="Ship-from email"></label>
         <% } %>
         <p class="hint">Saved on <%= needs.from.name %>, so you only enter this once.</p>
       <% } %>

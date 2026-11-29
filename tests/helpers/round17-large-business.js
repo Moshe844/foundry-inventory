@@ -19,9 +19,17 @@ async function fixture(t,{onProgress=()=>{},beforeStock,afterStock,trackFunction
   }
  }
  const imports=require('../../src/imports/postgres-service'),catalogueStarted=performance.now();
+ const finishDetails=async result=>{
+  if(!result.importedDetails)return;
+  const queue=require('../../src/operations/postgres-job-queue'),kind='import.save-source-details',handler=require('../../src/operations/postgres-runtime-handlers').create()[kind];
+  const done=await queue.processOne(db,{[kind]:handler},{owner:'round17-source-details'});
+  assert.equal(done?.id,result.importedDetails.jobId);assert.equal(done.status,'COMPLETED');
+  assert.equal((await queue.get(db,done.id,ctx.workspaceId)).result.state,'COMPLETE');
+ };
  const plan=await imports.analyse(db,ctx,{text:catalogue.join('\n'),filename:'round17-catalogue-no-stock.csv',allowModel:false,onProgress:p=>onProgress('catalogue-analysis',p)});
  assert.equal(plan.recordsInvalid,0);assert.equal(plan.recordsValid,50000);await imports.approve(db,ctx,plan.id,plan.integrityHash);const catalogResult=await imports.execute(db,ctx,plan.id,{onProgress:p=>onProgress('catalogue-execution',p)});assert(catalogResult.verified);
  const catalogueMs=performance.now()-catalogueStarted;
+ await finishDetails(catalogResult);
  assert.equal((await db.query('SELECT count(*)::int n FROM items WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,5000);assert.equal((await db.query('SELECT count(*)::int n FROM skus WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,50000);
  assert.equal((await db.query('SELECT count(*)::int n FROM movements WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
  const measured=(await db.query("SELECT item_id FROM skus WHERE workspace_id=$1 AND code='R17-4999-9'",[ctx.workspaceId])).rows[0];
@@ -40,6 +48,7 @@ async function fixture(t,{onProgress=()=>{},beforeStock,afterStock,trackFunction
  assert.equal(batchReconciliations,receiptBatches);assert.equal(finalCanonicalReconciliations,0);
  if(stockResult.stockLanes){assert.equal(stockResult.stockLanes,4);assert(receiptBatches>=75&&receiptBatches<=78);}else assert.equal(receiptBatches,75);
  const importBatchVerification={batchVerificationRows:150000,receiptBatches,batchReconciliations,finalCanonicalReconciliations,exactAtomicReceipts:true,paidCalls:0},stockImportMs=performance.now()-started;if(profiler)console.log(JSON.stringify({importQueryProfile:profiler.report()}));
+ const detailsStarted=performance.now();await finishDetails(stockResult);const sourceDetailsMs=performance.now()-detailsStarted;
  await afterStock?.(db);
  const actual=(await db.query(`SELECT (SELECT count(*)::int FROM suppliers WHERE workspace_id=$1) suppliers,(SELECT count(*)::int FROM balances WHERE workspace_id=$1) positions,(SELECT sum(on_hand)::text FROM balances WHERE workspace_id=$1) units,(SELECT sum(total_cost_minor)::text FROM accounting_inventory_cost_balances WHERE workspace_id=$1) value_minor`,[ctx.workspaceId])).rows[0];
  assert.deepEqual(actual,{suppliers:200,positions:150000,units:'1500000',value_minor:'300000000'});
@@ -52,6 +61,6 @@ async function fixture(t,{onProgress=()=>{},beforeStock,afterStock,trackFunction
  await db.query(`INSERT INTO stockchief_runtime.jobs(id,workspace_id,kind,status,available_at,idempotency_key,created_at,updated_at)
  SELECT 'round17-history-'||n,$1,'qualification.history','COMPLETED',0,'round17-history-'||n,now(),now() FROM generate_series(1,20000)n`,[ctx.workspaceId]);
  await db.query('ANALYZE stockchief_runtime.jobs');
- return {db,ctx,owner,email,password,locations,plan,stockPlan,catalogueMs,stockImportMs,additivePreviewPositionReads,importBatchVerification,imports,actual};
+ return {db,ctx,owner,email,password,locations,plan,stockPlan,catalogueMs,stockImportMs,sourceDetailsMs,additivePreviewPositionReads,importBatchVerification,imports,actual};
 }
 module.exports={fixture,warehouses};
