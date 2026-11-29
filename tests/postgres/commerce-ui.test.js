@@ -60,7 +60,13 @@ test('real Chromium runs PostgreSQL purchasing, receiving, supplier money, custo
     assert.match(page.url(),/\/suppliers\/sup_/);
     const supplierPageText=await page.locator('main').innerText();
     assert.match(supplierPageText,/Boot Supply/);assert.match(supplierPageText,/Setup/);
-    await page.getByRole('button',{name:'Link a product'}).click();await page.locator('#link-product select[name="skuId"]').selectOption(item.skuIds[0]);
+    await page.getByRole('button',{name:'Link a product'}).click();
+    // Supplier product choices load by search (the async SKU picker, so large catalogues
+    // stay fast): search as a person does, then choose the exact SKU from the results.
+    const linkProduct=page.locator('#link-product');
+    await linkProduct.getByRole('searchbox',{name:'Search products'}).fill('Commerce Boot');
+    await linkProduct.locator('select[name="skuId"] option[value="'+item.skuIds[0]+'"]').waitFor({state:'attached'});
+    await linkProduct.locator('select[name="skuId"]').selectOption(item.skuIds[0]);
     await page.getByLabel('Supplier code').fill('SUP-BOOT-1');
     await page.getByLabel('How many per pack').fill('2');
     await page.getByLabel('Cost per unit').fill('8.00');

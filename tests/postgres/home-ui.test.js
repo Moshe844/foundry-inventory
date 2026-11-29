@@ -55,7 +55,9 @@ test('PostgreSQL Home leads with the owner briefing and never credits a human mo
     assert.match(response.text,/id="home-ask-title">Ask StockChief<\/h2>/);
     assert.match(response.text,/Needs you/);
     assert.match(response.text,/Sales this month/);
-    assert.match(response.text,/This week/);
+    // The work summary covers a rolling window and links to that same window of work history.
+    assert.match(response.text,/id="home-work-title">Past 7 days<\/h2>/);
+    assert.match(response.text,/href="\/autopilot\/history\?days=7"/);
     assert.match(response.text,/Not checked yet/);
     assert.doesNotMatch(response.text,/White Medium inventory changed/);
     assert.match(response.text,/\/home\.css\?/);
