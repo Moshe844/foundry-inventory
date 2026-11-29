@@ -2,6 +2,21 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const shipengine=require('../../src/shipping/providers/shipengine'),shippo=require('../../src/shipping/providers/shippo');
 
+test('ShipEngine sandbox uses polling and live webhook setup reconciles the v1 track event',async()=>{
+ const previous=global.fetch,requests=[];
+ global.fetch=async(url,init)=>{requests.push({url:String(url),method:init.method,body:init.body&&JSON.parse(init.body)});
+  return {ok:true,status:200,text:async()=>JSON.stringify(init.method==='POST'?{webhook_id:'engine-hook'}:[])};};
+ try{
+  const ctx={shipengineApiKey:'TEST_local_fixture'},url='https://example.test/shipping';
+  assert.equal((await shipengine.ensureWebhook(ctx,{testMode:true,url})).status,'POLLING');assert.equal(requests.length,0);
+  assert.equal((await shipengine.ensureWebhook(ctx,{testMode:false,url})).id,'engine-hook');
+  assert.equal(requests[0].url,'https://api.shipengine.com/v1/environment/webhooks');
+  assert.deepEqual(requests[1].body,{url,event:'track'});
+  global.fetch=async()=>({ok:true,status:200,text:async()=>JSON.stringify([{webhook_id:'existing-engine-hook',url,event:'track'}])});
+  assert.equal((await shipengine.ensureWebhook(ctx,{testMode:false,url})).id,'existing-engine-hook');
+ }finally{global.fetch=previous;}
+});
+
 test('PostgreSQL workers and web routes have the canonical provider registry without loading the legacy application',()=>{
   const registry=require('../../src/shipping/provider');
   for(const name of ['easypost','shipstation','shippo','shipengine'])assert.equal(registry.has(name),true,name+' is registered at the shared provider boundary');
