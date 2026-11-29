@@ -14,17 +14,19 @@ async function enqueue(database,ctx,connectorId,options={}){
 }
 async function schedule(client,options={}){
  const publicOrigin=origin(options.publicOrigin||require('../config').connections.publicOrigin);if(!publicOrigin)return {queued:0};
- const rows=(await client.query(`SELECT c.id,c.workspace_id,c.provider_type,c.authorized_by_user_id,s.connector_id AS setup_connector_id FROM workspace_connectors c
+ const rows=(await client.query(`SELECT c.id,c.workspace_id,c.provider_type,c.authorized_by_user_id,s.connector_id AS setup_connector_id,s.status AS setup_status FROM workspace_connectors c
    JOIN workspaces w ON w.id=c.workspace_id LEFT JOIN shipping_webhook_setups s ON s.workspace_id=c.workspace_id AND s.connector_id=c.id
-   WHERE c.provider_type IN ('easypost','shipstation','shippo') AND c.status='connected' AND c.paused_at IS NULL
-    AND w.deletion_requested_at IS NULL AND (s.connector_id IS NULL OR c.config::jsonb->>'shippingAccountMode' IS NULL) ORDER BY c.id LIMIT 100 FOR UPDATE OF c SKIP LOCKED`)).rows;
+   WHERE c.provider_type IN ('shipengine','easypost','shipstation','shippo') AND c.status='connected' AND c.paused_at IS NULL
+    AND w.deletion_requested_at IS NULL AND (s.connector_id IS NULL OR c.config::jsonb->>'shippingAccountMode' IS NULL
+     OR (c.provider_type='shipengine' AND s.status='PENDING')) ORDER BY c.id LIMIT 100 FOR UPDATE OF c SKIP LOCKED`)).rows;
  const database={query:(...args)=>client.query(...args),transaction:operation=>operation(client)};
  let queued=0;for(const row of rows){
   const store=require('../connections/postgres-credential-store'),held=await store.get(client,row.workspace_id,row.id,'provider');if(!held?.apiKey)continue;
   const mode=accounts.isTestKey(row.provider_type,held.apiKey)?'TEST':'LIVE';
   await client.query("UPDATE workspace_connectors SET config=(config::jsonb||jsonb_build_object('shippingAccountMode',$3::text))::text WHERE workspace_id=$1 AND id=$2",[row.workspace_id,row.id,mode]);
   if(!held.webhookSecret)await store.put(client,row.workspace_id,row.id,'provider',{...held,webhookSecret:require('node:crypto').randomBytes(32).toString('hex')});
-  if(!row.setup_connector_id){await enqueue(database,{workspaceId:row.workspace_id,actorId:row.authorized_by_user_id},row.id,{publicOrigin,generation:'automatic-initial'});queued++;}
+  const repairPending=row.provider_type==='shipengine'&&row.setup_status==='PENDING';
+  if(!row.setup_connector_id||repairPending){await enqueue(database,{workspaceId:row.workspace_id,actorId:row.authorized_by_user_id},row.id,{publicOrigin,generation:repairPending?'automatic-shipengine-v1':'automatic-initial'});queued++;}
  }return {queued};
 }
 async function run(database,job,options={}){

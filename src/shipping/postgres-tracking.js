@@ -6,7 +6,7 @@ async function schedule(client,{now=Date.now()}={}){
  await client.query(`INSERT INTO shipping_tracking_checks(workspace_id,shipment_id,next_check_at)
    SELECT s.workspace_id,s.id,$1 FROM sales_shipments s JOIN workspaces w ON w.id=s.workspace_id
    WHERE w.deletion_requested_at IS NULL AND s.label_status='PURCHASED' AND s.tracking_number IS NOT NULL
-    AND s.provider IN ('easypost','shipstation','shippo') AND s.status NOT IN ('CANCELLED','DELIVERED')
+    AND s.provider IN ('shipengine','easypost','shipstation','shippo') AND s.status NOT IN ('CANCELLED','DELIVERED')
    ON CONFLICT DO NOTHING`,[at]);
  const due=(await client.query(`SELECT c.*,s.provider FROM shipping_tracking_checks c JOIN sales_shipments s
    ON s.workspace_id=c.workspace_id AND s.id=c.shipment_id JOIN workspaces w ON w.id=s.workspace_id
@@ -34,3 +34,4 @@ async function check(database,job,options={}){
  }
 }
 module.exports={schedule,check};
+

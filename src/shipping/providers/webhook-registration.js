@@ -21,12 +21,13 @@ async function shippo(call,ctx,input){
  if(!row?.object_id)throw new ValidationError('Shippo did not confirm the webhook registration.');
  return {status:'CONNECTED',id:row.object_id};
 }
-async function shipstation(call,ctx,input){
+async function shipstation(call,ctx,input,event='track_event_v2'){
  if(input.testMode)return {status:'POLLING',reason:'ShipStation supports webhooks only in its live environment. Test shipments are checked automatically.'};
  const list=await call(ctx,'/environment/webhooks'),rows=Array.isArray(list)?list:list?.webhooks||[];
- const found=rows.find(row=>row.url===input.url&&row.event==='track_event_v2');
- const row=found||await call(ctx,'/environment/webhooks',{method:'POST',retries:0,body:{url:input.url,event:'track_event_v2'}});
+ const found=rows.find(row=>row.url===input.url&&row.event===event);
+ const row=found||await call(ctx,'/environment/webhooks',{method:'POST',retries:0,body:{url:input.url,event}});
  if(!row?.webhook_id)throw new ValidationError('ShipStation did not confirm the webhook registration.');
  return {status:'CONNECTED',id:row.webhook_id};
 }
 module.exports={easypost,shippo,shipstation};
+
