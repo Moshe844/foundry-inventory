@@ -158,13 +158,13 @@ async function suppliers(database, workspaceId) {
 async function customers(database, workspaceId) {
   const result=await database.query(`SELECT c.*,
       COALESCE(so.order_count,0)::integer AS order_count,
-      COALESCE(i.balance_minor,0)::bigint AS balance_minor,terms.kind AS terms_kind,terms.net_days,terms.credit_limit_minor,books.base_currency AS credit_currency
+      COALESCE(i.balance_minor,0)::bigint AS balance_minor,terms.kind AS terms_kind,terms.net_days,terms.credit_limit_minor,terms.deposit_percent,terms.deposit_minor,terms.deposit_currency,terms.hold_shipping,books.base_currency AS credit_currency
     FROM customers c
     LEFT JOIN LATERAL (SELECT COUNT(*) AS order_count FROM sales_orders so
       WHERE so.workspace_id=c.workspace_id AND so.customer_id=c.id) so ON true
     LEFT JOIN LATERAL (SELECT SUM(balance_minor) AS balance_minor FROM accounting_customer_invoices i
       WHERE i.workspace_id=c.workspace_id AND i.customer_id=c.id AND i.status IN ('OPEN','PARTIALLY_PAID')) i ON true
-    LEFT JOIN LATERAL (SELECT kind,net_days,credit_limit_minor FROM customer_payment_terms t WHERE t.workspace_id=c.workspace_id AND (t.customer_id=c.id OR t.customer_id IS NULL) ORDER BY (t.customer_id IS NULL),t.updated_at DESC,t.id DESC LIMIT 1) terms ON true
+    LEFT JOIN LATERAL (SELECT kind,net_days,credit_limit_minor,deposit_percent,deposit_minor,to_jsonb(t)->>'deposit_currency' AS deposit_currency,hold_shipping FROM customer_payment_terms t WHERE t.workspace_id=c.workspace_id AND (t.customer_id=c.id OR t.customer_id IS NULL) ORDER BY (t.customer_id IS NULL),t.updated_at DESC,t.id DESC LIMIT 1) terms ON true
     LEFT JOIN accounting_settings books ON books.workspace_id=c.workspace_id
     WHERE c.workspace_id=$1 AND c.record_state='ACTIVE'
     ORDER BY lower(c.name)`,[workspaceId]);

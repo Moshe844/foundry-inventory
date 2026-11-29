@@ -40,7 +40,7 @@
               <td class="cell-main">
                 <a class="cell-title" style="padding-left:<%= location.depth * 18 %>px" href="/inventory?location=<%= location.id %>"><%= location.depth ? '↳ ' : '' %><%= location.name %></a>
                 <% if (location.barcode) { %><span class="cell-sub">Scan code: <%= location.barcode %> · <a href="/warehouse/labels/location/<%= location.id %>">Print label</a></span><% } %>
-                <% if (location.note) { %><span class="cell-sub"><%= location.note %></span><% } %>
+                <% if (location.note) { %><span class="cell-sub"><%= helpers.ownerCardText(location.note) %></span><% } %>
                 <% if (!location.is_active) { %><span class="badge badge--muted">Archived</span><% } %>
               </td>
               <td data-label="Type"><span class="badge"><%= helpers.locationKindLabel(location.kind) %></span></td>

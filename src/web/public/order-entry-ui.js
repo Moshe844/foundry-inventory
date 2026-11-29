@@ -54,8 +54,9 @@
 
  /* Customer search in front of the native customer select. */
  const search=$('[data-ox-customer-search]'),combo=$('[data-ox-customer-combo]'),chip=$('[data-ox-customer-chip]');
- function customers(){return [...customer.options].filter(o=>o.value).map(o=>({id:o.value,name:o.textContent,email:o.dataset.email||'',phone:o.dataset.phone||'',address:o.dataset.address||'',orders:Number(o.dataset.orders||0)}));}
- function showCustomer(){const c=customers().find(x=>x.id===customer.value);combo.hidden=Boolean(c);chip.hidden=!c;if(!c)return;
+ function customers(){return [...customer.options].filter(o=>o.value).map(o=>({id:o.value,name:o.textContent,email:o.dataset.email||'',phone:o.dataset.phone||'',address:o.dataset.address||'',orders:Number(o.dataset.orders||0),paymentTerms:o.dataset.paymentTerms||'',creditLimit:o.dataset.creditLimit||''}));}
+ function showCustomer(){const c=customers().find(x=>x.id===customer.value);combo.hidden=Boolean(c);chip.hidden=!c;const terms=$('[data-ox-customer-terms]');terms.hidden=!c;if(!c)return;
+  $('[data-ox-payment-terms]').textContent=c.paymentTerms;$('[data-ox-credit-limit]').textContent=c.creditLimit;
   $('[data-ox-chip-initials]').textContent=initials(c.name);$('[data-ox-chip-name]').textContent=c.name;
   $('[data-ox-chip-contact]').textContent=[c.email,c.phone].filter(Boolean).join(' · ')||'No email or phone on file';
   $('[data-ox-chip-address]').textContent=c.address||'No saved address';

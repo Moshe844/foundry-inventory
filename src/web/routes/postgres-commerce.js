@@ -1004,7 +1004,7 @@ function createPostgresCommerceRouter(database,options={}){
     const paymentsReady=(await payments.availableProviders(database,req.ctx.workspaceId)).length>0
       ||Boolean((await paymentConnect.describe(database,req.ctx.workspaceId))?.connected);
     const shippingConnected=(await require('../../shipping/postgres-accounts').describeAll(database,req.ctx.workspaceId)).length>0;
-    return res.status(status).page('sales/entry',{shippingConnected,canConnectShipping:req.user?.role==='owner',title:quotation?'New quotation':editOrder?'Edit draft order':'New sales order',nav:'sales',customers,catalogue,locations:locations.rows,taxRates:taxRates.rows,currency,today:entryToday(req),form,formError,editOrder,quotation,operationKey:newId('order-form'),
+    return res.status(status).page('sales/entry',{shippingConnected,canConnectShipping:req.user?.role==='owner',title:quotation?'New quotation':editOrder?'Edit draft order':'New sales order',nav:'sales',customers:customers.map(c=>({...c,commercialSummary:require('../presentation/customer-commercial-summary').summary(c,currency)})),catalogue,locations:locations.rows,taxRates:taxRates.rows,currency,today:entryToday(req),form,formError,editOrder,quotation,operationKey:newId('order-form'),
       paymentsReady,canManagePaymentAccount:req.user?.role==='owner'});
   }
   const quotations=require('../../sales/postgres-quotes');
@@ -1128,7 +1128,9 @@ function createPostgresCommerceRouter(database,options={}){
     if(req.accepts(['html','json'])==='json'){
       // The order form fills email, phone and Ship to from this reply, so send what was saved.
       const saved=(await database.query('SELECT id,name,email,phone,shipping_address FROM customers WHERE workspace_id=$1 AND id=$2',[req.ctx.workspaceId,customer.id])).rows[0]||customer;
-      return res.status(201).json({ok:true,customer:{id:saved.id,name:saved.name,email:saved.email,phone:saved.phone,shipping_address:saved.shipping_address}});
+      const [terms,currency]=await Promise.all([require('../../sales/customer-commercial-terms').current(database,req.ctx.workspaceId,customer.id),entryCurrency(req)]);
+      const summary=require('../presentation/customer-commercial-summary').summary({...terms,terms_kind:terms?.kind,credit_currency:currency},currency);
+      return res.status(201).json({ok:true,customer:{id:saved.id,name:saved.name,email:saved.email,phone:saved.phone,shipping_address:saved.shipping_address,...summary}});
     }
     req.flash('success',`${customer.name} was added.`);
     return res.redirect(303,'/customers');

@@ -115,7 +115,7 @@ async function finishAuthorization(database,connection,actorId,result,authorizat
   return database.transaction(async(client)=>{
     const authorizer=(await client.query("SELECT role FROM users WHERE workspace_id=$1 AND id=$2 AND revoked_at IS NULL FOR UPDATE",[connection.workspace_id,actorId])).rows[0];
     if(authorizer?.role!=='owner')throw new AuthenticationError('The owner who started this connection no longer has permission to authorize it. Start again with a current owner.');
-    let accountingPilotEvidence=null,xeroCustomerEvidence=null,bigcommerceTestEvidence=null,bigcommerceCustomerEvidence=null;
+    let accountingPilotEvidence=null,xeroCustomerEvidence=null,quickbooksCustomerEvidence=null,bigcommerceTestEvidence=null,bigcommerceCustomerEvidence=null;
     if(options.enforceLaunchPolicy&&connection.provider_type==='bigcommerce'&&process.env.STOCKCHIEF_RUNTIME_ENV==='production'){
       await launchPolicy.assertWorkspaceConnection(client,'bigcommerce',{workspaceId:connection.workspace_id},{storeHash:result.accountId});
       const customers=require('./bigcommerce-customer-rollout');
@@ -128,6 +128,8 @@ async function finishAuthorization(database,connection,actorId,result,authorizat
       await launchPolicy.assertWorkspaceConnection(client,connection.provider_type,{workspaceId:connection.workspace_id});
       if(connection.provider_type==='xero'&&!launchPolicy.pilotAllowed('xero',{workspaceId:connection.workspace_id}))
         xeroCustomerEvidence=xeroCustomers.evidence(connection,actorId,result);
+      else if(connection.provider_type==='quickbooks'&&!launchPolicy.pilotAllowed('quickbooks',{workspaceId:connection.workspace_id}))
+        quickbooksCustomerEvidence=require('./quickbooks-customer-rollout').evidence(connection,actorId,result);
       else accountingPilotEvidence=require('./accounting-review-pilot').evidence(connection,actorId,result);
     }
     if(options.enforceLaunchPolicy&&connection.provider_type==='shopify'){
@@ -197,6 +199,7 @@ async function finishAuthorization(database,connection,actorId,result,authorizat
     if(bigcommerceTestEvidence){safeConfig.bigcommerceTestEvidence=bigcommerceTestEvidence;delete safeConfig.bigcommerceCustomerEvidence;}
     if(bigcommerceCustomerEvidence){safeConfig.bigcommerceCustomerEvidence=bigcommerceCustomerEvidence;delete safeConfig.bigcommerceTestEvidence;}
     if(accountingPilotEvidence)safeConfig.accountingPilotEvidence=accountingPilotEvidence;
+    if(quickbooksCustomerEvidence){safeConfig.quickbooksCustomerEvidence=quickbooksCustomerEvidence;delete safeConfig.accountingPilotEvidence;}
     if(xeroCustomerEvidence){safeConfig.xeroCustomerEvidence=xeroCustomerEvidence;delete safeConfig.accountingPilotEvidence;}
     if(connection.provider_type==='clover'&&result.credentials?.environment==='production'&&
       (result.credentials?.isBillable===false||result.credentials?.providerBillingFieldsOmitted===true))

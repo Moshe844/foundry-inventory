@@ -89,7 +89,7 @@
         <% if(['lost','damaged'].includes(p.problem)){ %><br><a href="/fulfilment/<%= p.shipmentId %>#claim-report">Carrier claim</a><% } %>
       </div></div>
       <% if(p.handled){ %><p class="t-muted">Marked handled.</p><% }else{ %>
-        <p><%= p.next %></p>
+        <p><%= helpers.ownerCardText(p.next) %></p>
         <% if(p.delayEmail && p.delayEmail.status === 'PREPARED'){ %><p><a href="/fulfilment/<%= p.shipmentId %>#delay-notice">Read the delay email</a></p><% } %>
         <% if(p.delayEmail && p.delayEmail.status === 'SENT'){ %><p class="t-muted">The customer was told it is late.</p><% } %>
         <% if(locals.canHandleParcels){ %>
@@ -597,7 +597,7 @@
       </div>
     </details>
   <% } else if (accounting.status === 'NEEDS_REVIEW' || accounting.status === 'FAILED') { %>
-    <div class="notice notice--warning"><div><strong>The shipment is complete, but Accounting still needs one decision.</strong><br><%= accounting.outcome.message || accounting.error_message %> Stock will not be changed again.</div><a class="btn btn--primary btn--sm" href="/accounting/review/<%= accounting.id %>">Review exact amounts</a></div>
+    <div class="notice notice--warning"><div><strong>The shipment is complete, but Accounting still needs one decision.</strong><br><%= helpers.ownerCardText(accounting.outcome.message || accounting.error_message) %> Stock will not be changed again.</div><a class="btn btn--primary btn--sm" href="/accounting/review/<%= accounting.id %>">Review exact amounts</a></div>
   <% } else if (accounting.status === 'WAITING') { %>
     <div class="notice"><strong>Accounting is processing this shipment.</strong> Refresh once if this remains here.</div>
   <% } else { %>
@@ -836,7 +836,7 @@
           : '' %></h2>
         <span class="t-xs t-muted">
           <%= money.invoices.map(function (invoice) { return invoice.invoice_number; }).join(', ') %><%
-            %><% if (money.dueDate) { %> · due <%= money.dueDate %><% } %>
+            %><% if (money.dueDate) { %> · due <%= helpers.shortDate(money.dueDate) %><% } %>
         </span>
       </div>
       <span class="spacer"></span>
