@@ -8,7 +8,10 @@ test('twenty thousand unfamiliar products use bounded canonical batches and reco
  const service=require('../../src/imports/postgres-service');const plan=await service.analyse(db,ctx,{text:csv,allowModel:false});assert.equal(plan.recordsValid,20000);await service.approve(db,ctx,plan.id,plan.integrityHash);
  let queries=0;const instrument=scope=>({...scope,query:(...args)=>{queries++;return scope.query(...args);},transaction:(fn,settings)=>scope.transaction(c=>fn({query:(...args)=>{queries++;return c.query(...args);}}),settings)});
  const measured={...instrument(db),withSessionLock:(key,fn)=>db.withSessionLock(key,scope=>fn(instrument(scope)))};
- const started=performance.now(),result=await service.execute(measured,ctx,plan.id);const elapsed=performance.now()-started;
+ const started=performance.now(),result=await service.execute(measured,ctx,plan.id);
+ // Big imports save their imported details in a background step; it is timed and counted here too.
+ assert.equal(result.importedDetails.state,'QUEUED');await require('../../src/imports/source-details').run(await require('../../src/operations/postgres-job-queue').get(db,result.importedDetails.jobId,ctx.workspaceId),measured);
+ const elapsed=performance.now()-started;
  assert(result.verified);assert.equal(result.itemsCreated,20000);assert.equal(result.skusCreated,20000);assert.equal(result.rowsImported,20000);
  assert(queries>0);assert(queries<6000,`Expected bounded operations, observed ${queries} database round trips`);
  const state=(await db.query(`SELECT (SELECT count(*) FROM items WHERE workspace_id=$1 AND base_code IS NOT NULL)::int AS codes,

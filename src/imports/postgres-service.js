@@ -642,22 +642,42 @@ async function analyseInner(database, ctx, input) {
     const executionIdentities=require('./postgres-execution-identities');
     if(!streaming){await rowStore.insert(client,ctx.workspaceId,plan.id,validated.rows,at);await executionIdentities.insertPage(client,ctx,plan,validated.rows,{productKey,variantKey});await executionIdentities.mark(client,ctx,plan);await input.onProgress?.({stage:'saving',processedRows:validated.rows.length,totalRows:validated.rows.length});await input.beforeCommit?.(client,plan);return;}
     const hash=integrityStream(plan),summary={...validated.summary},conflicts=new Map(),analysisBatchSize=sheet.rows.length>=5000?2000:500;
+    // The database saves one batch while this process checks the next. Taking turns
+    // left each idle half the time: checking is about a third of a live preview.
+    // Queries still run one at a time and in their original order on this one
+    // connection (`serial`), and checking yields between slices so the next queued
+    // query is sent the moment the previous one finishes.
+    let tail=Promise.resolve(),saving=null;
+    const serial=work=>{const next=tail.then(work);tail=next.catch(()=>{});return next;};
+    const yieldTurn=()=>new Promise(resolve=>setImmediate(resolve));
+    // Location answers and the default accounting currency belong to this
+    // one preview. Execution rechecks live stock, authority, prices and books.
+    // Other source facts are read only when a mapped column needs them.
+    const contextFor=rows=>serial(()=>workspaceContext(client,ctx.workspaceId,{...scopeRows(rows),shared:validationContext}));
+    let nextContext=contextFor(sheet.rows.slice(0,analysisBatchSize));
     for(let start=0;start<sheet.rows.length;start+=analysisBatchSize){
-      const sourceRows=sheet.rows.slice(start,start+analysisBatchSize);
-      // Location answers and the default accounting currency belong to this
-      // one preview. Execution rechecks live stock, authority, prices and books.
-      // Other source facts are read only when a mapped column needs them.
-      const batchContext=await workspaceContext(client,ctx.workspaceId,{...scopeRows(sourceRows),shared:validationContext});
-      const batch=validateRows({...sheet,rows:sourceRows},proposal.mappings,proposal,
-        {...batchContext,locations:validationContext.locations,locationByName:validationContext.locationByName,validationState:validationContext.validationState},input);
-      trackingSummary?.add(batch.rows);
-      for(const row of batch.rows)hash.append(row);
-      for(const key of Object.keys(summary))summary[key]=addExact(summary[key],batch.summary[key]);
-      for(const c of batch.conflicts)conflicts.set(c.text,{...c,count:(conflicts.get(c.text)?.count||0)+c.count});
-      await rowStore.insert(client,ctx.workspaceId,plan.id,batch.rows,at);
-      await executionIdentities.insertPage(client,ctx,plan,batch.rows,{productKey,variantKey});
-      await input.onProgress?.({stage:'saving',processedRows:Math.min(start+analysisBatchSize,sheet.rows.length),totalRows:sheet.rows.length});
+      const sourceRows=sheet.rows.slice(start,start+analysisBatchSize),batchContext=await nextContext,batchRows=[];
+      for(let part=0;part<sourceRows.length;part+=500){
+        const batch=validateRows({...sheet,rows:sourceRows.slice(part,part+500)},proposal.mappings,proposal,
+          {...batchContext,locations:validationContext.locations,locationByName:validationContext.locationByName,validationState:validationContext.validationState},input);
+        trackingSummary?.add(batch.rows);
+        for(const row of batch.rows){hash.append(row);batchRows.push(row);}
+        for(const key of Object.keys(summary))summary[key]=addExact(summary[key],batch.summary[key]);
+        for(const c of batch.conflicts)conflicts.set(c.text,{...c,count:(conflicts.get(c.text)?.count||0)+c.count});
+        await yieldTurn();
+      }
+      if(saving)await saving;
+      const following=sheet.rows.slice(start+analysisBatchSize,start+2*analysisBatchSize),processedRows=Math.min(start+analysisBatchSize,sheet.rows.length);
+      if(following.length)nextContext=contextFor(following);
+      saving=serial(async()=>{
+        await rowStore.insert(client,ctx.workspaceId,plan.id,batchRows,at);
+        await executionIdentities.insertPage(client,ctx,plan,batchRows,{productKey,variantKey});
+        await input.onProgress?.({stage:'saving',processedRows,totalRows:sheet.rows.length});
+      });
+      // Its failure is reported where it is awaited, never as an unhandled rejection.
+      saving.catch(()=>{});
     }
+    if(saving)await saving;
     plan.integrityHash=hash.finish();plan.recordsValid=summary.valid;plan.recordsInvalid=summary.invalid;plan.conflicts=[...conflicts.values()];
     plan.transformations.existingStockRows=summary.existingStockRows;
     if(trackingSummary)plan.transformations.trackingSummary=trackingSummary.finish(plan);

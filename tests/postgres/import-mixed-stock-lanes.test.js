@@ -15,7 +15,7 @@ test('mixed lot and ordinary imports run independent product lanes and resume ex
  assert.equal(plan.recordsValid,10000);assert.equal(plan.recordsInvalid,0);
  assert.equal((await db.query('SELECT bool_and(parallel_stock) eligible FROM import_execution_identities WHERE workspace_id=$1 AND import_id=$2',[ctx.workspaceId,plan.id])).rows[0].eligible,true);
  await imports.approve(db,ctx,plan.id,plan.integrityHash);
- const facts=require('../../src/domain/postgres-catalog-facts'),original=facts.saveManyInTransaction,pids=new Set();let release,interrupted=false;
+ const batchStep=require('../../src/imports/postgres-barcodes'),original=batchStep.apply,pids=new Set();let release,interrupted=false;
  const claims=[];
  const watch=target=>({...target,query:(sql,values)=>{if(sql.startsWith('SELECT * FROM import_execution_lanes ')&&sql.endsWith('FOR UPDATE'))claims.push(values[2]);return target.query(sql,values);},
   ...(target.transaction?{transaction:(fn,options)=>target.transaction(c=>fn(watch(c)),options)}:{}),
@@ -23,7 +23,8 @@ test('mixed lot and ordinary imports run independent product lanes and resume ex
   ...(target.withSharedSession?{withSharedSession:fn=>target.withSharedSession(c=>fn(watch(c)))}:{})});
  let timedOut=false;const gate=new Promise(resolve=>{release=resolve;}),timer=setTimeout(()=>{timedOut=true;release();},10000);
  let concurrentReceipt=false;
- facts.saveManyInTransaction=async(client,...args)=>{
+ // Every lane batch runs the barcode step inside its own transaction, so pausing it holds that lane's connection.
+ batchStep.apply=async(client,...args)=>{
   pids.add((await client.query('SELECT pg_backend_pid() pid')).rows[0].pid);
   if(pids.size===4&&!concurrentReceipt){concurrentReceipt=true;
    await db.transaction(c=>require('../../src/domain/postgres-inventory-engine').receiveManyInTransaction(c,ctx,[{skuId:f.item.skuIds[0],locationId:f.location.id,quantity:1,idempotencyKey:'ordinary-receipt-during-import'}]),{isolation:'READ COMMITTED'});
@@ -33,7 +34,7 @@ test('mixed lot and ordinary imports run independent product lanes and resume ex
  };
  try{
   await assert.rejects(imports.execute(watch(db),ctx,plan.id,{onProgress:p=>{if(p.stage==='processing'&&p.processedRows>0)interrupted=true;},beforeBatchCommit:()=>{if(interrupted&&claims.length>=4)throw new Error('simulated mixed-lane interruption');}}),/simulated mixed-lane interruption/);
- }finally{release();clearTimeout(timer);facts.saveManyInTransaction=original;}
+ }finally{release();clearTimeout(timer);batchStep.apply=original;}
  assert.equal(pids.size,4,'All four database sessions must actually apply independent mixed batches.');
  assert.equal(db.poolMetrics().max,5);assert.equal(concurrentReceipt,true,'The fifth connection must support ordinary stock work during the import.');
  assert.equal(Number((await db.query('SELECT on_hand FROM balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',[ctx.workspaceId,f.item.skuIds[0],f.location.id])).rows[0].on_hand),5);
