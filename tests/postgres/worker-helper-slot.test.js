@@ -23,6 +23,17 @@ test('a long account deletion no longer holds up emails, and a business never ru
    'system.email-send':Object.assign(async job=>{sent.push(job.id);return {sent:true};},{externalEffect:true}),
    'fixture.stock-count':Object.assign(async()=>({counted:true}),{externalEffect:true,workerLane:'bulk'})};};
 
+ await t.test('independent helper claims serialize each business and kind, including platform work',async()=>{
+  for(const scope of [workspaceId,null]){
+   const kind='fixture.concurrent-helper',key=randomUUID();
+   for(let n=0;n<12;n++)await jobs.enqueue(db,{workspaceId:scope,kind,idempotencyKey:key+'-'+n,priority:5});
+   const claims=await Promise.all(Array.from({length:12},(_,n)=>jobs.claim(db,{owner:'parallel-'+n,kinds:[kind],serialPerBusinessKind:true})));
+   const claimed=claims.filter(Boolean);assert.equal(claimed.length,1,'only one same-kind job may run for this business');
+   const next=await jobs.claim(db,{owner:'another-helper',kinds:[kind],serialPerBusinessKind:true});assert.equal(next,null);
+   await db.query("UPDATE stockchief_runtime.jobs SET status='COMPLETED',completed_at=now(),lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL WHERE kind=$1",[kind]);
+  }
+ });
+
  await t.test('before: one slot per lane, so the email waits for the deletion',async()=>{
   const deletion=(await jobs.enqueue(db,{workspaceId,kind:'developer.account-delete',idempotencyKey:'before-delete',priority:70})).job;
   worker=workers.start(db,{owner:'before',intervalMs:20,leaseMs:60000,handlers:scenario()});

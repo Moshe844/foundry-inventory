@@ -203,7 +203,7 @@ async function claim(database, options = {}) {
     : kinds && kinds.every(kind => !MAINTENANCE_KINDS.includes(kind)) ? 'priority, created_at, id'
       : 'CASE WHEN kind=ANY($3::text[]) THEN 50 ELSE priority END, created_at, id';
   const suppliedNow = options.now === undefined ? null : time(options);
-  if (!kinds || kinds.some(kind => !kind.startsWith('import.') && !GUARD_REQUIRED_KINDS.includes(kind))) {
+  if (options.serialPerBusinessKind !== true && (!kinds || kinds.some(kind => !kind.startsWith('import.') && !GUARD_REQUIRED_KINDS.includes(kind)))) {
     const ordinary = await claimOrdinary(database, options, { ordering, suppliedNow, kinds, leaseMs });
     if (ordinary.id) return hydrate(ordinary);
     if (!ordinary.needs_guarded_claim) return null;
@@ -217,6 +217,16 @@ async function claim(database, options = {}) {
     const candidate = await client.query(selectCandidate(ordering, '$1', options.serialPerBusinessKind === true), [now, kinds, MAINTENANCE_KINDS]);
     if (!candidate.rows.length) return null;
     const selected=candidate.rows[0];
+    if(options.serialPerBusinessKind === true){
+      // Separate slots can select different pending rows from the same snapshot.
+      // Serialize the business/kind decision, then recheck after taking the lock.
+      const locked=(await client.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS acquired',
+        [JSON.stringify(['jobs-serial',selected.workspace_id,selected.kind])])).rows[0].acquired;
+      if(!locked)return null;
+      const running=await client.query(`SELECT 1 FROM stockchief_runtime.jobs
+        WHERE workspace_id IS NOT DISTINCT FROM $1 AND kind=$2 AND status='RUNNING' LIMIT 1`,[selected.workspace_id,selected.kind]);
+      if(running.rows.length)return null;
+    }
     if(selected.kind.startsWith('import.')||['assistant.run-goal','assistant.run-codex-goal','assistant.run-codex-read'].includes(selected.kind)){
       const owner=(await client.query('SELECT owner_account_id FROM workspaces WHERE id=$1',[selected.workspace_id])).rows[0]?.owner_account_id;
       const lane=selected.kind.startsWith('import.')?'imports':'agents';
