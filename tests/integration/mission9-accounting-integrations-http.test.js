@@ -112,7 +112,7 @@ test('accounting authorization stays in a popup and its HTTPS callback does not 
     await signIn(agent, f.workspace.account.email);
     const page = await agent.get('/settings/connections');
     assert.doesNotMatch(page.text, /data-oauth-connect="quickbooks"/);
-    assert.match(page.text, /QuickBooks is not included in initial self-service launch/);
+    assert.match(plain(page.text), /QuickBooks self-service is awaiting Intuit approval/);
     const started = await agent.post('/settings/connections/connect').type('form').send({
       _csrf: csrfFrom(page.text), providerType: 'quickbooks', popup: '1',
     });
