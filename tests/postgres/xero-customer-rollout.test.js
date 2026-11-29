@@ -69,7 +69,7 @@ test('customer Xero Starter rollout: real consent on every plan, global capacity
   assert.equal((await entitlements.capabilityState(db,o.scope,'connections.accounting',{providerType:'quickbooks'})).enabled,qbAccess.enabled,'Xero must not change the existing QuickBooks plan decision');
   process.env.STOCKCHIEF_XERO_STARTER_CUSTOMERS_APPROVED='1';
   assert.notEqual(qbAccess.source,'xero_starter_customer');
-  await assert.rejects(service.beginAuthorization(db,o.ctx,{providerType:'quickbooks'},'https://customer.example.test'),/not included/);
+  await assert.rejects(service.beginAuthorization(db,o.ctx,{providerType:'quickbooks'},'https://customer.example.test'),/awaiting Intuit approval/);
   await assert.rejects(start(o,{requestedAuthority:'POST'}),/read-only/);
   const url=await start(o);assert(!url.searchParams.get('scope').split(' ').includes('accounting.manualjournals'));
   assert(!url.searchParams.get('scope').split(' ').includes('accounting.invoices'));
