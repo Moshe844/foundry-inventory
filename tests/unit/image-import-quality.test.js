@@ -3,7 +3,7 @@ const {GlobalFonts}=require('@napi-rs/canvas'),{readFileSync}=require('node:fs')
 // Use identical source glyphs on CI and Windows; keep exact source-value assertions.
 assert.ok(GlobalFonts.register(readFileSync(resolve(__dirname,'../../src/web/public/fonts/inter-latin.woff2')),'ImageQualityFixture'));
 
-test('conflicting numeric OCR reads use the original cell and retain review evidence',async()=>{
+for(const [cellValue,cellConfidence,expected] of [['7',96,'7'],['4',38,'2']])test('conflicting numeric OCR reads retain review evidence and select the stronger source: '+cellValue+'/'+cellConfidence,async()=>{
  const canvas=createCanvas(900,220);canvas.getContext('2d').fillStyle='#fff';canvas.getContext('2d').fillRect(0,0,900,220);
  const word=(text,x,y,width=70)=>({text,confidence:96,bbox:{x0:x,y0:y,x1:x+width,y1:y+20}});
  const header=[word('SKU',30,20),word('Product name',200,20,150),word('Quantity',600,20,90)];
@@ -12,12 +12,12 @@ test('conflicting numeric OCR reads use the original cell and retain review evid
   header,
   [word('FIXTURE-ROW',15,39,125)],
   [word('2',15,39,15)],
-  [word('7',10,10,20)]
+  [{...word(cellValue,10,10,20),confidence:cellConfidence}]
  ];
  const worker={async setParameters(){},async recognize(){assert(responses.length,'Unexpected additional OCR read');return {data:{blocks:[{paragraphs:[{lines:[{words:responses.shift()}]}]}]}};}};
  const table=await images.readStructuredTable(canvas,worker);
- assert.equal(table.rows[0].cells[2],'7');
- assert.deepEqual(table.rows[0].problems.find(p=>p.code==='image_number_uncertain')?.readings,['7','2','7']);
+ assert.equal(table.rows[0].cells[2],expected);
+ assert.deepEqual(table.rows[0].problems.find(p=>p.code==='image_number_uncertain')?.readings,['7','2',cellValue]);
  assert.equal(responses.length,0,'A numeric disagreement must re-read its source cell');
 });
 test('a light eighteen-pixel table retains names and eight unfamiliar SKU rows',{timeout:60000},async()=>{
