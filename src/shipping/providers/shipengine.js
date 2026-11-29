@@ -294,3 +294,5 @@ module.exports = {
   isConfigured, quote, buy, voidLabel, track, verifyEvent, readEvent,
   address, parcel, statusOf, readRate, call, carrierIds,
 };
+
+module.exports.ensureWebhook = (ctx,input)=>require('./webhook-registration').shipstation(call,ctx,input,'track');
