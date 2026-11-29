@@ -116,11 +116,13 @@ async function capabilityStates(database,scope,capabilities,options={}){
       [subscription.plan_id,keys])).rows);
   const xero=require('../connections/xero-customer-rollout');
   const xeroRead=options.providerType==='xero'&&access.canOperate&&await xero.permitsCapability(database,scope,subscription,'connections.accounting');
+  const quickbooks=require('../connections/quickbooks-customer-rollout'),quickbooksRead=options.providerType==='quickbooks'&&access.canOperate&&await quickbooks.permitsCapability(database,scope,subscription,'connections.accounting');
   return new Map(keys.map(capability=>{const definition=definitions.get(capability),override=overrides.find(row=>row.capability===capability),row=rows.find(row=>row.capability===capability);
     const state=override?{capability,definition,enabled:definition.readiness!=='DISABLED'&&Boolean(Number(override.enabled)),
       source:'override',override,subscription,access}:{capability,definition,enabled:definition.readiness!=='DISABLED'&&Boolean(row&&Number(row.enabled)),
       configuration:row?.configuration||{},source:'plan',subscription,access};
     if(xeroRead&&!override&&xero.READ_CAPABILITIES.has(capability)&&definition.readiness!=='DISABLED')Object.assign(state,{enabled:true,source:'xero_starter_customer'});
+    if(quickbooksRead&&!override&&quickbooks.READ_CAPABILITIES.has(capability)&&definition.readiness!=='DISABLED')Object.assign(state,{enabled:true,source:'quickbooks_self_service_customer'});
     return [capability,state];}));
 }
 

@@ -48,7 +48,7 @@
    <section class="ox-card" aria-labelledby="ox-h-customer">
     <div class="ox-card__h"><h2 id="ox-h-customer">Customer</h2><button class="ox-linkbtn" type="button" data-modal-open="new-order-customer">+ New customer</button></div>
     <div class="ox-card__b">
-     <select name="customerId" id="order-customer" class="ox-native" aria-label="Customer" tabindex="-1" required><option value="">Choose a customer</option><% customers.forEach(c=>{ %><option value="<%= c.id %>" data-email="<%= c.email||'' %>" data-phone="<%= c.phone||'' %>" data-address="<%= c.shipping_address||'' %>" data-orders="<%= c.order_count||0 %>" <%= form.customerId===c.id?'selected':'' %>><%= c.name %></option><% }) %></select>
+     <select name="customerId" id="order-customer" class="ox-native" aria-label="Customer" tabindex="-1" required><option value="">Choose a customer</option><% customers.forEach(c=>{ %><option value="<%= c.id %>" data-email="<%= c.email||'' %>" data-phone="<%= c.phone||'' %>" data-address="<%= c.shipping_address||'' %>" data-orders="<%= c.order_count||0 %>" data-payment-terms="<%= c.commercialSummary.paymentTerms %>" data-credit-limit="<%= c.commercialSummary.creditLimit %>" <%= form.customerId===c.id?'selected':'' %>><%= c.name %></option><% }) %></select>
      <div class="ox-combo" data-ox-customer-combo>
       <svg class="ox-combo__icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m14 14 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input class="ox-input" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ox-customer-list" aria-label="Search customers" placeholder="Search customers by name, email or phone" autocomplete="off" data-ox-customer-search>
@@ -59,6 +59,7 @@
       <div class="ox-chipcard__main"><strong data-ox-chip-name></strong><span data-ox-chip-contact></span><span data-ox-chip-address></span></div>
       <div class="ox-chipcard__links"><button class="ox-linkbtn" type="button" data-ox-customer-change>Change</button></div>
      </div>
+     <div class="ox-customer-terms" data-ox-customer-terms role="status" aria-live="polite" hidden><p><strong>Payment terms:</strong> <span data-ox-payment-terms></span></p><p><strong>Credit limit:</strong> <span data-ox-credit-limit></span></p></div>
      <div class="ox-grid2 ox-contact" data-ox-contact>
       <label class="ox-field"><span>Email for order updates</span><input type="email" name="customerEmail" id="order-customer-email" data-customer-field="email" value="<%= form.customerEmail??'' %>" placeholder="name@example.com"></label>
       <label class="ox-field"><span>Phone</span><input type="tel" name="customerPhone" data-customer-field="phone" value="<%= form.customerPhone??'' %>"></label>

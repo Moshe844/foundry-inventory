@@ -64,10 +64,36 @@ test('private production accounting consent preserves billing and existing grant
    assert.equal(await release.isOpen(db),true);
    const reconnect=await service.beginAuthorization(db,ctx,{providerType:provider,connectorId:connected.id},'https://app.example.test');
    const savedAllowlist=process.env[envKey];revokeOnVerification=true;
-   await assert.rejects(()=>complete(reconnect),/not included|private connection/);
+   await assert.rejects(()=>complete(reconnect),/not included|private connection|awaiting Intuit approval/);
    assert.deepEqual(await store.get(db,owner.workspaceId,connected.id,'provider'),originalGrant,'Revocation during OAuth must preserve the established grant');
    process.env[envKey]=savedAllowlist;revokeOnVerification=false;
    assert.deepEqual(await snapshot(),before);assert.equal(await release.isOpen(db),true);
+  });
+  await t.test('approved QuickBooks self-service needs no private workspace allowlist',async()=>{
+   process.env.STOCKCHIEF_QUICKBOOKS_SELF_SERVICE_CLIENT_ID='isolated-qb';
+   process.env.STOCKCHIEF_QUICKBOOKS_SELF_SERVICE_APPROVED='1';
+   const owner=await auth.createBusiness(db,{name:'Public QB owner',businessName:'Public QB customer',email:randomUUID()+'@example.test',password:'Accounting!'+randomUUID()});
+   await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,plan_version_id,status) VALUES($1,$2,'starter',(SELECT id FROM commercial_plan_versions WHERE plan_id='starter' AND status='ACTIVE' ORDER BY version_number DESC LIMIT 1),'ACTIVE')",[randomUUID(),owner.accountId]);
+   const ctx={workspaceId:owner.workspaceId,actorId:owner.userId,accountId:owner.accountId};
+   const capability=await require('../../src/commercial/entitlements').capabilityState(db,{accountId:owner.accountId,workspaceId:owner.workspaceId},'connections.accounting',{providerType:'quickbooks'});
+   assert.equal(capability.enabled,true);assert.equal(capability.source,'quickbooks_self_service_customer');
+   const before=(await db.query('SELECT to_jsonb(s) state FROM account_subscriptions s WHERE account_id=$1',[owner.accountId])).rows;
+   const started=await service.beginAuthorization(db,ctx,{providerType:'quickbooks'},'https://app.example.test');
+   const connected=await service.completeOAuth(db,'quickbooks',{state:new URL(started.redirectUrl).searchParams.get('state'),code:'isolated-code',realmId:'isolated-realm'},'https://app.example.test');
+   assert.equal(connected.status,'connected');assert.equal(connected.config.quickbooksCustomerEvidence.source,'QUICKBOOKS_SELF_SERVICE_V1');
+   assert.equal(connected.config.accountingPilotEvidence,undefined);assert.equal(await release.isOpen(db),true);
+   const configuration=connected.config;
+   await db.query('UPDATE workspace_connectors SET config=$2 WHERE id=$1',[connected.id,JSON.stringify({...configuration,quickbooksCustomerEvidence:{...configuration.quickbooksCustomerEvidence,workspaceId:'another-company'}})]);
+   assert.equal(await release.isOpen(db),false,'Another company cannot reuse customer qualification');
+   await db.query('UPDATE workspace_connectors SET config=$2 WHERE id=$1',[connected.id,JSON.stringify(configuration)]);
+   const sync=require('../../src/accounting/postgres-integration-sync');await sync.chooseAuthority(db,ctx,connected.id,'SHADOW');
+   await sync.shadow(db,ctx,connected.id,{readAccountingSnapshot:async()=>({currency:'USD',accounts:[]})},{},{asOf:'2026-11-28'});
+   assert.equal(await release.isOpen(db),true);
+   assert.deepEqual((await db.query('SELECT to_jsonb(s) state FROM account_subscriptions s WHERE account_id=$1',[owner.accountId])).rows,before);
+   process.env.STOCKCHIEF_QUICKBOOKS_SELF_SERVICE_APPROVED='0';
+   await assert.rejects(()=>service.beginAuthorization(db,ctx,{providerType:'quickbooks'},'https://app.example.test'),/awaiting Intuit approval/);
+   const preserved=await require('../../src/commercial/entitlements').capabilityState(db,{accountId:owner.accountId,workspaceId:owner.workspaceId},'accounting.sync',{providerType:'quickbooks'});
+   assert.equal(preserved.enabled,true,'Existing authorized reads survive an enrollment pause');
   });
   assert(calls>0);
  }finally{global.fetch=oldFetch;process.env={...environment};await db.close();await cluster.stop();}

@@ -108,7 +108,9 @@ main:has(> .ox), main:has(.ox[data-ox-page]) { background: #F4F6FB; }
 .ox-kpi__k { font-size: 13px; color: var(--ox-text-2); }
 .ox-kpi__n { font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--ox-text); }
 .ox-kpi__n.ox-amber { color: var(--ox-amber); }
-.ox-kpi__s { font-size: 12px; color: var(--ox-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ox-kpi__s { font-size: 12px; color: var(--ox-text-3); white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.ox-customer-terms { margin: 12px 0; color: var(--ox-text-2); overflow-wrap: anywhere; }
+.ox-customer-terms p { margin: 4px 0; }
 
 /* List */
 .ox-list { overflow: hidden; }

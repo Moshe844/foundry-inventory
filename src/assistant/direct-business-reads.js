@@ -62,6 +62,15 @@ async function balances(db,ctx,query){
 }
 // "Give me a table" with nothing else named means the answer just given.
 const asTableRequest=text=>/^(?:(?:i\s+(?:asked\s+for|want|need|said)|give\s+(?:me|it)|show\s+(?:me|it|this|that|them)|put\s+(?:it|this|that|them)|make\s+(?:it|this|that)|turn\s+(?:it|this|that)|display\s+(?:it|this|that)|send\s+(?:me|it))\s+)?(?:(?:it|this|that|them)\s+)?(?:(?:as|in|into|to)\s+)?(?:a\s+|an?\s+)?(?:proper\s+|real\s+|nice\s+)?(?:table|table\s+format|table\s+view)(?:\s+(?:please|instead|form|format))?[.!?]*$/i.test(text.trim());
+// Generic physical-quantity questions have no product to resolve. Keep this
+// anchored so named products, locations, availability and forecasts stay scoped.
+function inventoryTotalQuestion(text){
+ const value=text.replace(/\bon-hand\b/gi,'on hand').replace(/\s+(?:right now|currently|today|now|at the moment)$/i,'').trim();
+ const scope='(?:\\s+(?:in total|altogether|overall|across (?:all|my|our|the) (?:products|items|inventory|business)))?';
+ return new RegExp('^how many (?:total |stock |inventory )?units? (?:(?:do (?:i|we) have)(?: (?:on hand|in stock))?|(?:are )?(?:on hand|in stock))'+scope+'$','i').test(value)
+  ||new RegExp('^how much (?:stock|inventory) do (?:i|we) have(?: (?:on hand|in stock))?'+scope+'$','i').test(value)
+  ||new RegExp('^(?:what(?:\\x27s| is)|show(?: me)?|check|calculate) (?:(?:my|our|the|current) )?(?:total (?:stock|inventory)(?: units?)?|(?:total )?(?:on hand|in stock) (?:units?|total)|total units?(?: on hand| in stock)?)'+scope+'$','i').test(value);
+}
 function classify(message){const text=clean(message).replace(/^(?:please|can you|could you|would you)\s+/i,'').replace(/,?\s+and\s+how\s+much(?:\s+(?:each|in\s+total|(?:do|does)\s+(?:they|each(?:\s+one)?)\s+owes?(?:\s+(?:me|us))?))?$/i,'');if(!text||text.length>500||/[;\n]|\b(?:and then|after that|also|instead of)\b/i.test(text)||text.replace(/^and\s+/i,'').split(/\band\b/i).slice(1).some(standalone))return null;
  if(asTableRequest(text))return {kind:'as_table'};
  // "Same as last month for Acme" (job 53): only a repeat request, in any supported language.
@@ -69,6 +78,7 @@ function classify(message){const text=clean(message).replace(/^(?:please|can you
  // "Send Acme their statement" (job 81): only a statement request.
  const statement=require('../accounting/statement-request').askRequest(text);if(statement)return {kind:'customer_statement',...statement,text};
  const owed=balanceQuestion(text);if(owed)return owed;
+ if(inventoryTotalQuestion(text))return {kind:'summary'};
  if(/^(?:how many|(?:what(?:'s| is)\s+)?(?:the\s+)?(?:total\s+)?(?:number|count) of)\s+(?:(?:active|total|catalogue|catalog)\s+)*(?:products?|items?|skus?|variants?)(?:\s+(?:are there|do (?:i|we)(?:\s+currently)? have|in total|(?:are\s+)?(?:currently\s+)?in (?:(?:my|our|the|this)\s+)?(?:inventory|catalogue|catalog|business)(?:\s+in total)?))?(?:\s+(?:currently|right now|now|today|at the moment))?$/i.test(text))return {kind:'summary'};
  if(/^(?:(?:what(?:'s| is)|show(?: me)?|calculate|how much is)\s+)?(?:(?:my|our|the|total|current)\s+)*(?:inventory|stock)(?:\s+(?:book|total))?\s+(?:value|worth)(?:\s+(?:in total|today))?$/i.test(text)||/^how much (?:is|are) (?:my|our|the) (?:inventory|stock) worth$/i.test(text))return {kind:'valuation'};
  if(/^(?:draft|prepare|create)\s+(?:a\s+)?(?:po|purchase order)\s+for\s+(?:the\s+)?lowest(?:[- ]stock)?\s+(?:item|product)(?:\s+in\s+(?:my|our|the)\s+inventory)?$/i.test(text))return {kind:'lowest_po'};
