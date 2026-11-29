@@ -46,7 +46,7 @@ async function listHierarchy(database,workspaceId,{includeInactive=false,include
       FROM locations child JOIN tree ON child.parent_location_id=tree.id WHERE child.workspace_id=$1)
     SELECT tree.*${stockColumns}${includeStock&&stockByUnit?STOCK_BY_UNIT:''}
     FROM tree WHERE ($2::boolean OR is_active=1) ORDER BY sort_path`,[workspaceId,includeInactive]);
-  return result.rows;
+  return result.rows.map(row=>({...row,is_active:Number(row.is_active)}));
 }
 
 async function createLocationInTransaction(client,ctx,input){
