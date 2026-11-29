@@ -123,8 +123,10 @@ async function readDarkTable(canvas,worker){
         const left=Math.max(0,Math.floor(boundaries[index])),right=Math.min(body.width,Math.ceil(boundaries[index+1])),top=Math.max(0,Math.floor(rows[i].y-typical*.85)),height=Math.min(body.height-top,Math.ceil(typical*1.7)),cell=createCanvas((right-left)*2,height*2),cx=cell.getContext('2d');
         cx.fillStyle='#fff';cx.fillRect(0,0,cell.width,cell.height);cx.drawImage(body,left,top,right-left,height,0,0,cell.width,cell.height);
         await worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_LINE,tessedit_char_whitelist:'0123456789,.-+'});
-        const reading=words(await worker.recognize(cell.toBuffer('image/png'),{}, {blocks:true})).map(w=>w.text).join(' ');
-        if(valid(reading))grid[i][index]=reading;
+        const cellEvidence=words(await worker.recognize(cell.toBuffer('image/png'),{}, {blocks:true})),reading=cellEvidence.map(w=>w.text).join(' '),confidence=evidence=>evidence.length?Math.min(...evidence.map(w=>Number(w.confidence)||0)):0;
+        // A larger isolated crop can be less legible than the original column.
+        // Keep the stronger source reading and retain every disagreement for review.
+        if(valid(reading)&&(!valid(initial)||confidence(cellEvidence)>=confidence(rows[i].columnEvidence?.[index]||[])))grid[i][index]=reading;
         if(disagreement||valid(initial)&&valid(reading)&&initial!==reading)(rows[i].readingProblems||=[]).push({code:'image_number_uncertain',field,readings:[original,initial,reading].filter(Boolean),message:'Image readings disagree on this number. Confirm it against the original before approving.'});
       }
     }
