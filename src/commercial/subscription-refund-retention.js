@@ -149,12 +149,22 @@ async function retained(c,job){
  const r=(await c.query('SELECT r.*,f.status AS refund_status FROM commercial_subscription_refund_retention r JOIN commercial_stripe_refunds f ON f.id=r.refund_id WHERE r.refund_id=$1 AND r.account_id=$2 FOR UPDATE OF r',[job.payload.refundId,job.payload.accountId])).rows[0];if(!r)throw new ValidationError('This refund retention record is unavailable.');if(r.status==='PURGED')return {replayed:true};if(r.status!=='READ_ONLY'||r.refund_status!=='succeeded'||new Date(r.delete_after)>new Date()||new Date(r.refunded_at).getTime()+30*86400000>Date.now())throw new ValidationError('The refund and 30-day retention period must be confirmed before deletion.');
  return r;
 }
+// Planning and finishing a purge read every table that can refer to the
+// inventory, including whole tables other businesses keep writing to (the
+// cross-business link check). As SERIALIZABLE transactions those reads held
+// table-wide predicate locks for minutes, so on a live service any concurrent
+// serializable write elsewhere cancelled them: deleting a 1,000,000-SKU
+// inventory retried for hours and never started. Every row these steps change
+// is locked first (request, account, inventory), the batches between them
+// commit separately anyway, and the database guard still checks each batch, so
+// a consistent snapshot gives the same protection without the cancellations.
+const planSettings={isolation:'REPEATABLE READ',statementTimeoutMs:120000,retrySafe:true};
 async function ownedForPurge(c,r,workspaceId){const w=(await c.query('SELECT owner_account_id FROM workspaces WHERE id=$1 FOR UPDATE',[workspaceId])).rows[0];if(!w)return false;if(w.owner_account_id!==r.account_id)throw new ValidationError('An inventory owner changed before deletion.');await c.query("SELECT set_config('stockchief.purge_workspace',$1,true)",[workspaceId]);return true;}
 // Verify and plan in one transaction, remove rows in short batches, then finish
 // and record PURGED in one transaction. A retry repeats all three; the retained
 // refund state, not the batches, carries the authority between them.
 async function remove(db,job,options={}){
- const settings={isolation:'SERIALIZABLE',statementTimeoutMs:120000,retrySafe:true};
+ const settings=planSettings;
  const started=await db.transaction(async c=>{const r=await retained(c,job);if(r.replayed)return r;const plans=[];
   for(const workspaceId of r.workspace_ids)if(await ownedForPurge(c,r,workspaceId))plans.push([workspaceId,await preparePurge(c,workspaceId)]);
   return {plans};},settings);
@@ -164,4 +174,4 @@ async function remove(db,job,options={}){
   for(const workspaceId of r.workspace_ids)if(await ownedForPurge(c,r,workspaceId))await purgeWorkspace(c,workspaceId);
   await c.query("UPDATE commercial_subscription_refund_retention SET status='PURGED',purged_at=now() WHERE refund_id=$1",[r.refund_id]);return {deleted:r.workspace_ids.length};
  },settings);}
-module.exports={observe,cancel,remove,purgeWorkspace,preparePurge,purgeRowsInBatches};
+module.exports={observe,cancel,remove,purgeWorkspace,preparePurge,purgeRowsInBatches,planSettings};

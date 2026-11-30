@@ -72,7 +72,7 @@ const removeAccountRows=(c,accountId)=>removeLinkedRows(c,'public.accounts','id=
 async function request(c,requestId){const d=(await c.query('SELECT * FROM developer_account_deletions WHERE id=$1 FOR UPDATE',[requestId])).rows[0];if(!d)throw new NotFoundError('That account-removal request is unavailable.');if(d.status==='COMPLETED')return d;await admin(c,d.actor_account_id,{platformOwner:d.authority==='PLATFORM_OWNER'});if(d.environment!==(process.env.STOCKCHIEF_RUNTIME_ENV||'production'))throw new AuthorizationError('This deletion belongs to a different environment.');return d;}
 const purgeAuthority=(c,d,workspaceId)=>c.query("SELECT set_config('stockchief.runtime_environment',$2,true),set_config('stockchief.developer_purge_request',$1,true),set_config('stockchief.purge_workspace',$3,true)",[d.id,d.environment,workspaceId]);
 async function execute(db,requestId,options={}){
- const purge=require('../commercial/subscription-refund-retention'),settings={isolation:'SERIALIZABLE',statementTimeoutMs:120000,retrySafe:true};
+ const purge=require('../commercial/subscription-refund-retention'),settings=purge.planSettings;
  // 1. Verify the reviewed approval and take every refusal before any row is removed.
  const started=await db.transaction(async c=>{
  const d=await request(c,requestId);if(d.status==='COMPLETED')return {completed:true,replayed:true};
