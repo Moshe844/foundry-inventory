@@ -48,8 +48,13 @@ async function run(job,database,{provider=null,sourceTransport}={}){
  if(crypto.createHash('sha256').update(source.source_content).digest('hex')!==source.source_hash)throw Object.assign(new ValidationError('The saved file failed its integrity check. Upload the original again.'),{retryable:false});
  let lost=false,committing=false,progress={stage:'reading'},pending=Promise.resolve(),lastPublish=0;const leaseMs=120000;
  const publish=async()=>{if(!await database.query(`UPDATE stockchief_runtime.jobs SET result=CASE WHEN result->'sourceProgress' IS NULL OR COALESCE((result#>>'{sourceProgress,stageRank}')::int,-1)<$5 OR COALESCE((result#>>'{sourceProgress,stageRank}')::int,-1)=$5 AND COALESCE((result#>>'{sourceProgress,processedRows}')::int,-1)<=$6 THEN jsonb_build_object('sourceProgress',$4::jsonb) ELSE result END,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND status='RUNNING' AND result->>'committedPlan' IS NULL AND lease_expires_at>floor(extract(epoch FROM clock_timestamp())*1000) RETURNING id`,[ctx.workspaceId,job.id,job.leaseToken,JSON.stringify(progress),progress.stageRank??0,progress.processedRows??-1]).then(r=>r.rowCount))lost=true;};
- const heartbeat=async()=>{if(!await jobs.heartbeat(database,job.id,job.leaseToken,{leaseMs}))lost=true;};
- await heartbeat();const timer=setInterval(()=>{pending=pending.then(async()=>{await heartbeat();if(!lost&&!committing)await publish();}).catch(()=>{lost=true;});},2500);timer.unref();
+ // A renewal that answers "not yours" ends the attempt. One that could not reach
+ // the database (a connection that timed out while this worker was busy) is
+ // tried again on the next tick; only a lease left unrenewed for most of its
+ // length is treated as lost. Saving stays fenced by the lease token either way.
+ let confirmedAt=Date.now();
+ const heartbeat=async()=>{if(!await jobs.heartbeat(database,job.id,job.leaseToken,{leaseMs}))lost=true;else confirmedAt=Date.now();};
+ await heartbeat();const timer=setInterval(()=>{pending=pending.then(async()=>{await heartbeat();if(!lost&&!committing)await publish();}).catch(()=>{if(Date.now()-confirmedAt>leaseMs-30000)lost=true;});},2500);timer.unref();
  const assertLease=()=>{if(lost)throw Object.assign(new Error('The file-reading worker was interrupted before saving.'),{code:'source_lease_lost'});};
  try{
   const options=source.input_options,report=async value=>{progress={...progress,...value,stageRank:['queued','reading','matching','understanding','checking','saving'].indexOf(value.stage)};assertLease();if(Date.now()-lastPublish<750)return;lastPublish=Date.now();await publish();assertLease();};

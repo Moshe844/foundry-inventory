@@ -246,7 +246,9 @@ function reconcile(proposed, { columns, deterministic, confident, profilesByInde
  * @returns {Promise<{ mappings, detectedType, axisNames, ... }>}
  */
 async function proposeMappings(sheet, options = {}) {
-  const guess = fields.guessMappings(sheet.columns, sheet.rows);
+  // Profiled in slices: a million-row file otherwise held the worker for seconds here.
+  const guess = fields.guessMappings(sheet.columns, sheet.rows,
+    { profiles: await fields.profileColumnsInSlices(sheet.rows, sheet.columns.map((column) => column.index)) });
   const profilesByIndex = Object.fromEntries(guess.profiles.map((p) => [p.index, p]));
   const axisNames = {};
   for (const field of fields.VARIANT_FIELDS) {

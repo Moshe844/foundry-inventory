@@ -19,8 +19,21 @@ function accumulator(mappings,proposal,input={}){
  const key=codeKey(code),parts=options(row,mappings,proposal),name=codeKey(text(row,mappings.name)),signature=JSON.stringify(parts.map(p=>[codeKey(p.name),codeKey(p.value)]).sort());
  const group=groups.get(key)||{name,signature,complete:true,ambiguousName:false,multipleOptions:false};
  group.ambiguousName||=group.name!==name;group.multipleOptions||=group.signature!==signature;group.complete&&=parts.length>0;groups.set(key,group);}
- },finish(){const result=[];for(const [key,g] of groups)if(g.complete&&!g.ambiguousName&&g.multipleOptions)result.push(key);return result.sort();},close(){scratch?.close();}};
+ },finish(){const result=[];for(const [key,g] of groups)if(g.complete&&!g.ambiguousName&&g.multipleOptions)result.push(key);return result.sort();},
+ // The same read-back in slices; only this accumulator uses its scratch file, so pausing mid-iteration is safe.
+ async finishInSlices(slice=5000){const result=[];let seen=0;for(const [key,g] of groups){if(g.complete&&!g.ambiguousName&&g.multipleOptions)result.push(key);if(++seen%slice===0)await new Promise(resolve=>setImmediate(resolve));}return result.sort();},close(){scratch?.close();}};
 }
 function bases(sheet,mappings,proposal,input={}){const state=accumulator(mappings,proposal,{...input,boundedIdentity:sheet.rows.length>5000});try{state.add(sheet.rows);return state.finish();}finally{state.close?.();}}
+// Same answer as bases(), in slices that hand the event loop back between them.
+// A million-row file kept the one-CPU worker frozen here for 20+ seconds, long
+// enough for database connections opened meanwhile to time out and for the
+// reading job to give up its lease; emails and other jobs stalled as well.
+async function basesInSlices(sheet,mappings,proposal,input={},{slice=2000}={}){
+ const state=accumulator(mappings,proposal,{...input,boundedIdentity:sheet.rows.length>5000});
+ // Flat files and files without a code column have nothing to group; do not decode every row for nothing.
+ if(!state.finishInSlices||mappings.code===undefined){try{return state.finish();}finally{state.close?.();}}
+ try{for(let start=0;start<sheet.rows.length;start+=slice){state.add(sheet.rows.slice(start,start+slice));await new Promise(resolve=>setImmediate(resolve));}return state.finishInSlices?await state.finishInSlices():state.finish();}
+ finally{state.close?.();}
+}
 function derived(code,parts){return [code,...parts.map(p=>codeSlug(p.value))].filter(Boolean).join('-');}
-module.exports={options,bases,accumulator,derived};
+module.exports={options,bases,basesInSlices,accumulator,derived};
