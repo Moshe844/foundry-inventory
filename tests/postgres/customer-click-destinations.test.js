@@ -5,7 +5,7 @@ const purposeRoutes={
  'See what needs your attention':'/needs-you','Build a custom business report':'/reports/builder',
  'Check available stock':'/inventory/table','Propose an operating rule':'/reorder-rules',
  'Report a physical count':'/warehouse/counts/new','Add a supplier':'/suppliers/new',
- 'Books & accounting detail â€” for your accountant':'/accounting/books',
+ 'Books & accounting detail — for your accountant':'/accounting/books',
 };
 // Signed installation and cookie-bound connection steps are exercised by
 // shopify-public-install.test.js, including their required 400 responses.
@@ -57,8 +57,6 @@ test('required customer click gate visits page routes and detail families, block
   if(!response.headers()['content-type']?.includes('text/html')){evidence.push({page:target,kind:'data endpoint',status:response.status()});continue;}
   if(new URL(page.url()).pathname==='/login'){failures.push({page:target,error:'Unexpected login redirect'});continue;}
   const sourceUrl=page.url();await dismissOpenDialogs();const htmlText=await page.locator('body').innerText();assert(htmlText.trim().length>20,'Blank page '+target);
-  // Relative ages legitimately change when a source page is revisited. Match
-  // its link text without those time elements, retaining href/destination checks.
   const links=await page.locator('a[href]').evaluateAll(nodes=>nodes.filter(a=>{const r=a.getBoundingClientRect();if(!a.getClientRects().length||r.right<=0||r.left>=innerWidth||getComputedStyle(a).visibility==='hidden')return false;for(let p=a.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS'&&!p.open&&!p.querySelector('summary')?.contains(a))return false;return true;}).map(a=>{const stable=a.cloneNode(true);stable.querySelectorAll('time,.owner-outcomes__when').forEach(t=>t.remove());return {href:a.getAttribute('href'),dest:a.dataset.dest,download:a.getAttribute('download'),label:a.innerText.replace(/\s+/g,' ').trim(),identityLabel:stable.textContent.replace(/\s+/g,' ').trim(),nav:!!a.closest('nav,.sc-toolbar,[role=navigation]'),decision:!!a.closest('.ny-card,[data-home-suggestion],[data-home-section=needs]')};}));
   const askLinks=links.filter(a=>!a.nav&&/^\/ask(?:\?|$)/.test(a.href));if(!key.startsWith('/ask')&&askLinks.length>2)failures.push({page:target,error:'More than 2 non-navigation Ask links',count:askLinks.length});
   for(const link of links){if(!link.dest){failures.push({page:target,label:link.label,error:'Missing declared destination'});continue;}if(link.href==='#'){failures.push({page:target,label:link.label,error:'Dead # link'});continue;}if(link.decision&&/^\/ask(?:\?|$)/.test(link.href))failures.push({page:target,label:link.label,error:'Decision or suggestion points to generic Ask'});
