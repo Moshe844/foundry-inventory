@@ -9,7 +9,7 @@ function evidence(){const now=new Date(),start=new Date(now.getTime()-3600000),e
   sources:[source('render-observed','render',101),source('aws-observed','aws',202)],resources:[{id:'srv-cost-fixture',provider:'render',sourceIds:['render-observed']},{id:'db-cost-fixture',provider:'aws',sourceIds:['aws-observed']}],
   coverage:review.CATEGORIES.map(category=>({category,treatment:'COVERED',sourceIds:[['database','storage','backups','other'].includes(category)?'aws-observed':'render-observed'],rateReference:'Synthetic dated pricing evidence',usageReference:'Synthetic measured usage evidence'})),differences:[]};}
 async function resource(db,id){await db.query(`INSERT INTO commercial_resource_measurements(id,resource_id,runtime_kind,operation,started_at,finished_at,elapsed_microseconds,database_microseconds,database_queries,attribution,outcome) VALUES($1,$2,'web','isolated cost check',now(),now(),0,0,0,'SHARED','200')`,[randomUUID(),id]);}
-test('infrastructure evidence requires owner authority and reconciled current coverage; it never enables checkout',{timeout:240000},async t=>{
+test('infrastructure evidence requires owner authority and reconciled current coverage; separate checkout approvals are preserved',{timeout:240000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
  t.after(async()=>{await db.close();await cluster.stop();});await require('../../src/db/migrate-postgres').migratePostgres(db);
  const password='Isolated-owner!'+randomUUID(),auth=require('../../src/domain/postgres-auth-service'),owner=await auth.createBusiness(db,{name:'Owner',businessName:'Isolated costs',email:randomUUID()+'@example.test',password});

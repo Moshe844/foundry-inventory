@@ -291,7 +291,7 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
     req.flash('success','Evidence saved. Any remaining gaps must be resolved before verification.');res.redirect(303,'/commercial-admin/infrastructure-cost-review');}));
   router.post('/commercial-admin/infrastructure-cost-review/:id/verify',requireAccount,infrastructureOwner,asyncRoute(async(req,res)=>{
     await require('../../commercial/infrastructure-cost-review').approve(database,req.params.id,req.account.id,req.body);
-    req.flash('success','Infrastructure evidence verified. Checkout and other release approvals were not changed.');res.redirect(303,'/commercial-admin/infrastructure-cost-review');}));
+    req.flash('success','Infrastructure evidence verified. Existing checkout switches and release approvals now determine whether paid checkout can resume.');res.redirect(303,'/commercial-admin/infrastructure-cost-review');}));
   router.post('/commercial-admin/plans/:id',requireAccount,commercialAdmin,asyncRoute(async(req,res)=>{const monthly=Math.max(0,Math.round(Number(req.body.monthlyAmount||0)*100));
     const annual=Math.max(0,Math.round(Number(req.body.annualAmount||0)*100));const approved=req.body.packagingApproved==='1';
     const existing=(await database.query('SELECT * FROM commercial_plans WHERE id=$1',[req.params.id])).rows[0];

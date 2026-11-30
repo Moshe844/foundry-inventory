@@ -1,6 +1,7 @@
 <p><a href="/commercial-admin">← Commercial settings</a></p>
 <h1>Infrastructure cost review</h1>
-<p>Review dated provider totals, active resources, prices and measured usage. Provider estimates remain provisional. This review does not certify tenant profitability, accept a provider agreement, charge a customer, or enable checkout.</p>
+<p>Review dated provider totals, active resources, prices and measured usage. Provider estimates remain provisional. Verification resolves the infrastructure warning. If it is the final blocker and the existing checkout switches and approvals are enabled, paid checkout can resume.</p>
+<p>Complete the current-release readiness review before verifying this evidence. Verification preserves the separate checkout switches, economics/readiness approval records and plan prices. It does not certify tenant profitability or create a customer payment.</p>
 <div class="notice <%= current.status==='CURRENT'?'notice--ok':'notice--warn' %>">
  <strong><%= current.status==='CURRENT'?'Current owner-reviewed infrastructure evidence':current.status==='STALE'?'The verified evidence needs another review':'Infrastructure evidence has not been verified' %></strong>
  <% if(current.validation){ %><ul><% current.validation.gaps.forEach(function(gap){ %><li><%= gap %></li><% }); %></ul><% } %>
@@ -27,7 +28,7 @@
   <% if(review.id===reviews[0].id&&review.status==='DRAFT'&&review.validation.ready){ %>
    <form method="post" action="/commercial-admin/infrastructure-cost-review/<%= review.id %>/verify">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="evidenceHash" value="<%= review.evidence_hash %>">
-    <label><input type="checkbox" name="confirmed" value="yes" required> I reviewed these sources, prices, usage and the complete active-service inventory. Estimates are labelled and all differences are resolved.</label>
+    <label><input type="checkbox" name="confirmed" value="yes" required> I reviewed these sources, prices, usage and the complete active-service inventory. Estimates are labelled, all differences are resolved, and the current release is ready for checkout to resume if this is its final blocker.</label>
     <button class="rm-btn" type="submit">Verify this saved evidence</button>
    </form>
   <% } %>

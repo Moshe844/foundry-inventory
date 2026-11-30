@@ -4,9 +4,11 @@ The private Owner console provides `/commercial-admin/infrastructure-cost-review
 It saves an immutable draft before verification. A fresh Owner MFA session and
 explicit confirmation of the saved evidence hash are required for verification.
 Saving a draft does not clear a warning. Verification only resolves the
-infrastructure warning; it never changes checkout configuration, economics or
-readiness approvals, plan prices, customer allowances, provider contracts or
-customer invoices.
+infrastructure warning; it preserves checkout switches, economics/readiness
+approval records, plan prices, customer allowances and customer invoices. If
+this is the final blocker and the existing checkout approvals are enabled,
+paid checkout can resume. Complete the current-release readiness review before
+verifying the evidence; the confirmation explicitly includes that consequence.
 
 Use real provider billing/usage reports and the active service inventory.
 Provider estimates remain labelled `PROVIDER_ESTIMATE`; they are not imported
