@@ -20,9 +20,9 @@ test('unsampled purge starts with a partial committed batch and import validatio
  await db.transaction(async c=>{
   await c.query('CREATE TEMP TABLE items(id text PRIMARY KEY,workspace_id text,is_active integer,tracking_mode text,secondary_unit_label text) ON COMMIT DROP');
   await c.query('CREATE TEMP TABLE skus(id text PRIMARY KEY,workspace_id text,is_active integer,item_id text) ON COMMIT DROP');
-  await c.query('CREATE TEMP TABLE import_execution_identities(workspace_id text,import_id text,existing_sku_id text,product_key text,variant_key text) ON COMMIT DROP');
+  await c.query('CREATE TEMP TABLE import_execution_identities(workspace_id text,import_id text,row_number bigint,row_id text,existing_sku_id text,product_key text,variant_key text) ON COMMIT DROP');
   await c.query('CREATE TEMP TABLE import_catalogue_bindings(workspace_id text,import_id text,product_key text,variant_key text,sku_id text) ON COMMIT DROP');
-  await c.query("INSERT INTO items VALUES('product','target',1,'quantity',NULL);INSERT INTO skus VALUES('sku','target',1,'product');INSERT INTO import_execution_identities VALUES('target','import','sku','p','v')");
+  await c.query("INSERT INTO items VALUES('product','target',1,'quantity',NULL);INSERT INTO skus VALUES('sku','target',1,'product');INSERT INTO import_execution_identities VALUES('target','import',1,'row','sku','p','v')");
   const unsafe=()=>require('../../src/imports/postgres-stock-lanes').unsafeCatalogue(c,'target','import');
   assert.equal(await unsafe(),false);
   await c.query("UPDATE items SET workspace_id='other'");assert.equal(await unsafe(),true,'Foreign parent is never eligible for parallel stock writes');
