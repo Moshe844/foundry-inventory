@@ -342,12 +342,18 @@ function renewWhileRunning(database, job, options) {
   // requests can legitimately outlive the initial claim, so renew only this
   // attempt's live lease until its outcome has been recorded.
   const leaseMs = lease(options), intervalMs = Math.max(100, Math.min(5000, Math.floor(leaseMs / 3)));
-  let stopped = false, timer, failure = null, pending = Promise.resolve();
+  let stopped = false, timer, failure = null, pending = Promise.resolve(), confirmedAt = Date.now();
   const schedule = () => {
     timer = setTimeout(() => {
       pending = heartbeat(database, job.id, job.leaseToken, { ...options, leaseMs }).then(owned => {
         if (!owned) failure = Object.assign(new Error('The PostgreSQL worker lost its execution lease.'), { code: 'lease_lost' });
-      }).catch(error => { failure = error; }).finally(() => {
+        else confirmedAt = Date.now();
+      }).catch(error => {
+        // A renewal that could not reach the database is retried on the next
+        // tick while most of the lease remains; completion is fenced by the
+        // lease token and expiry, so a truly lost lease still cannot finish.
+        if (Date.now() - confirmedAt >= leaseMs - intervalMs) failure = error;
+      }).finally(() => {
         if (!stopped && !failure) schedule();
       });
     }, intervalMs);

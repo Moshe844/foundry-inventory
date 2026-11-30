@@ -24,3 +24,18 @@ test('an unavailable AI column reader preserves manual mapping without exposing 
  const result=await require('../../src/imports/mapping-service').proposeMappings(sheet,{provider,forceModel:true});
  assert.match(result.aiError,/AI column reader is unavailable/);assert.doesNotMatch(result.aiError,/CERTIFICATION/);assert(result.mappings);
 });
+test('family discovery in slices gives the same answer and hands the event loop back between slices',async()=>{
+ const mappings={code:0,name:1},proposal={variantColumns:[{name:'Size',index:2}]};
+ const rows=Array.from({length:10000},(_,i)=>({sourceRow:i+2,cells:['GROUP-'+i%500,'Product '+i%500,String(Math.floor(i/500))]}));
+ rows.push({sourceRow:10002,cells:['GROUP-499','Different name','Another']},{sourceRow:10003,cells:['GROUP-498','Product 498','']});
+ let turns=0,finished=false;const spin=()=>{turns+=1;if(!finished)setImmediate(spin);};setImmediate(spin);
+ const sliced=await identity.basesInSlices({rows},mappings,proposal,{},{slice:1000});finished=true;
+ assert.deepEqual(sliced,identity.bases({rows},mappings,proposal));assert.equal(sliced.length,498);
+ // A million-row file froze the one-CPU worker for 20+ s in one unbroken pass here.
+ assert(turns>=10,'other work ran between slices: '+turns);
+});
+test('files with nothing to group skip the row walk and still answer like the single pass',async()=>{
+ let reads=0;const rows=new Proxy(Array.from({length:3000},(_,i)=>({sourceRow:i+2,cells:['Item '+i,'SKU-'+i]})),{get(target,key,receiver){if(typeof key==='string'&&/^\d+$/.test(key))reads+=1;return Reflect.get(target,key,receiver);}});
+ assert.deepEqual(await identity.basesInSlices({rows},{code:1,name:0},{}),[]);assert.equal(reads,0,'a flat catalogue is not walked');
+ assert.deepEqual(await identity.basesInSlices({rows},{name:0,variant1:1},{axisNames:{variant1:'Size'}}),identity.bases({rows},{name:0,variant1:1},{axisNames:{variant1:'Size'}}));assert.equal(reads,0,'no code column, nothing to group');
+});

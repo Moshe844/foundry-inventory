@@ -345,11 +345,12 @@ function validateRows(sheet, mappings, proposal, context, input = {}) {
     defaultLocationId:defaultLocation?.id || null };
 }
 
-function unmappedNumericColumns(sheet,mappings){
+async function unmappedNumericColumns(sheet,mappings){
   if(mappings.quantity!==undefined)return [];
   const claimed=new Set(Object.values(mappings)),open=sheet.columns.filter((column)=>!claimed.has(column.index));
-  // One pass over the rows for every open column, not one pass per column.
-  const profiles=fields.profileColumns(sheet.rows,open.map((column)=>column.index));
+  // One pass over the rows for every open column, not one pass per column,
+  // in slices so a large file does not hold the worker.
+  const profiles=await fields.profileColumnsInSlices(sheet.rows,open.map((column)=>column.index));
   return open.filter((column,n)=>profiles[n].filled>0&&profiles[n].numericRate>=0.8).map((column)=>column.name);
 }
 
@@ -558,7 +559,7 @@ async function analyseInner(database, ctx, input) {
   await input.onProgress?.({stage:'checking',totalRows:sheet.rows.length,worksheets:parsedWorkbook.sheets.length});
   const streaming=sheet.rows.length>500;
   const sourceIdentity=require('./source-identity');
-  proposal.variantBases=sourceIdentity.bases(sheet,proposal.mappings,proposal,input);
+  proposal.variantBases=await sourceIdentity.basesInSlices(sheet,proposal.mappings,proposal,input);
   // Additive receipts do not overwrite an earlier stock count. Their price,
   // cost and receipt checks stay live at execution; only count imports need
   // a frozen before-position and a scan of the SKU's other warehouses.
@@ -572,13 +573,13 @@ async function analyseInner(database, ctx, input) {
   const context=await workspaceContext(database,ctx.workspaceId,scopeRows(streaming?[]:sheet.rows));
   if(input.defaultLocationId && !context.locations.some((row)=>row.id===input.defaultLocationId))
     throw new ValidationError('That destination location is not in this inventory.');
-  const proposedLocations=plannedLocations.proposals(sheet,proposal.mappings,context,input);
+  const proposedLocations=await plannedLocations.proposalsInSlices(sheet,proposal.mappings,context,input);
   const scratch=sheet.rows.length>5000?require('./validation-scratch').create():null;
   if(scratch)context.validationState=scratch.state;
   try{
   const validationContext=plannedLocations.withProposals(context,proposedLocations);
   const validated=validateRows(streaming?{...sheet,rows:[]}:sheet,proposal.mappings,proposal,validationContext,input);
-  const unmappedNumeric=unmappedNumericColumns(sheet,proposal.mappings);
+  const unmappedNumeric=await unmappedNumericColumns(sheet,proposal.mappings);
   // Job 133: a mapping StockChief proposed is checked column by column. Only
   // agent plans get the review; an explicit caller mapping is already settled.
   const columnReview=(!input.mappings||input.reviewColumns===true)&&!workbook&&!handwriting&&!input.imageSource
@@ -1021,7 +1022,7 @@ async function approve(database, ctx, id, expectedHash) {
     if(plan.transformations.dataset!=='suppliers'&&plan.fieldMappings.quantity===undefined&&!plan.transformations.confirmCatalogOnly){
       const sourceRows=(await client.query(`SELECT raw FROM import_rows WHERE workspace_id=$1 AND import_id=$2`,
         [ctx.workspaceId,id])).rows.map((row)=>({cells:json(row.raw,[])}));
-      if(unmappedNumericColumns({columns:plan.sourceColumns,rows:sourceRows},plan.fieldMappings).length)
+      if((await unmappedNumericColumns({columns:plan.sourceColumns,rows:sourceRows},plan.fieldMappings)).length)
         throw new ValidationError('A numeric source column was not mapped. Map the stock quantity or explicitly confirm a catalog-only import first.');
     }
     if((await client.query(`SELECT 1 FROM import_plans WHERE workspace_id=$1 AND source_hash=$2 AND id<>$3

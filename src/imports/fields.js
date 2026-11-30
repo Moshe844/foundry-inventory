@@ -384,10 +384,10 @@ function ensureIdentity(mappings, { columns, profilesByIndex }) {
  * re-read a row from the file each time it is visited, so a pass per column
  * read every row once per column. Results equal profileColumn's, in order.
  */
-function profileColumns(rows, indexes) {
+function columnProfiler(indexes) {
   const states = indexes.map(() => ({ unique: new Set(), samples: [], filled: 0, numeric: 0, boolean: 0 }));
   let count = 0;
-  for (const row of rows) {
+  const add = (row) => {
     count++;
     for (let n = 0; n < indexes.length; n++) {
       const value = String(row.cells[indexes[n]] ?? '').trim();
@@ -396,8 +396,29 @@ function profileColumns(rows, indexes) {
       s.filled++; if (NUMBERISH.test(value)) s.numeric++; if (/^(?:yes|no|true|false)$/i.test(value)) s.boolean++;
       s.unique.add(value.toLowerCase()); if (s.samples.length < 4 && !s.samples.includes(value)) s.samples.push(value);
     }
+  };
+  return { add, finish: (rows) => summarizeProfiles(states, rows.length ?? count) };
+}
+
+function profileColumns(rows, indexes) {
+  const profiler = columnProfiler(indexes);
+  for (const row of rows) profiler.add(row);
+  return profiler.finish(rows);
+}
+
+// Same answer as profileColumns(), handing the event loop back between slices.
+// Profiling every column of a million-row file in one pass held the one-CPU
+// worker for several seconds, starving its database connections and other jobs.
+async function profileColumnsInSlices(rows, indexes, { slice = 2000 } = {}) {
+  const profiler = columnProfiler(indexes);
+  for (let start = 0; start < rows.length; start += slice) {
+    for (let i = start; i < Math.min(start + slice, rows.length); i++) profiler.add(rows[i]);
+    await new Promise((resolve) => setImmediate(resolve));
   }
-  const total = rows.length ?? count;
+  return profiler.finish(rows);
+}
+
+function summarizeProfiles(states, total) {
   return states.map((s) => ({
     filled: s.filled,
     fillRate: total ? s.filled / total : 0,
@@ -408,8 +429,8 @@ function profileColumns(rows, indexes) {
   }));
 }
 
-function guessMappings(columns, rows) {
-  const profiles = profileColumns(rows, columns.map((column) => column.index));
+function guessMappings(columns, rows, { profiles: given } = {}) {
+  const profiles = given || profileColumns(rows, columns.map((column) => column.index));
 
   const claims = [];
   columns.forEach((column, position) => {
@@ -521,7 +542,7 @@ module.exports = {
   isStockSummary,
   bestFieldScores,
   ignorableAs,
-  profileColumn, profileColumns,
+  profileColumn, profileColumns, profileColumnsInSlices,
   guessMappings,
   detectType,
 };
