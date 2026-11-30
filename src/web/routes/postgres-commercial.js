@@ -279,6 +279,19 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
     economics:await commercialControl.portfolioEconomics(database),approvedOfferEconomics:require('../../commercial/approved-economics').all()})));
   router.get('/commercial-admin/cost-coverage',requireAccount,commercialAdmin,asyncRoute(async(req,res)=>
     res.json(await require('../../commercial/cost-coverage').report(database,{start:req.query.start,end:req.query.end}))));
+  const infrastructureOwner=(req,res,next)=>{const session=req.session?.owner;
+    if(res.locals.ownerConsole!==true||req.owner?.role!=='OWNER'||req.owner.id!==req.account?.id||session?.accountId!==req.owner.id)return next(new AuthorizationError('Use the private Owner console to review infrastructure costs.'));
+    if(req.method==='POST'&&(!Number.isFinite(session.authenticatedAt)||Date.now()-session.authenticatedAt>15*60000))return next(new AuthorizationError('Sign in with a fresh MFA code before verifying infrastructure costs.'));
+    next();};
+  router.get('/commercial-admin/infrastructure-cost-review',requireAccount,infrastructureOwner,asyncRoute(async(req,res)=>res.page('commercial/infrastructure-cost-review',{
+    title:'Infrastructure cost review',nav:'settings',...await require('../../commercial/infrastructure-cost-review').page(database)})));
+  router.post('/commercial-admin/infrastructure-cost-review',requireAccount,infrastructureOwner,asyncRoute(async(req,res)=>{
+    let evidence;try{evidence=JSON.parse(req.body.evidence);}catch{throw new ValidationError('Provide valid cost evidence JSON.');}
+    await require('../../commercial/infrastructure-cost-review').save(database,evidence,req.account.id,req.body.reason);
+    req.flash('success','Evidence saved. Any remaining gaps must be resolved before verification.');res.redirect(303,'/commercial-admin/infrastructure-cost-review');}));
+  router.post('/commercial-admin/infrastructure-cost-review/:id/verify',requireAccount,infrastructureOwner,asyncRoute(async(req,res)=>{
+    await require('../../commercial/infrastructure-cost-review').approve(database,req.params.id,req.account.id,req.body);
+    req.flash('success','Infrastructure evidence verified. Checkout and other release approvals were not changed.');res.redirect(303,'/commercial-admin/infrastructure-cost-review');}));
   router.post('/commercial-admin/plans/:id',requireAccount,commercialAdmin,asyncRoute(async(req,res)=>{const monthly=Math.max(0,Math.round(Number(req.body.monthlyAmount||0)*100));
     const annual=Math.max(0,Math.round(Number(req.body.annualAmount||0)*100));const approved=req.body.packagingApproved==='1';
     const existing=(await database.query('SELECT * FROM commercial_plans WHERE id=$1',[req.params.id])).rows[0];

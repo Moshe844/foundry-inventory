@@ -18,6 +18,9 @@ async function isOpen(database){const release=await state(database);
  const unresolved=(await database.query(`SELECT 1 FROM commercial_critical_warnings WHERE status='OPEN'
    AND code=ANY($1::text[]) LIMIT 1`,[LAUNCH_BLOCKERS])).rows.length;
  if(unresolved)return false;
+ // A verified review remains provisional when provider estimates are used.
+ // Expired evidence or newly observed resources closes checkout again.
+ if((await require('./infrastructure-cost-review').current(database)).status==='STALE')return false;
  // Approved private pilots do not grant provider access to public signups.
  // Shopify additionally binds the exception to its exact authorized store.
  const launchPolicy=require('../connections/launch-policy');
