@@ -24,7 +24,7 @@
     <%= costCoverage.resources.reduce((sum,row)=>sum+row.samples,0) %> measured web/worker attempts.
     Measurements do not certify complete cost coverage or per-tenant CPU/storage attribution.</p>
     <a href="/commercial-admin/cost-coverage">View exact provider/model/version gaps and resource measurements</a>
-    <p><a href="/commercial-admin/infrastructure-cost-review">Review infrastructure cost evidence and remaining gaps</a></p>
+    <% if(locals.ownerConsole){ %><p><a href="/commercial-admin/infrastructure-cost-review">Review infrastructure cost evidence and remaining gaps</a></p><% } %>
     <% if(costCoverage.infrastructureReview&&costCoverage.infrastructureReview.status==='STALE'){ %><div class="notice notice--warn"><strong>Infrastructure evidence needs another review. Checkout remains paused.</strong><ul><% costCoverage.infrastructureReview.validation.gaps.forEach(function(gap){ %><li><%= gap %></li><% }); %></ul></div><% } %>
     <% costCoverage.observedOperations.filter(row=>row.missing_rates>0).forEach(function(row){ %>
     <p><strong>UNKNOWN</strong> · <%= row.provider %> · <%= row.operation %> · <%= row.model||'no model' %> · <%= row.provider_version||'unspecified version' %>: <%= row.missing_rates %> unpriced events</p>

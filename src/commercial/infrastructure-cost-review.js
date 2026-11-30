@@ -8,20 +8,21 @@ const text=value=>typeof value==='string'?value.trim():'';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function timestamp(value,label){const date=new Date(value);if(!value||!Number.isFinite(date.getTime()))throw new ValidationError(`Enter ${label}.`);return date.toISOString();}
 function list(value,label,max){if(!Array.isArray(value)||value.length>max)throw new ValidationError(`Provide ${label} as a bounded list.`);return value;}
+function objects(value,label,max){const rows=list(value,label,max);if(rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw new ValidationError(`Provide ${label} as objects.`);return rows;}
 function unique(rows,key,label){if(rows.some(row=>!row[key])||new Set(rows.map(row=>row[key])).size!==rows.length)throw new ValidationError(`${label} need unique identities.`);}
 function amount(value){if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw new ValidationError('Cost amounts must be explicit non-negative whole cents.');return value;}
 function normalize(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||JSON.stringify(input).length>256000)throw new ValidationError('Provide a cost evidence object up to 256 KB.');
- const sources=list(input.sources,'provider sources',100).map(row=>({id:text(row.id),provider:text(row.provider).toLowerCase(),scope:text(row.scope),
+ const sources=objects(input.sources,'provider sources',100).map(row=>({id:text(row.id),provider:text(row.provider).toLowerCase(),scope:text(row.scope),
   classification:text(row.classification),currency:text(row.currency).toUpperCase(),amountMinor:amount(row.amountMinor),
   periodStart:timestamp(row.periodStart,'the source period start'),periodEnd:timestamp(row.periodEnd,'the source period end'),
   observedAt:timestamp(row.observedAt,'the source observation time'),evidenceReference:text(row.evidenceReference),evidenceSha256:text(row.evidenceSha256).toLowerCase(),
-  primary:row.primary===true,grossBeforeCredits:row.grossBeforeCredits===true,lines:list(row.lines,'source cost lines',1000).map(line=>({id:text(line.id),description:text(line.description),amountMinor:amount(line.amountMinor)}))}));
+  primary:row.primary===true,grossBeforeCredits:row.grossBeforeCredits===true,lines:objects(row.lines,'source cost lines',1000).map(line=>({id:text(line.id),description:text(line.description),amountMinor:amount(line.amountMinor)}))}));
  unique(sources,'id','Provider sources');for(const source of sources){unique(source.lines,'id','Source lines');if(!source.provider||!source.scope||!['FINAL_INVOICE','PROVIDER_ESTIMATE'].includes(source.classification)||!/^([A-Z]{3})$/.test(source.currency)||!source.evidenceReference||!/^[a-f0-9]{64}$/.test(source.evidenceSha256)||!(new Date(source.periodEnd)>new Date(source.periodStart)))throw new ValidationError('Each source needs its scope, classification, amount, currency, period and dated evidence with SHA-256.');}
- const resources=list(input.resources,'active resources',200).map(row=>({id:text(row.id),provider:text(row.provider).toLowerCase(),sourceIds:list(row.sourceIds,'resource sources',100).map(text)}));unique(resources,'id','Active resources');
- const coverage=list(input.coverage,'cost categories',CATEGORIES.length).map(row=>({category:text(row.category),treatment:text(row.treatment),sourceIds:list(row.sourceIds,'category sources',100).map(text),rateReference:text(row.rateReference),usageReference:text(row.usageReference)}));unique(coverage,'category','Cost categories');
+ const resources=objects(input.resources,'active resources',200).map(row=>({id:text(row.id),provider:text(row.provider).toLowerCase(),sourceIds:list(row.sourceIds,'resource sources',100).map(text)}));unique(resources,'id','Active resources');
+ const coverage=objects(input.coverage,'cost categories',CATEGORIES.length).map(row=>({category:text(row.category),treatment:text(row.treatment),sourceIds:list(row.sourceIds,'category sources',100).map(text),rateReference:text(row.rateReference),usageReference:text(row.usageReference)}));unique(coverage,'category','Cost categories');
  if(coverage.some(row=>!CATEGORIES.includes(row.category)||!['COVERED','NOT_USED'].includes(row.treatment)))throw new ValidationError('Choose a known cost category and explicit covered/not-used treatment.');
- const differences=list(input.differences||[],'unresolved differences',100).map(row=>({description:text(row.description),amountMinor:amount(row.amountMinor)}));
+ const differences=objects(input.differences||[],'unresolved differences',100).map(row=>({description:text(row.description),amountMinor:amount(row.amountMinor)}));
  return {currency:text(input.currency).toUpperCase(),observedAt:timestamp(input.observedAt,'the inventory observation time'),validUntil:timestamp(input.validUntil,'the review expiry'),
   inventoryReference:text(input.inventoryReference),sources,resources,coverage,differences};
 }
@@ -93,5 +94,5 @@ async function approve(db,id,actorId,{evidenceHash,confirmed}){await owner(db,ac
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
 async function current(db,options={}){const row=(await db.query("SELECT * FROM commercial_infrastructure_reviews WHERE status='VERIFIED' ORDER BY verified_at DESC,id DESC LIMIT 1")).rows[0];if(!row)return {status:'MISSING',review:null,validation:null};const validation=await evaluate(db,row.snapshot,options);return {status:validation.ready?'CURRENT':'STALE',review:row,validation};}
-async function page(db){const rows=(await db.query('SELECT * FROM commercial_infrastructure_reviews ORDER BY created_at DESC,id DESC LIMIT 10')).rows;return {reviews:rows,current:await current(db),categories:CATEGORIES};}
+async function page(db){const rows=(await db.query('SELECT * FROM commercial_infrastructure_reviews ORDER BY created_at DESC,id DESC LIMIT 10')).rows;if(rows[0]?.status==='DRAFT')rows[0].validation=await evaluate(db,rows[0].snapshot);return {reviews:rows,current:await current(db),categories:CATEGORIES};}
 module.exports={CATEGORIES,normalize,evaluate,save,approve,current,page};
