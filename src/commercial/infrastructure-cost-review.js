@@ -26,13 +26,15 @@ function normalize(input){
  return {currency:text(input.currency).toUpperCase(),observedAt:timestamp(input.observedAt,'the inventory observation time'),validUntil:timestamp(input.validUntil,'the review expiry'),
   inventoryReference:text(input.inventoryReference),sources,resources,coverage,differences};
 }
-async function evaluate(db,snapshot,{now=new Date(),lightweight=false}={}){
- const gaps=[],time=new Date(now).getTime(),sourceIds=new Set(snapshot.sources.map(row=>row.id));
+async function evaluate(db,snapshot,{now=new Date(),reviewedAt=null,lightweight=false}={}){
+ const gaps=[],time=new Date(now).getTime(),reviewTime=reviewedAt?new Date(reviewedAt).getTime():time,sourceIds=new Set(snapshot.sources.map(row=>row.id));
  if(!/^[A-Z]{3}$/.test(snapshot.currency))gaps.push('Choose the review currency.');
  if(!snapshot.inventoryReference)gaps.push('Provide dated evidence for the complete active resource and billable-service inventory.');
- const fresh=value=>new Date(value).getTime()<=time+300000&&new Date(value).getTime()>=time-48*3600000;
+ // Evidence must be fresh when approved. An approved snapshot remains valid
+ // until its chosen expiry; it does not require a new sign-in every48hours.
+ const fresh=value=>new Date(value).getTime()<=reviewTime+300000&&new Date(value).getTime()>=reviewTime-48*3600000;
  if(!fresh(snapshot.observedAt))gaps.push('The resource inventory must have been observed within 48 hours.');
- const expires=new Date(snapshot.validUntil).getTime();if(expires<=time||expires>time+7*86400000)gaps.push('The review must expire within the next seven days.');
+ const expires=new Date(snapshot.validUntil).getTime();if(expires<=time||expires>reviewTime+35*86400000)gaps.push('Choose a review expiry within35days, covering at most one billing cycle.');
  if(!snapshot.sources.length||!snapshot.sources.some(row=>row.primary))gaps.push('Provide primary provider billing/usage sources.');
  const primary=new Set(),comparisons=new Map();for(const source of snapshot.sources){
   if(source.currency!==snapshot.currency)gaps.push(`Source ${source.id} uses a different currency.`);
@@ -40,7 +42,7 @@ async function evaluate(db,snapshot,{now=new Date(),lightweight=false}={}){
   if(!fresh(source.observedAt))gaps.push(`Source ${source.id} needs a current observation.`);
   if(source.classification==='PROVIDER_ESTIMATE'&&(new Date(source.observedAt)<new Date(source.periodStart)||new Date(source.observedAt)>new Date(source.periodEnd)))gaps.push(`Source ${source.id} observation falls outside its reporting period.`);
   if(source.classification==='FINAL_INVOICE'&&new Date(source.periodEnd)>new Date(source.observedAt))gaps.push(`Source ${source.id} cannot be final before its billing period ends.`);
-  if(source.primary&&new Date(source.periodEnd).getTime()<time-48*3600000)gaps.push(`Primary source ${source.id} does not cover current usage.`);
+  if(source.primary&&new Date(source.periodEnd).getTime()<reviewTime-48*3600000)gaps.push(`Primary source ${source.id} did not cover current usage when reviewed.`);
   if(source.lines.reduce((sum,line)=>sum+BigInt(line.amountMinor),0n)!==BigInt(source.amountMinor))gaps.push(`Source ${source.id} lines do not reconcile to its displayed total.`);
   if(source.primary){const key=source.provider+':'+source.scope;if(primary.has(key))gaps.push(`More than one primary source would double count ${key}.`);primary.add(key);}
   const comparisonKey=[source.provider,source.scope,source.currency,source.periodStart,source.periodEnd].join(':');
@@ -93,6 +95,6 @@ async function approve(db,id,actorId,{evidenceHash,confirmed}){await owner(db,ac
   return {id,replayed:false};
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
-async function current(db,options={}){const row=(await db.query("SELECT * FROM commercial_infrastructure_reviews WHERE status='VERIFIED' ORDER BY verified_at DESC,id DESC LIMIT 1")).rows[0];if(!row)return {status:'MISSING',review:null,validation:null};const validation=await evaluate(db,row.snapshot,options);return {status:validation.ready?'CURRENT':'STALE',review:row,validation};}
+async function current(db,options={}){const row=(await db.query("SELECT * FROM commercial_infrastructure_reviews WHERE status='VERIFIED' ORDER BY verified_at DESC,id DESC LIMIT 1")).rows[0];if(!row)return {status:'MISSING',review:null,validation:null};const validation=await evaluate(db,row.snapshot,{...options,reviewedAt:row.verified_at});return {status:validation.ready?'CURRENT':'STALE',review:row,validation};}
 async function page(db){const rows=(await db.query('SELECT * FROM commercial_infrastructure_reviews ORDER BY created_at DESC,id DESC LIMIT 10')).rows;if(rows[0]?.status==='DRAFT')rows[0].validation=await evaluate(db,rows[0].snapshot);return {reviews:rows,current:await current(db),categories:CATEGORIES};}
 module.exports={CATEGORIES,normalize,evaluate,save,approve,current,page};

@@ -63,9 +63,11 @@ Conflicting totals for the same provider/scope/period and all explicitly reporte
 differences prevent verification. All observed web/worker resources from the last
 24 hours must be covered, with a primary source for each resource provider.
 
-Inventory and source observations must be within 48 hours. Review expiry is at
-most seven days away; observations and expiry are rechecked at checkout, along
-with newly observed resources and missing rates. Stale verified evidence closes
+Inventory and source observations must be within48hours when verified. Choose a
+validity period of at most35days for one billing cycle. Approved observations are
+checked against their verification time, so a valid review does not unexpectedly
+expire every48hours. Checkout rechecks the chosen expiry, newly observed resources
+and missing rates. Expired verified evidence closes
 checkout even if its previous warning was resolved. Other release blockers remain
 enforced independently.
 
