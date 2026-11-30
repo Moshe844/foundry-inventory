@@ -13,14 +13,35 @@ async function additive(client,ctx,plan){
  return !(await client.query('SELECT EXISTS(SELECT 1 FROM import_execution_identities WHERE workspace_id=$1 AND import_id=$2 AND existing_sku_id IS NOT NULL) touches',[ctx.workspaceId,plan.id])).rows[0].touches;
 }
 function workers(){const value=Number(process.env.FOUNDRY_IMPORT_STOCK_WORKERS||0);return Number.isInteger(value)&&value>=1&&value<=4?value:0;}
-async function unsafeCatalogue(client,workspaceId,importId){
- return (await client.query(`SELECT EXISTS(SELECT 1 FROM
-  (SELECT DISTINCT coalesce(i.existing_sku_id,(SELECT b.sku_id FROM import_catalogue_bindings b WHERE b.workspace_id=i.workspace_id AND b.import_id=i.import_id AND b.product_key=i.product_key AND b.variant_key=i.variant_key)) sku_id
-   FROM import_execution_identities i WHERE i.workspace_id=$1 AND i.import_id=$2)e
-  LEFT JOIN LATERAL (SELECT s.id,s.workspace_id,s.is_active,s.item_id FROM skus s WHERE s.id=e.sku_id OFFSET 0) s ON true
-  LEFT JOIN LATERAL (SELECT p.workspace_id,p.is_active,p.tracking_mode,p.secondary_unit_label FROM items p WHERE p.id=s.item_id OFFSET 0) i ON true
-  WHERE s.id IS NULL OR s.workspace_id<>$1 OR s.is_active<>1
-   OR i.workspace_id IS DISTINCT FROM $1 OR i.is_active<>1 OR i.tracking_mode NOT IN('quantity','lot') OR i.secondary_unit_label IS NOT NULL) unsafe`,[workspaceId,importId])).rows[0].unsafe;
+// One statement per page of staged rows, in their stored order. As one statement
+// the check took 79 s for a 1,000,000-SKU import on the live database: past the
+// 30-second limit, so the retry failed the same way and the import job died
+// before saving any stock. A 50,000-row page took up to 20 s there while another
+// import was saving; 20,000 rows keeps each page well inside the limit.
+const CHECK_PAGE=20000;
+async function unsafeCatalogue(client,workspaceId,importId,{page=CHECK_PAGE}={}){
+ let afterNumber='-9223372036854775808',afterId='';
+ for(;;){
+  const result=(await client.query(`WITH staged AS MATERIALIZED (
+    SELECT workspace_id,import_id,row_number,row_id,existing_sku_id,product_key,variant_key FROM import_execution_identities
+    WHERE import_id=$2 AND workspace_id=$1 AND (row_number,row_id)>($3::bigint,$4::text)
+    ORDER BY row_number,row_id LIMIT $5)
+   SELECT (SELECT count(*) FROM staged)::int AS rows,
+    -- Qualified names: a bare ORDER BY row_number would sort the text output column.
+    (SELECT s.row_number::text FROM staged s ORDER BY s.row_number DESC,s.row_id DESC LIMIT 1) AS last_number,
+    (SELECT s.row_id FROM staged s ORDER BY s.row_number DESC,s.row_id DESC LIMIT 1) AS last_id,
+    EXISTS(SELECT 1 FROM
+     (SELECT DISTINCT coalesce(i.existing_sku_id,(SELECT b.sku_id FROM import_catalogue_bindings b WHERE b.workspace_id=i.workspace_id AND b.import_id=i.import_id AND b.product_key=i.product_key AND b.variant_key=i.variant_key)) sku_id
+      FROM staged i)e
+     LEFT JOIN LATERAL (SELECT s.id,s.workspace_id,s.is_active,s.item_id FROM skus s WHERE s.id=e.sku_id OFFSET 0) s ON true
+     LEFT JOIN LATERAL (SELECT p.workspace_id,p.is_active,p.tracking_mode,p.secondary_unit_label FROM items p WHERE p.id=s.item_id OFFSET 0) i ON true
+     WHERE s.id IS NULL OR s.workspace_id<>$1 OR s.is_active<>1
+      OR i.workspace_id IS DISTINCT FROM $1 OR i.is_active<>1 OR i.tracking_mode NOT IN('quantity','lot') OR i.secondary_unit_label IS NOT NULL) AS unsafe`,
+   [workspaceId,importId,afterNumber,afterId,page])).rows[0];
+  if(result.unsafe)return true;
+  if(result.rows<page)return false;
+  afterNumber=result.last_number;afterId=result.last_id;
+ }
 }
 async function prepare(client,ctx,plan,saved){
  if(saved.stockLaneVersion===1)return saved;
