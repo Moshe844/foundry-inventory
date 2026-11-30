@@ -8,7 +8,7 @@ async function run(mode){
  const reference=process.env.STOCKCHIEF_COPY_REFERENCE==='1';
  const child=spawn(process.execPath,[...(reference&&mode==='baseline'?['--require','./tests/helpers/import-cpu-reference.cjs']:[]),'--max-old-space-size=1536','--test','--test-concurrency=1','tests/certification/import-copy-comparison.test.js'],{
   cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,NODE_ENV:'test',FOUNDRY_SKIP_LOCAL_ENV:'1',
-   STOCKCHIEF_COPY_BENCHMARK:'1',STOCKCHIEF_IMPORT_PROFILE:'1',STOCKCHIEF_COPY_BENCHMARK_MODE:mode,STOCKCHIEF_IMPORT_COPY:reference||mode==='copy'?'true':'false',
+   STOCKCHIEF_COPY_BENCHMARK:'1',STOCKCHIEF_IMPORT_PROFILE:process.env.STOCKCHIEF_COPY_DIAGNOSTICS==='1'?'1':'0',STOCKCHIEF_COPY_BENCHMARK_MODE:mode,STOCKCHIEF_IMPORT_COPY:reference||mode==='copy'?'true':'false',
    STOCKCHIEF_COPY_BENCHMARK_OUTPUT:directory,FOUNDRY_IMPORT_STOCK_WORKERS:mode==='copy'?'4':reference?'3':'0'},
  });
  let pending='',result;
@@ -26,6 +26,8 @@ async function run(mode){
 }
 
 async function main(){
+ if(process.env.STOCKCHIEF_COPY_REQUIRE_60S==='1'&&process.env.STOCKCHIEF_COPY_DIAGNOSTICS==='1')
+  throw new Error('Run the strict 60-second gate without diagnostic profilers; collect profiles in a separate diagnostic run.');
  // Fresh Node processes and freshly initialized databases on the same CI
  // machine prevent module warm-up or another runner from becoming the result.
  const baseline=await run('baseline'),copy=await run('copy');
@@ -35,7 +37,7 @@ async function main(){
  for(const value of [baseline,copy])assert.equal(value.verification.batchReconciliations,value.verification.receiptBatches,'Every committed receipt must retain its full batch reconciliation.');
  const result={baseline,copy,stockTimeSavedMs:baseline.stockImportMs-copy.stockImportMs,
   catalogueTimeSavedMs:baseline.catalogueMs-copy.catalogueMs,stockUnder60Seconds:copy.stockImportMs<60000,
-  sameMachine:true,exactSameSources:true,integrityPassed:true,hostedCertification:false,
+  sameMachine:true,exactSameSources:true,integrityPassed:true,hostedCertification:false,diagnosticsEnabled:process.env.STOCKCHIEF_COPY_DIAGNOSTICS==='1',
   ...(process.env.STOCKCHIEF_COPY_REFERENCE==='1'?{referenceCommit:'6f578146aefd1d6746eb25560ea264ef116af580',referenceFiles:['src/domain/exact-quantity.js','src/imports/postgres-service.js']}:{} )};
  fs.writeFileSync(path.join(directory,'comparison.json'),JSON.stringify(result,null,2)+'\n');
  console.log('COPY_COMPARISON '+JSON.stringify(result));

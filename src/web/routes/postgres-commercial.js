@@ -420,7 +420,7 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
       pricingBasis:req.body.pricingBasis,confidence:req.body.confidence});
     await commercialControl.audit(database,{actorAccountId:req.account.id,subjectType:'cost_rate',subjectId:created.id,
       action:'created',afterState:created,reason:'Variable-cost assumption changed',sourceIp:req.ip});
-    req.flash('success','Variable-cost rate saved. Existing historical cost events were not rewritten.');
+    req.flash('success','Variable-cost rate saved. Previously unpriced events covered by its effective period were reconciled; other cost gaps remain visible.');
     return res.redirect(303,'/commercial-admin#cost-rates');
   }));
   return router;}
