@@ -13,7 +13,7 @@ test('PostgreSQL commercial capacity sampler measures queue, connection, disk an
  const release=require('../../src/commercial/release');
  for(const code of release.LAUNCH_BLOCKERS.filter(code=>code.startsWith('UNVERIFIED_')))assert.equal((await db.query(
   "SELECT status FROM commercial_critical_warnings WHERE code=$1",[code])).rows[0].status,
-  code==='UNVERIFIED_MIXED_WORKLOAD_CAPACITY'?'OPEN':'RESOLVED');
+  ['UNVERIFIED_MIXED_WORKLOAD_CAPACITY','UNVERIFIED_INFRASTRUCTURE_COSTS'].includes(code)?'OPEN':'RESOLVED');
  const priorCheckout=process.env.STOCKCHIEF_CHECKOUT_ENABLED;
  const priorTax=process.env.STOCKCHIEF_BILLING_AUTOMATIC_TAX;
  try{process.env.STOCKCHIEF_CHECKOUT_ENABLED='true';
