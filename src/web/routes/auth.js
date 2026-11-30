@@ -109,8 +109,9 @@ router.post(
 );
 
 router.post('/logout', (req, res) => {
-  if (!req.session) return res.redirect('/login');
+  if (!req.session) return res.set('Clear-Site-Data','"storage"').redirect('/login');
   return req.session.destroy(() => {
+    res.set('Clear-Site-Data','"storage"');
     res.clearCookie('foundry.sid');
     res.redirect('/login');
   });

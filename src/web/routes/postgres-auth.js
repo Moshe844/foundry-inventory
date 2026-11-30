@@ -346,15 +346,16 @@ function createPostgresAuthRouter(database,options={}) {
     title:'Choose a new password',csrfToken:res.locals.csrfToken,flash:[{type:'error',message:error.message}],
     token:req.body.token||'',valid:true,appName:res.locals.appName});return next(error);}});
   router.post('/logout', async (req,res,next) => {
-    if(!req.session)return res.redirect('/login');
+    if(!req.session){res.set('Clear-Site-Data','"storage"');return res.redirect('/login');}
     try {
       await sessionCall(req,'destroy');
+      res.set('Clear-Site-Data','"storage"');
       res.clearCookie('foundry.sid');
       return res.redirect('/login');
     } catch(error) { return next(error); }
   });
   router.post('/logout-all',async(req,res,next)=>{try{if(req.account)await signInCodes.forgetDevices(database,req.account.id);if(req.account)await database.query(`DELETE FROM stockchief_runtime.sessions
-      WHERE data->>'accountId'=$1`,[req.account.id]);res.clearCookie('foundry.sid');return res.redirect(303,'/login');}catch(error){return next(error);}});
+      WHERE data->>'accountId'=$1`,[req.account.id]);res.set('Clear-Site-Data','"storage"');res.clearCookie('foundry.sid');return res.redirect(303,'/login');}catch(error){return next(error);}});
   return router;
 }
 
