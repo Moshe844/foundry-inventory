@@ -46,6 +46,19 @@ test('monthly plans preserve native workflows and public checkout isolates priva
   process.env.STOCKCHIEF_BILLING_STRIPE_ACCOUNT_ID='acct_1UBFTdIjKuQgOJD6';
   assert.equal(await require('../../src/commercial/release').isOpen(db),true,
    'isolated fixture proves the unqualified-connector query is valid when every gate is satisfied');
+  // Existing approval flags cannot override newly unverified hosting costs.
+  await db.query("UPDATE commercial_critical_warnings SET status='OPEN' WHERE code='UNVERIFIED_INFRASTRUCTURE_COSTS'");
+  assert.equal(await require('../../src/commercial/release').isOpen(db),false,
+   'infrastructure costs must block an otherwise approved release');
+  await assert.rejects(require('../../src/commercial/release').assertSubscriptionCheckoutOpen(db),
+   error=>error.code==='checkout_paused');
+  await db.query("UPDATE commercial_critical_warnings SET status='RESOLVED' WHERE code='UNVERIFIED_INFRASTRUCTURE_COSTS'");
+  assert.equal(await require('../../src/commercial/release').isOpen(db),true,
+   'resolving the infrastructure warning restores otherwise approved behavior');
+  await db.query("UPDATE commercial_critical_warnings SET status='OPEN' WHERE code='UNVERIFIED_INFRASTRUCTURE_COSTS'");
+  assert.equal(await require('../../src/commercial/release').isOpen(db),false,
+   'a reopened infrastructure warning closes checkout again');
+  await db.query("UPDATE commercial_critical_warnings SET status='RESOLVED' WHERE code='UNVERIFIED_INFRASTRUCTURE_COSTS'");
   async function outlookFixture(email){
    const owner=await require('../../src/domain/postgres-auth-service').createBusiness(db,
     {name:'Outlook owner',businessName:'Outlook fixture',email,password:'Outlook-fixture!test2026'});
