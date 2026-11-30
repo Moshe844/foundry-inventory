@@ -24,7 +24,12 @@ function binary(name,options={}){
 }
 function run(name,args,connection,options={}){
   return new Promise((resolve,reject)=>{
+    // libpq tools do not use node-postgres's TLS configuration. Give them
+    // the same bundled AWS trust roots without weakening verify-full.
+    const rdsRoot=/\.us-east-2\.rds\.amazonaws\.com$/i.test(connection.host)
+      ?path.join(__dirname,'../db/certificates/aws-rds-us-east-2.pem'):null;
     const child=spawn(binary(name,options),args,{windowsHide:true,env:{...process.env,
+      ...(rdsRoot?{PGSSLROOTCERT:rdsRoot}:{}),
       ...(connection.password?{PGPASSWORD:connection.password}:{}),PGCONNECT_TIMEOUT:String(options.connectTimeoutSeconds||15)}});
     let stderr='';
     child.stderr.on('data',(chunk)=>{stderr=`${stderr}${chunk}`.slice(-8000);});
