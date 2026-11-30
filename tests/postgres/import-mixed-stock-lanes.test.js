@@ -38,7 +38,9 @@ test('mixed lot and ordinary imports run independent product lanes and resume ex
  assert.equal(pids.size,4,'All four database sessions must actually apply independent mixed batches.');
  assert.equal(db.poolMetrics().max,5);assert.equal(concurrentReceipt,true,'The fifth connection must support ordinary stock work during the import.');
  assert.equal(Number((await db.query('SELECT on_hand FROM balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',[ctx.workspaceId,f.item.skuIds[0],f.location.id])).rows[0].on_hand),5);
- assert.deepEqual(claims.slice(0,4),[0,1,2,3],'Every lane gets a first batch before one lane takes a second turn.');
+ // Independent session lock requests can arrive in either order. Fairness
+ // requires four distinct first lanes, not a serial ordering of those lanes.
+ assert.deepEqual(claims.slice(0,4).sort((a,b)=>a-b),[0,1,2,3],'Every lane gets a first batch before one lane takes a second turn.');
  assert.equal(timedOut,false,'All four batches must overlap before any transaction commits.');
  const checkpoint=(await db.query('SELECT apply_checkpoint FROM import_plans WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,plan.id])).rows[0].apply_checkpoint;
  assert.equal(checkpoint.stockLaneVersion,1);assert(checkpoint.savedRows>0&&checkpoint.savedRows<10000);
