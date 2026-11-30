@@ -25,7 +25,7 @@ function normalize(input){
  return {currency:text(input.currency).toUpperCase(),observedAt:timestamp(input.observedAt,'the inventory observation time'),validUntil:timestamp(input.validUntil,'the review expiry'),
   inventoryReference:text(input.inventoryReference),sources,resources,coverage,differences};
 }
-async function evaluate(db,snapshot,{now=new Date()}={}){
+async function evaluate(db,snapshot,{now=new Date(),lightweight=false}={}){
  const gaps=[],time=new Date(now).getTime(),sourceIds=new Set(snapshot.sources.map(row=>row.id));
  if(!/^[A-Z]{3}$/.test(snapshot.currency))gaps.push('Choose the review currency.');
  if(!snapshot.inventoryReference)gaps.push('Provide dated evidence for the complete active resource and billable-service inventory.');
@@ -51,10 +51,21 @@ async function evaluate(db,snapshot,{now=new Date()}={}){
  }
  if(!snapshot.resources.length)gaps.push('List the active resources covered by the provider sources.');
  for(const resource of snapshot.resources){if(!resource.provider||!resource.sourceIds.length||resource.sourceIds.some(id=>!snapshot.sources.some(row=>row.id===id&&row.provider===resource.provider))||!resource.sourceIds.some(id=>snapshot.sources.some(row=>row.id===id&&row.provider===resource.provider&&row.primary)))gaps.push(`Resource ${resource.id} is not covered by its provider's primary source.`);}
- const observed=(await db.query("SELECT DISTINCT resource_id FROM commercial_resource_measurements WHERE started_at>=now()-interval '24 hours' ORDER BY resource_id")).rows.map(row=>row.resource_id);
+ // Walk distinct resource keys using the existing resource/time index. A public
+ // pricing read must not scan millions of request-measurement rows.
+ const observed=(await db.query(`WITH RECURSIVE resources(resource_id) AS (
+   (SELECT resource_id FROM commercial_resource_measurements ORDER BY resource_id LIMIT 1)
+   UNION ALL SELECT (SELECT m.resource_id FROM commercial_resource_measurements m
+     WHERE m.resource_id>r.resource_id ORDER BY m.resource_id LIMIT 1)
+   FROM resources r WHERE r.resource_id IS NOT NULL)
+   SELECT r.resource_id FROM resources r WHERE r.resource_id IS NOT NULL AND EXISTS(
+     SELECT 1 FROM commercial_resource_measurements m WHERE m.resource_id=r.resource_id
+       AND m.started_at>=now()-interval '24 hours') ORDER BY r.resource_id`)).rows.map(row=>row.resource_id);
  for(const id of observed)if(!snapshot.resources.some(row=>row.id===id))gaps.push(`Observed resource ${id} is absent from this review.`);
  if(snapshot.differences.length)gaps.push('Resolve and document all reported billing differences before verification.');
- const missing=Number((await db.query('SELECT count(*)::int AS n FROM commercial_cost_events WHERE amount_minor IS NULL')).rows[0].n);
+ // Public checkout has already checked the durable missing-rate warnings.
+ // Full evidence review independently checks the underlying cost ledger too.
+ const missing=lightweight?0:Number((await db.query('SELECT count(*)::int AS n FROM commercial_cost_events WHERE amount_minor IS NULL')).rows[0].n);
  if(missing)gaps.push(`${missing} observed provider cost events still lack rates.`);
  const primaryTotal=snapshot.sources.filter(row=>row.primary).reduce((sum,row)=>sum+BigInt(row.amountMinor),0n);if(primaryTotal>BigInt(Number.MAX_SAFE_INTEGER))gaps.push('The combined amount exceeds the supported whole-cent range.');
  return {ready:gaps.length===0,gaps,observedResources:observed,primaryTotalMinor:primaryTotal.toString(),

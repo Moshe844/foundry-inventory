@@ -20,7 +20,7 @@ async function isOpen(database){const release=await state(database);
  if(unresolved)return false;
  // A verified review remains provisional when provider estimates are used.
  // Expired evidence or newly observed resources closes checkout again.
- if((await require('./infrastructure-cost-review').current(database)).status==='STALE')return false;
+ if((await require('./infrastructure-cost-review').current(database,{lightweight:true})).status==='STALE')return false;
  // Approved private pilots do not grant provider access to public signups.
  // Shopify additionally binds the exception to its exact authorized store.
  const launchPolicy=require('../connections/launch-policy');
