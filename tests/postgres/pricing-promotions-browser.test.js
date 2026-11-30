@@ -14,6 +14,8 @@ test('the real pricing UI reviews one frozen policy, edits it safely and preserv
  await page.getByRole('button',{name:'Review this rule',exact:true}).click();await page.getByRole('heading',{name:'Trade campaign',exact:true}).waitFor();assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.pricing_rules WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
  const folder=path.resolve('data/pricing-promotions-ui');fs.mkdirSync(folder,{recursive:true});await page.screenshot({path:folder+'/review.png',fullPage:true});
  await page.getByRole('button',{name:'Approve this pricing rule',exact:true}).click();await page.getByRole('heading',{name:'Pricing & promotions',exact:true}).waitFor();await page.getByRole('link',{name:'Edit rule',exact:true}).click();
+ // The edit form renders before its external script restores the saved rule.
+ await page.locator('[data-pricing-kind="price_list"] button').waitFor({state:'attached'});
  assert.equal(await page.getByLabel('Percentage, amount off, or total bundle price').inputValue(),'12.5');assert.equal(await page.getByLabel('Optional discount code').inputValue(),'TRADE');assert.deepEqual(await page.locator('select[name="skuIds"]').evaluate(e=>[...e.selectedOptions].map(o=>o.value)),product.skuIds);
  await page.getByLabel('Percentage, amount off, or total bundle price').fill('20');await page.getByRole('button',{name:'Review this rule',exact:true}).click();await page.getByRole('button',{name:'Approve this pricing rule',exact:true}).click();
  await page.getByRole('link',{name:'Details & history',exact:true}).click();

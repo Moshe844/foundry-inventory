@@ -119,4 +119,22 @@ test('PostgreSQL browser authentication shares a real tenant session across web 
     const expiry=/Expires=([^;]+)/i.exec(persistentCookie)?.[1];
     assert.ok(expiry);
     assert.ok(Date.parse(expiry)>Date.now()+29*86400000);
+
+    // Sign-out revokes the server session, clears private browser storage, and
+    // leaves other sessions usable until the user explicitly signs out all.
+    const logoutPage=await stranger.get('/forgot-password');
+    const signedOut=await stranger.post('/logout').type('form').send({_csrf:csrfFrom(logoutPage.text)});
+    assert.equal(signedOut.status,302);
+    assert.equal(signedOut.headers.location,'/login');
+    assert.equal(signedOut.headers['clear-site-data'],'"storage"');
+    assert.equal((await request(first.app).get('/whoami').set('Cookie',sessionCookie)).body.accountId,null);
+    assert.equal((await remembered.get('/whoami')).body.accountId,identity.body.accountId);
+
+    const allPage=await remembered.get('/forgot-password');
+    const allOut=await remembered.post('/logout-all').type('form').send({_csrf:csrfFrom(allPage.text)});
+    assert.equal(allOut.status,303);
+    assert.equal(allOut.headers.location,'/login');
+    assert.equal(allOut.headers['clear-site-data'],'"storage"');
+    assert.equal((await request(first.app).get('/whoami').set('Cookie',persistentCookie)).body.accountId,null);
+    assert.equal((await request(second.app).get('/whoami').set('Cookie',cookie)).body.accountId,null);
   });

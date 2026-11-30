@@ -1191,10 +1191,14 @@
 
     if (!document.body.classList.contains('page-ask')) return;
     let saved;
-    try { saved = JSON.parse(window.sessionStorage.getItem(key) || 'null'); } catch { saved = null; }
+    try {
+      const raw = window.sessionStorage.getItem(key);
+      // Consume even expired or malformed drafts so private text is not retained.
+      window.sessionStorage.removeItem(key);
+      saved = JSON.parse(raw || 'null');
+    } catch { saved = null; }
     if (!saved || typeof saved.message !== 'string' || !saved.message.trim()
       || !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 30000) return;
-    try { window.sessionStorage.removeItem(key); } catch { /* No shared storage to clear. */ }
     const form = document.querySelector('[data-ask-form]');
     const input = form && form.querySelector('[data-ask-input]');
     if (!input) return;
