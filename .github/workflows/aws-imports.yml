@@ -67,14 +67,26 @@ jobs:
           docker build -f infra/aws-imports/Dockerfile -t stockchief-import-worker:test .
           docker run --rm --entrypoint node stockchief-import-worker:test -e 'const h=require("./src/imports/aws-worker").dedicatedHandlers(require("./src/operations/postgres-runtime-handlers").create()); if(Object.keys(h).length!==2)process.exit(1); console.log("Dedicated import handlers loaded without development dependencies");'
       - name: Compare the exact 150000-row workload with COPY and parallel mixed-stock lanes
+        id: copy_benchmark
         timeout-minutes: 25
         env:
           STOCKCHIEF_COPY_REQUIRE_60S: '1'
-          STOCKCHIEF_COPY_DIAGNOSTICS: '1'
+          # CPU sampling and SQL function tracking distort the wall-clock gate.
+          # Keep the strict limit and every data proof; profile failures separately.
+          STOCKCHIEF_COPY_DIAGNOSTICS: '0'
           STOCKCHIEF_COPY_REFERENCE: '1'
         run: |
           git fetch --no-tags --depth=1 origin 6f578146aefd1d6746eb25560ea264ef116af580
           node scripts/benchmark-import-copy.js
+      - name: Profile a failed strict performance run
+        if: ${{ failure() && steps.copy_benchmark.outcome == 'failure' }}
+        timeout-minutes: 25
+        env:
+          STOCKCHIEF_COPY_REQUIRE_60S: '0'
+          STOCKCHIEF_COPY_DIAGNOSTICS: '1'
+          STOCKCHIEF_COPY_REFERENCE: '1'
+          STOCKCHIEF_COPY_BENCHMARK_OUTPUT: output/aws-import-copy-comparison/diagnostics
+        run: node scripts/benchmark-import-copy.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
