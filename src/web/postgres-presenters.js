@@ -96,7 +96,51 @@ async function homeUncached(database,workspaceId,actorId=null){
   };
 }
 
-async function inventoryPosition(database,workspaceId){
+// Past this many products the overview shows the stock table instead of groups
+// (views/inventory/position.ejs). That is decided before anything is grouped:
+// a 1,000,000-product business spent 5-6 s on every load grouping every
+// position, valuing every unit and adding up the cost coverage, all for a page
+// that then shows none of it.
+const OVERVIEW_PRODUCT_LIMIT=250000;
+
+// The too-large page shows only how many locations, products and SKUs there
+// are. Products and SKUs are counted by the full overview's rule (an active SKU
+// of an active product), so a business crosses the line at exactly the same
+// size as before; anything at or under it gets the full overview unchanged.
+async function largeInventoryPosition(database,workspaceId,limit){
+  // At most limit+1 index entries: cheap for every size of business.
+  const active=(await database.query(`SELECT count(*)::bigint AS n FROM (
+      SELECT 1 FROM items WHERE workspace_id=$1 AND is_active=1 LIMIT $2::bigint) bounded`,[workspaceId,limit+1])).rows[0];
+  if(number(active.n)<=limit)return null;
+  // Counting a million SKUs takes most of a second, so the counts are kept per
+  // business until its products, SKUs or locations change, like the cost
+  // coverage (lib/versioned-read-model).
+  const counted=await require('../lib/versioned-read-model').read(database,workspaceId,['inventory-overview-large'],
+    ()=>countLargeInventory(database,workspaceId),{domain:'business'});
+  if(counted.products<=limit)return null;
+  return {position:{tooLarge:true,groups:[],productNames:counted.names,
+    totals:{locations:counted.locations,products:counted.products,skus:counted.skus}},stockValue:null};
+}
+
+async function countLargeInventory(database,workspaceId){
+  const [counts,locations,names]=await Promise.all([
+    database.query(`SELECT count(DISTINCT s.item_id)::bigint AS products,count(*)::bigint AS skus
+      FROM skus s JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id
+      WHERE s.workspace_id=$1 AND s.is_active=1 AND i.is_active=1`,[workspaceId]),
+    database.query('SELECT COUNT(*)::bigint AS count FROM locations WHERE workspace_id=$1 AND is_active=1',[workspaceId]),
+    // The first products of the stock table this page points to, in its order
+    // and from its index (sorting a million names by lower(name) took 0.17 s).
+    database.query(`SELECT name FROM items WHERE workspace_id=$1 AND is_active=1
+      ORDER BY name COLLATE stockchief_natural,id LIMIT 12`,[workspaceId]),
+  ]);
+  return {products:number(counts.rows[0].products),skus:number(counts.rows[0].skus),
+    locations:number(locations.rows[0].count),names:names.rows.map((entry)=>entry.name)};
+}
+
+async function inventoryPosition(database,workspaceId,{productLimit=OVERVIEW_PRODUCT_LIMIT}={}){
+  if(!Number.isSafeInteger(productLimit)||productLimit<0)throw new TypeError('Choose a whole-number product limit.');
+  const large=await largeInventoryPosition(database,workspaceId,productLimit);
+  if(large)return large;
   const result=await database.query(`WITH stock_by_sku AS MATERIALIZED (
       SELECT sku_id,quantity AS on_hand FROM (${require('../projections/postgres-sku-stock').source()}) stock
     ), commitments_by_sku AS MATERIALIZED (
@@ -138,7 +182,7 @@ async function inventoryPosition(database,workspaceId){
     const count=number(row[`${group.key}_count`]);
     return count?[{...group,count,itemIds:[],href:`/inventory/table?group=${encodeURIComponent(group.key)}`}]:[];
   });
-  return {position:{tooLarge:number(row.products)>250000,groups,productNames:names.rows.map((entry)=>entry.name),totals:{locations:number(locations.rows[0].count),
+  return {position:{tooLarge:number(row.products)>productLimit,groups,productNames:names.rows.map((entry)=>entry.name),totals:{locations:number(locations.rows[0].count),
     products:number(row.products),skus:number(row.skus),onHand:stock.units,measured:stock.measured,committed:number(row.committed),incoming:number(row.incoming)}},
     stockValue:{totalUnits:number(cost.rows[0].units),totalCostMinor:number(cost.rows[0].cost),...coverage}};
 }
@@ -228,4 +272,4 @@ async function money(database,workspaceId,input={},actorId=null){
     fees:{totalMinor:0,needsPlacingMinor:0,documents:[]}}};
 }
 
-module.exports={home,inventoryPosition,purchasing,sales,money,STOCK_GROUPS};
+module.exports={home,inventoryPosition,purchasing,sales,money,STOCK_GROUPS,OVERVIEW_PRODUCT_LIMIT};
