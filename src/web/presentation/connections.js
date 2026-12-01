@@ -1,4 +1,14 @@
 'use strict';
+const {isShipping}=require('../../connections/connection-kind');
+function activityLabel(connection,relativeTime){
+ if(isShipping(connection)){
+  if(connection.last_activity_at)return 'Last shipment update '+relativeTime(connection.last_activity_at);
+  const config=typeof connection.config==='object'?connection.config:require('../../connections/postgres-service').parseJson(connection.config,{});
+  return connection.provider_type==='shipstation_custom_store'?'Ready for ShipStation requests':config.shippingAccountMode==='TEST'?'Test account connected':'Shipping account connected';
+ }
+ return connection.last_synced_at?'Synced '+relativeTime(connection.last_synced_at):'Waiting for first sync';
+}
+function manageHref(connection){return isShipping(connection)?'/settings/shipping':'/settings/connections/'+encodeURIComponent(connection.id);}
 function status(connection){
   if(!connection||connection.status==='disconnected')return 'Not connected';
   if(['AUTHORIZATION_FAILED','REAUTHORIZATION_REQUIRED'].includes(connection.setup_status))return 'Error';
@@ -34,4 +44,4 @@ function cards(catalog,connections){
       needsMatching:Number(connection?.itemsNeedingMapping||0)+Number(connection?.locationsNeedingMapping||0)};
   });
 }
-module.exports={status,cards,name,historyLabel,description,logo,issue,matchingSummary,accountingStage,availableForCustomer,access,groups};
+module.exports={status,cards,name,historyLabel,description,logo,issue,matchingSummary,accountingStage,availableForCustomer,access,groups,isShipping,activityLabel,manageHref};

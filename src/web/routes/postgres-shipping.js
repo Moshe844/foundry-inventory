@@ -145,21 +145,31 @@ function createPostgresShippingRouter(database,options={}){
     req.flash('success','Return parcel prepared. Confirm its actual measurements before comparing postage. Stock and refunds have not changed.');return res.redirect(303,'/fulfilment/'+result.shipmentId+'#carrier');
   }));
   router.get('/settings/shipping',asyncRoute(async(req,res)=>{
-    const [shippingAccounts,ruleRows,policyRows,locationRows,setupRows,customRows]=await Promise.all([accounts.describeAll(database,req.ctx.workspaceId),
+    const [shippingAccounts,ruleRows,policyRows,locationRows,setupRows,customRows,noticeRows]=await Promise.all([accounts.describeAll(database,req.ctx.workspaceId),
       database.query(`SELECT * FROM shipping_rules WHERE workspace_id=$1 ORDER BY created_at,id`,[req.ctx.workspaceId]),
       database.query('SELECT * FROM shipping_operation_policy WHERE workspace_id=$1',[req.ctx.workspaceId]),
       database.query(`SELECT name,address FROM locations WHERE workspace_id=$1 AND is_active=1
         ORDER BY CASE WHEN TRIM(COALESCE(address,''))<>'' THEN 0 ELSE 1 END,created_at,id LIMIT 1`,[req.ctx.workspaceId]),
       database.query('SELECT connector_id,status,last_error FROM shipping_webhook_setups WHERE workspace_id=$1',[req.ctx.workspaceId]),
-      database.query("SELECT id,display_name,status FROM workspace_connectors WHERE workspace_id=$1 AND provider_type='shipstation_custom_store' AND status='connected' ORDER BY created_at LIMIT 1",[req.ctx.workspaceId])]);
+      database.query("SELECT id,display_name,status FROM workspace_connectors WHERE workspace_id=$1 AND provider_type='shipstation_custom_store' AND status='connected' ORDER BY created_at LIMIT 1",[req.ctx.workspaceId]),
+      database.query(`SELECT p.shipping_notice,p.exception_notice,p.connector_id,
+        EXISTS(SELECT 1 FROM users u WHERE u.workspace_id=p.workspace_id AND u.id=p.shipping_authorized_by AND u.role='owner') owner_authority
+        FROM customer_communication_policy p WHERE p.workspace_id=$1`,[req.ctx.workspaceId])]);
     const account=shippingAccounts[0]||await accounts.describe(database,req.ctx.workspaceId);
+    const agentRates=await require('../../shipping/agent-labels').settings(database,req.ctx.workspaceId),notices=noticeRows.rows[0]||{};
+    const sendingMailbox=notices.connector_id?await require('../../shipping/agent-shipping-notices').mailbox(database,req.ctx.workspaceId,notices.connector_id):null;
+    const agentPolicy=require('../../commercial/agent-plan');
     const origin=locationRows.rows[0]||{};const parsed=address.parse(origin.address);const rules=ruleRows.rows.map((row)=>({
       id:row.id,name:row.name,carrier:row.carrier,service:row.service,maxCostMinor:row.max_cost_minor===null?null:Number(row.max_cost_minor),
       requireByPromised:Boolean(Number(row.require_by_promised)),maxDeliveryDays:row.max_delivery_days===null?null:Number(row.max_delivery_days),
       active:Boolean(Number(row.is_active)),statedText:row.stated_text}));
     return res.page('shipping/postgres-settings',{title:'Shipping settings',nav:'settings',room:true,backTo:{href:'/settings',label:'Settings'},
       account,customStore:customRows.rows[0]||null,returnTo:safeReturn(req.query.returnTo),selectedProvider:accounts.KEY_PROVIDERS.includes(req.query.provider)?req.query.provider:'shipengine',openKeyForm:Boolean(req.query.provider||safeReturn(req.query.returnTo)),shippoLink:shippoReady(),shippingAccounts:shippingAccounts.map(a=>({...a,webhookSetup:setupRows.rows.find(row=>row.connector_id===a.connectorId)||null,webhookUrl:`${res.locals.origin}/webhooks/shipping/${a.provider}/${req.ctx.workspaceId}`})),rules,
-      purchaseLimits:await require('../../shipping/postgres-purchase-policy').get(database,req.ctx.workspaceId),agentRates:await require('../../shipping/agent-labels').settings(database,req.ctx.workspaceId),fromMinor:require('../../domain/currency').fromMinor,currency:(await database.query('SELECT base_currency FROM accounting_settings WHERE workspace_id=$1',[req.ctx.workspaceId])).rows[0]?.base_currency||'USD',
+      purchaseLimits:await require('../../shipping/postgres-purchase-policy').get(database,req.ctx.workspaceId),agentRates,
+      shippingAutomation:agentRates?{parcelWatch:agentPolicy.permits(agentRates.plan,62,'automatic'),
+        sendingMailboxReady:Boolean(sendingMailbox),ownerAuthorized:Boolean(notices.owner_authority),
+        dispatchMode:notices.shipping_notice||'prepare',delayMode:notices.exception_notice||'prepare'}:null,
+      fromMinor:require('../../domain/currency').fromMinor,currency:(await database.query('SELECT base_currency FROM accounting_settings WHERE workspace_id=$1',[req.ctx.workspaceId])).rows[0]?.base_currency||'USD',
       automaticShippingAvailable:false,operationPolicy:{mode:policyRows.rows[0]?.mode||'RECOMMEND'},
       referral:{available:false,opened:false,billingReady:false},shipengine:{available:false,opened:false,billingReady:false},
       openShipEngineSetup:false,workspaceName:req.workspace?.name||'',providers:accounts.PROVIDERS,carriers:carriers.list(),

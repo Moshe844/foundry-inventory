@@ -70,8 +70,12 @@ async function api(credentials, path) {
 
 async function verifyReadOnly({ credentials }) {
   const response = await api(credentials, '/Organisation'); const org = response.body.Organisations?.[0];
+  return organizationFact(org,credentials);
+}
+function organizationFact(org,credentials){
   if (!org?.Name||!org.OrganisationID||String(org.OrganisationID)!==String(credentials.tenantId)) throw new ValidationError('Xero did not confirm the authorized organization identity.');
-  return { label: 'Xero organization', value: org.Name, externalId: org.OrganisationID };
+  return { label: 'Xero organization', value: org.Name, externalId: org.OrganisationID,
+    source:'XERO_ORGANISATION_API_V1',clientId:config.connections.xero.clientId,isDemoCompany:org.IsDemoCompany===true };
 }
 
 function authorizedTenant(accessToken,connections,expectedTenantId){
@@ -126,10 +130,10 @@ async function revokeAuthorization(credentials){
 
 async function discover({credentials}){
  const [organization,response]=await Promise.all([api(credentials,'/Organisation'),api(credentials,'/Items')]);
- const org=organization.body.Organisations?.[0];if(!org?.Name)throw new ValidationError('Xero did not identify the organization for inventory discovery.');
+ const org=organization.body.Organisations?.[0],verifiedFact=organizationFact(org,credentials);
  const currency=money.code(org.BaseCurrency),catalog=require('../accounting-catalog'),locationId=String(credentials.tenantId);
  if(!Array.isArray(response.body.Items))throw new ValidationError('Xero did not return an inventory catalogue.');
- return {products:response.body.Items.map(row=>catalog.product({id:row.ItemID,code:row.Code,name:row.Name||row.Description,currency,price:row.SalesDetails?.UnitPrice,tracked:row.IsTrackedAsInventory===true,quantity:row.QuantityOnHand,locationId})),locations:[catalog.location(locationId,org.Name)]};
+ return {verifiedFact,products:response.body.Items.map(row=>catalog.product({id:row.ItemID,code:row.Code,name:row.Name||row.Description,currency,price:row.SalesDetails?.UnitPrice,tracked:row.IsTrackedAsInventory===true,quantity:row.QuantityOnHand,locationId})),locations:[catalog.location(locationId,org.Name)]};
 }
 
 async function readAccountingSnapshot({ credentials, asOf }) {

@@ -29,7 +29,7 @@ const CONTROL={
   Email:['Nothing is sent from your mailbox without your approval.','Only the senders you choose are read.'],
   Accounting:['Entries are posted only after the books agree and you say so.','Your accounting company stays the record of your books.'],
   Payments:['Money goes to your own merchant account and pays out to your bank. StockChief never holds it.','Disconnect at any time; payment history is kept.'],
-  Shipping:['Postage is billed to your own shipping account.','Comparing rates never buys a label: every label is bought by a person.']
+  Shipping:['Postage and provider fees are billed to your own shipping account.','Comparing rates never buys a label. Starter approves each purchase; Growth and above can buy within owner-approved limits after the watch period. Anything outside those limits waits for approval.']
 };
 
 // Payments and shipping, as the app's own setup pages offer them.
@@ -47,8 +47,8 @@ const PAYMENTS=[
 ];
 const SHIPPING_WHAT='Print shipping labels right from your orders. Rates come from your own account, and stock leaves when the parcel is handed over.';
 const SHIPPING=[
-  {type:'shippo',name:'Shippo',description:'Link your Shippo account in one step; no keys to copy.',
-   steps:[SIGN_IN.replace('Settings → Connections','Settings → Shipping'),'Choose Link your Shippo account, sign in to Shippo and approve. (Or paste an API token from Shippo Settings → API.)',
+  {type:'shippo',name:'Shippo',description:'Use your own Shippo account for rates, labels and tracking.',
+   steps:[SIGN_IN.replace('Settings → Connections','Settings → Shipping'),'Choose Connect with an API key and paste your Shippo token from Settings → API. If Link Shippo account is offered, you can sign in and approve instead.',
      'Open an order, enter the weight, pick a rate and print.']},
   {type:'shipstation',name:'ShipStation',description:'Use the ShipStation account you already have.',
    steps:[SIGN_IN.replace('Settings → Connections','Settings → Shipping'),'In ShipStation open Account → API Settings, choose the V2 API and generate a key.',
@@ -57,10 +57,10 @@ const SHIPPING=[
    steps:[SIGN_IN.replace('Settings → Connections','Settings → Shipping'),'In the ShipStation API dashboard open API Management and copy your key.',
      'Paste the key in StockChief; it is checked before it is saved.','Open an order, enter the weight, pick a rate and print.']},
   {type:'shipstation_custom_store',name:'ShipStation Custom Store',description:'Keep printing in ShipStation: it pulls StockChief orders and sends tracking back.',
-   what:'Keep printing labels in ShipStation. ShipStation pulls your StockChief orders, and tracking comes back to StockChief when the label is printed.',
+   what:'Keep printing labels in ShipStation. ShipStation pulls your prepared StockChief parcels and sends tracking back. A label notification does not itself confirm that the parcel left your warehouse.',
    provides:['StockChief orders in ShipStation','tracking numbers back on the order'],
    steps:[SIGN_IN.replace('Settings → Connections','Settings → Shipping'),'Open ShipStation Custom Store; StockChief shows the connection details.',
-     'Enter those details in ShipStation\'s Custom Store setup.','New orders appear in ShipStation; tracking returns when you print.']}
+     'Enter those details in ShipStation\'s Custom Store setup.','Prepared parcels appear in ShipStation. Enable its shipping notifications to return tracking; record the physical handoff separately.']}
 ];
 
 function groups(){

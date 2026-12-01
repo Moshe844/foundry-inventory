@@ -46,8 +46,19 @@ function evidence(connection,actorId,result){
 }
 function capacityError(){return new ValidationError('Xero connections are currently at capacity. Contact StockChief support for availability. Your subscription and existing connections are unchanged.',{kind:'xero_customer_capacity'});}
 async function lock(database){await database.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['xero-starter-capacity:'+approvedClientId()]);}
+function verifiedDemo(connection,fact=parse(connection?.config).verifiedFact){
+ return Boolean(approvedClientId()&&connection?.provider_type==='xero'&&connection.provider_account_id&&
+  fact?.source==='XERO_ORGANISATION_API_V1'&&fact.clientId===approvedClientId()&&
+  fact.externalId===connection.provider_account_id&&fact.isDemoCompany===true);
+}
 async function population(database,excludeState=null){
- const occupied=(await database.query("SELECT DISTINCT COALESCE(NULLIF(provider_account_id,''),id) AS organization FROM workspace_connectors WHERE provider_type='xero' AND status<>'disconnected' AND NOT (setup_status IN ('AUTHORIZING','AUTHORIZATION_FAILED') AND credential_ref IS NULL AND provider_account_id IS NULL)")).rows;
+ const occupied=(await database.query(`SELECT DISTINCT COALESCE(NULLIF(provider_account_id,''),id) AS organization FROM workspace_connectors
+  WHERE provider_type='xero' AND status<>'disconnected'
+   AND NOT (setup_status IN ('AUTHORIZING','AUTHORIZATION_FAILED') AND credential_ref IS NULL AND provider_account_id IS NULL)
+   AND NOT coalesce(config::jsonb->'verifiedFact'->>'source'='XERO_ORGANISATION_API_V1'
+    AND config::jsonb->'verifiedFact'->>'clientId'=$1
+    AND config::jsonb->'verifiedFact'->>'externalId'=provider_account_id
+    AND config::jsonb->'verifiedFact'->'isDemoCompany'='true'::jsonb,false)`,[approvedClientId()])).rows;
  const pending=(await database.query(`SELECT count(*)::int n FROM connection_authorization_states WHERE provider_type='xero' AND expires_at>$1
   AND metadata::jsonb->>'xeroStarterSlot'='true' AND metadata::jsonb->>'xeroStarterClientId'=$2
   AND COALESCE(metadata::jsonb->>'xeroStarterReleased','false')<>'true' AND ($3::text IS NULL OR id<>$3)`,[new Date().toISOString(),approvedClientId(),excludeState])).rows[0].n;
@@ -58,14 +69,15 @@ async function reserve(database,connection){
  await lock(database);const state=await population(database);
  // Reauthorizing a known organization does not consume another organization.
  const existing=connection?._pending?null:connection?.provider_account_id;
- const consumesSlot=!existing||!state.organizations.has(existing);
+ const consumesSlot=!verifiedDemo(connection)&&(!existing||!state.organizations.has(existing));
  if(consumesSlot&&state.organizations.size+state.pending>=MAX_ORGANIZATIONS)throw capacityError();
  return {xeroStarterSlot:consumesSlot,xeroStarterClientId:approvedClientId(),xeroStarterReleased:false};
 }
 async function admit(database,connection,result,stateId){
  if(!approvedClientId())return;
  await lock(database);const state=await population(database,stateId);
- if(!state.organizations.has(result.accountId)&&state.organizations.size+state.pending>=MAX_ORGANIZATIONS)throw capacityError();
+ const demo=verifiedDemo({...connection,provider_account_id:result.accountId},result.verifiedFact);
+ if(!demo&&!state.organizations.has(result.accountId)&&state.organizations.size+state.pending>=MAX_ORGANIZATIONS)throw capacityError();
  await release(database,stateId);
 }
 async function release(database,stateId){
@@ -77,4 +89,4 @@ async function availability(database){
  if(!enabled())return null;
  const state=await population(database);return {maximum:MAX_ORGANIZATIONS,remaining:Math.max(0,MAX_ORGANIZATIONS-state.organizations.size-state.pending),governedWritesAvailable:writesEnabled()};
 }
-module.exports={SOURCE,WRITE_SOURCE,MAX_ORGANIZATIONS,HOLD_MS,READ_CAPABILITIES,approvedClientId,enabled,writesEnabled,eligible,certified,postingCertified,customer,readOnly,assertNoPosting,permitsCapability,evidence,reserve,admit,release,availability,capacityError};
+module.exports={SOURCE,WRITE_SOURCE,MAX_ORGANIZATIONS,HOLD_MS,READ_CAPABILITIES,approvedClientId,enabled,writesEnabled,eligible,certified,postingCertified,customer,readOnly,assertNoPosting,permitsCapability,evidence,verifiedDemo,reserve,admit,release,availability,capacityError};

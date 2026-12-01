@@ -131,6 +131,14 @@ async function sync(job,client,providers=defaultProviders){
     ?await require('./postgres-catalog-reconciliation').reconcile(client,current,previous):{names:0,prices:0,conflicts:0};
   const commerceReconciled=await require('./postgres-commerce-sync').reconcile(client,current);
   const completedAt=nowIso();
+  // The adapter has just read Xero's authenticated Organisation endpoint.
+  // Refresh demo evidence on ordinary sync so existing demo connections need
+  // no new consent. Unknown flags stay counted; a name never proves a demo.
+  if(connection.provider_type==='xero'&&found.verifiedFact?.source==='XERO_ORGANISATION_API_V1'&&
+    found.verifiedFact.externalId===current.provider_account_id&&found.verifiedFact.clientId===require('../config').connections.xero.clientId){
+    await client.query(`UPDATE workspace_connectors SET config=jsonb_set(config::jsonb,'{verifiedFact}',$3::jsonb,true)::text
+      WHERE workspace_id=$1 AND id=$2`,[job.workspaceId,connectorId,JSON.stringify(found.verifiedFact)]);
+  }
   await client.query(`UPDATE connection_issues issue SET status='RESOLVED',resolved_at=$3,updated_at=$3
     WHERE issue.workspace_id=$1 AND issue.connector_id=$2 AND issue.status='OPEN'
       AND issue.issue_type IN ('UNKNOWN_SKU','UNKNOWN_LOCATION')
