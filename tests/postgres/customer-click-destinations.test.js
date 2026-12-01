@@ -139,8 +139,9 @@ test('required customer click gate visits page routes and detail families, block
  assert(await totalChoice.isVisible(),'Preview builder must show its real report choices');
  await Promise.all([
   page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname==='/reports/preview'),
-  totalChoice.check()
+  page.getByText('One total',{exact:true}).click()
  ]);
+ assert(await totalChoice.isChecked(),'Clicking the visible choice must select the underlying radio');
  await page.waitForFunction(()=>document.querySelector('[data-report-preview-status]')?.textContent.includes('Preview unavailable'));
  assert.equal(forbidden.length,0,'A GET control attempted a mutation: '+JSON.stringify(forbidden));assert(readOnlyPreviewBlocked.some(r=>r.path==='/reports/preview'),'The read-only report preview was not exercised');save();assert.deepEqual(failures,[]);assert(details.every(route=>seen.has(new URL(route,origin).pathname)),'Missing detail family');t.diagnostic(JSON.stringify({pages:seen.size,linksClicked:clicked,buttons:buttonEvidence.length,nonGetBlocked:forbidden.length,paidCalls:0}));
 });
