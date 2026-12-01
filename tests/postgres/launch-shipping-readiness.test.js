@@ -21,4 +21,12 @@ test('shipping setup reflects each saved plan, Watch, postage limits and mailbox
  page=await browser.get('/settings/shipping');assert.match(page.text,/Choose a connected mailbox with sending permission/);
  assert.equal(await f.balance(),balances);assert.equal((await db.query('SELECT count(*)::int n FROM shipping_label_transactions WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
  assert.equal((await db.query('SELECT count(*)::int n FROM customer_communications WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
+ // Credit mode stays simple on the AI page, but its owner can reach and save
+ // an exact hard processing budget in Advanced without buying credits.
+ const advanced=await browser.get('/settings?section=advanced');assert.equal(advanced.status,200);
+ assert.match(advanced.text,/data-ai-safety-limits/);assert.match(advanced.text,/name="workspaceLimit"/);
+ assert.equal((await browser.post('/settings/ai-spending').type('form').send({_csrf:f.csrf(advanced.text),accountLimit:'50.00',workspaceLimit:'15.00',confirmed:'yes'})).status,303);
+ const cost=await require('../../src/commercial/ai-spending-limits').availability(db,ctx.workspaceId,ctx.actorId);
+ assert.equal(cost.workspaceCapMinor,1500);assert.equal(cost.accountCapMinor,5000);
+ assert.equal((await db.query('SELECT count(*)::int n FROM commercial_model_cost_holds WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
 });
