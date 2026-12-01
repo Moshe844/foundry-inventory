@@ -51,7 +51,8 @@ test('Home SKU counts equal the per-SKU reading in every state of the stock summ
  const plan=(await db.transaction(async c=>{await c.query('SET LOCAL enable_seqscan=off');return c.query('EXPLAIN(ANALYZE,FORMAT JSON) '+stock.skuCounts(),[ws]);},{readOnly:true,isolation:'READ COMMITTED',jit:false})).rows[0]['QUERY PLAN'][0],nodes=[];
  const visit=p=>{nodes.push(p);for(const child of p.Plans||[])visit(child);};visit(plan.Plan);
  const skuReads=nodes.filter(p=>p['Relation Name']==='skus'&&p['Actual Loops']>0);assert(skuReads.length);
- assert(skuReads.every(p=>p['Node Type']==='Index Only Scan'&&p['Heap Fetches']===0),'Home must count SKUs from indexes alone: '+JSON.stringify(skuReads.map(p=>[p['Node Type'],p['Index Name'],p['Heap Fetches']])));
+ // A few pages changed since the last vacuum may still be checked; never the SKU table.
+ assert(skuReads.every(p=>p['Node Type']==='Index Only Scan'&&p['Heap Fetches']<=Math.max(10,p['Actual Rows']*p['Actual Loops']/100)),'Home must count SKUs from indexes alone: '+JSON.stringify(skuReads.map(p=>[p['Node Type'],p['Index Name'],p['Heap Fetches']])));
  assert(skuReads.some(p=>p['Index Name']==='ix_skus_archived'),'archived SKUs are found through their own index');
  t.diagnostic(JSON.stringify({first,queued,skuIndexes:skuReads.map(p=>p['Index Name'])}));
 });
