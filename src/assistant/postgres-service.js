@@ -1922,7 +1922,7 @@ async function askCapabilities(database,ctx,message,options={}){
   const clean=String(message||'').trim();if(!clean)throw new ValidationError('Ask a question or describe what should happen.');
   const rawProvider=options.provider||(config.ai.configured?createProviderUnobserved(config.ai.provider,config.ai.tier('fast')):null);
   const strongVerifier=options.verificationProvider||(options.provider?null:
-    config.ai.configured?createProviderUnobserved(config.ai.provider,config.ai.tier('standard')):null);
+    require('./answer-verification-provider').create());
   const usageKey=String(options.usageKey||newId('askusage'));
   const provider=fundedAskProvider(database,ctx,rawProvider,`${usageKey}:capability`,
     require('../commercial/model').wrap,strongVerifier);
