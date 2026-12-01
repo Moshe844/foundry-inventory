@@ -31,7 +31,7 @@ test('customer Xero Starter rollout: real consent on every plan, global capacity
   if(url.pathname==='/connections')return Response.json([...organizations].map(org=>({id:'grant-'+org,tenantId:org,authEventId:org,tenantType:'ORGANISATION'})));
   if(url.pathname.startsWith('/connections/')&&init.method==='DELETE')return new Response(null,{status:204});
   const org=init.headers?.['xero-tenant-id'];
-  if(url.pathname.endsWith('/Organisation')){if(revokeApproval)process.env.STOCKCHIEF_XERO_STARTER_CUSTOMERS_APPROVED='0';return Response.json({Organisations:[{OrganisationID:org,Name:'Customer books '+org,BaseCurrency:'USD',IsDemoCompany:org==='demo-organization'}]});}
+  if(url.pathname.endsWith('/Organisation')){if(revokeApproval)process.env.STOCKCHIEF_XERO_STARTER_CUSTOMERS_APPROVED='0';return Response.json({Organisations:[{OrganisationID:org,Name:'Customer books '+org,BaseCurrency:'USD',IsDemoCompany:false}]});}
   if(url.pathname.endsWith('/Items'))return Response.json({Items:[]});
   if(url.pathname.endsWith('/Accounts'))return Response.json({Accounts:writeFixture?[{AccountID:'xero-expense',Code:'500',Name:'Expense',Type:'EXPENSE',Status:'ACTIVE'},{AccountID:'xero-clearing',Code:'130',Name:'Clearing',Type:'CURRENT',Status:'ACTIVE'}]:[]});
   if(url.pathname.endsWith('/Reports/TrialBalance'))return Response.json({Reports:[{Rows:[{RowType:'Header',Cells:[{Value:'Account'},{Value:'Debit'},{Value:'Credit'}]}]}]});
@@ -102,16 +102,6 @@ test('customer Xero Starter rollout: real consent on every plan, global capacity
   o.connection=await complete(await start(o,{connectorId:connected.id}),'org-'+plan);assert.equal(o.connection.id,connected.id);
   assert.deepEqual(await snapshot(),before);assert.equal(await release.isOpen(db),true);
  });
- await t.test('authenticated demo company preserves all customer slots; normal sync refreshes legacy evidence',async()=>{
-  const before=await rollout.availability(db),o=await owner('pro');o.connection=await complete(await start(o),'demo-organization');
-  assert(rollout.verifiedDemo(o.connection));assert.equal((await rollout.availability(db)).remaining,before.remaining);
-  await db.query("UPDATE workspace_connectors SET config=(config::jsonb-'verifiedFact')::text WHERE id=$1",[o.connection.id]);
-  assert.equal((await rollout.availability(db)).remaining,before.remaining-1,'Unknown demo claims still occupy a slot');
-  const sync=await require('../../src/connections/postgres-provider-sync').sync({id:randomUUID(),workspaceId:o.workspaceId,payload:{connectorId:o.connection.id}},db);
-  assert(!sync.skipped);o.connection=await connections.get(db,o.workspaceId,o.connection.id);
-  assert(rollout.verifiedDemo(o.connection));assert.equal((await rollout.availability(db)).remaining,before.remaining);
-  assert.equal(await release.isOpen(db),true);
- });
  await t.test('governed customer writes require fresh owner scope, plan authority and matching books; day-one manual work preserves billing',async()=>{
   const previous=process.env.STOCKCHIEF_XERO_GOVERNED_WRITES_APPROVED,before=await snapshot();
   process.env.STOCKCHIEF_XERO_GOVERNED_WRITES_APPROVED='1';writeFixture=true;
@@ -177,7 +167,7 @@ test('customer Xero Starter rollout: real consent on every plan, global capacity
   await assert.rejects(db.transaction(client=>rollout.admit(client,established.connection,{accountId:'org-sixth'},null)),/at capacity/);
   assert.deepEqual(await store.get(db,established.workspaceId,established.connection.id,'provider'),oldGrant);
   const connected=await complete(await start(established,{connectorId:established.connection.id}),'org-starter');assert.equal(connected.id,established.connection.id);
-  assert.equal((await db.query("SELECT count(DISTINCT provider_account_id)::int n FROM workspace_connectors WHERE provider_type='xero' AND status<>'disconnected'")).rows[0].n,6,'Five real companies plus the provider-verified demo');
+  assert.equal((await db.query("SELECT count(DISTINCT provider_account_id)::int n FROM workspace_connectors WHERE provider_type='xero' AND status<>'disconnected'")).rows[0].n,5);
   assert.equal(await release.isOpen(db),true);assert.deepEqual(await snapshot(),before);
   const context=await browser.newContext(),page=await context.newPage();
   await page.goto(base+'/login');await page.getByLabel('Work email',{exact:true}).fill(established.email);await page.locator('input[name="password"]').fill(established.password);

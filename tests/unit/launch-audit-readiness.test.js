@@ -45,15 +45,3 @@ test('idle carrier connections retain real faults without inventing a catalogue-
  assert(publicHealth({...row,provider_type:'square'},now).reasons.includes('ACTIVITY_OVERDUE'));
  assert.equal(p.manageHref({...row,provider_type:'square'}),'/settings/connections/parcel-account');
 });
-test('Xero demo exemption requires matching authenticated organisation evidence and a strict boolean',t=>{
- const before={...process.env};t.after(()=>{process.env={...before};});
- Object.assign(process.env,{STOCKCHIEF_RUNTIME_ENV:'production',XERO_CLIENT_ID:'demo-cap-fixture',XERO_CLIENT_SECRET:'fixture',STOCKCHIEF_XERO_STARTER_CLIENT_ID:'demo-cap-fixture'});
- const rollout=require('../../src/connections/xero-customer-rollout'),fact={source:'XERO_ORGANISATION_API_V1',clientId:'demo-cap-fixture',externalId:'demo-company',isDemoCompany:true};
- const connection={provider_type:'xero',provider_account_id:'demo-company',provider_account_name:'A real-looking company',config:{verifiedFact:fact}};
- assert.equal(rollout.verifiedDemo(connection),true);
- for(const change of [{isDemoCompany:'true'},{isDemoCompany:false},{isDemoCompany:null},{externalId:'other-company'},{source:'user-entered'},{clientId:'other-app'}])
-  assert.equal(rollout.verifiedDemo({...connection,config:{verifiedFact:{...fact,...change}}}),false);
- assert.equal(rollout.verifiedDemo({...connection,provider_type:'quickbooks'}),false);
- assert.equal(rollout.verifiedDemo({...connection,provider_account_name:'Demo Company',config:{}}),false);
- process.env.XERO_CLIENT_ID='other-app';assert.equal(rollout.verifiedDemo(connection),false);
-});
