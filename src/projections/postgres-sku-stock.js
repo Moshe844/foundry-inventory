@@ -11,6 +11,34 @@ function source(){return `WITH sku_stock_ready AS MATERIALIZED(SELECT coalesce((
   SELECT 1 FROM stockchief_runtime.sku_stock_totals s WHERE s.workspace_id=$1 AND s.sku_id=p.sku_id)
  UNION ALL SELECT b.sku_id,sum(b.on_hand)::numeric quantity FROM balances b
  WHERE b.workspace_id=$1 AND NOT(SELECT ready FROM sku_stock_ready) GROUP BY b.sku_id`;}
+// A business's active SKUs ($1), and how many of them hold no stock (zero or
+// below), with the same quantities as source(). Joining every SKU row to its
+// total took 1.8 s on Home for a 1,000,000-SKU business on live: it read the
+// whole SKU table (1.5 GB, shared by every business) only to learn which SKUs
+// are active. These counts read no SKU row and join nothing per SKU:
+// - active SKUs are counted from an index of active SKUs;
+// - SKUs holding stock are counted from the summary's own index, corrected by
+//   the SKUs with queued changes (few, once the summary is current);
+// - an archived SKU still holding stock is taken back out of that count. They
+//   are listed by their own small index and looked up one by one.
+// Stock above zero always has its SKU: positions are removed with their SKU,
+// and that removal is queued like any other change.
+function skuCounts(){return `WITH sku_stock_ready AS MATERIALIZED(SELECT coalesce((SELECT initialized FROM stockchief_runtime.sku_stock_state WHERE workspace_id=$1),false) ready),
+ sku_stock_deltas AS MATERIALIZED(
+  SELECT sku_id,sum(quantity_delta)::numeric quantity FROM stockchief_runtime.sku_stock_pending
+  WHERE workspace_id=$1 AND (SELECT ready FROM sku_stock_ready) GROUP BY sku_id),
+ active AS MATERIALIZED(SELECT count(*) n FROM skus WHERE workspace_id=$1 AND is_active=1),
+ stocked AS MATERIALIZED(SELECT CASE WHEN (SELECT ready FROM sku_stock_ready) THEN
+   (SELECT count(*) FROM stockchief_runtime.sku_stock_totals t WHERE t.workspace_id=$1 AND t.on_hand>0)
+   +(SELECT coalesce(sum((coalesce(t.on_hand,0)+p.quantity>0)::int-(coalesce(t.on_hand,0)>0)::int),0) FROM sku_stock_deltas p
+     LEFT JOIN stockchief_runtime.sku_stock_totals t ON t.workspace_id=$1 AND t.sku_id=p.sku_id)
+  ELSE (SELECT count(*) FROM (SELECT 1 FROM balances b WHERE b.workspace_id=$1 GROUP BY b.sku_id HAVING sum(b.on_hand)>0) b) END n),
+ archived_stocked AS MATERIALIZED(SELECT count(*) n FROM skus s WHERE s.workspace_id=$1 AND s.is_active<>1 AND
+  CASE WHEN (SELECT ready FROM sku_stock_ready) THEN
+   coalesce((SELECT t.on_hand FROM stockchief_runtime.sku_stock_totals t WHERE t.workspace_id=$1 AND t.sku_id=s.id),0)
+   +coalesce((SELECT sum(p.quantity_delta) FROM stockchief_runtime.sku_stock_pending p WHERE p.workspace_id=$1 AND p.sku_id=s.id),0)
+  ELSE (SELECT coalesce(sum(b.on_hand),0) FROM balances b WHERE b.workspace_id=$1 AND b.sku_id=s.id) END>0)
+ SELECT active.n AS sku_count,active.n-(stocked.n-archived_stocked.n) AS zero_count FROM active,stocked,archived_stocked`;}
 // Building a business's first summary folds every stock position and clears
 // every queued change those positions already include. As one statement each,
 // a 1,000,000-SKU business could not finish inside the 15 s statement limit on
@@ -86,4 +114,4 @@ async function schedule(db,{now=Date.now()}={}){
   ORDER BY coalesce(s.initialized,false),p.change_xid,w.id LIMIT 5`)).rows;
  for(const row of rows)await require('../operations/postgres-job-queue').enqueue(db,{workspaceId:row.id,kind:'inventory.refresh-sku-stock',idempotencyKey:'sku-stock:'+Math.floor(now/30000),priority:80,maxAttempts:5,now});return rows.length;
 }
-module.exports={source,refreshBatch,refresh,schedule};
+module.exports={source,skuCounts,refreshBatch,refresh,schedule};
