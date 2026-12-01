@@ -40,7 +40,9 @@ async function evaluate(db,snapshot,{now=new Date(),reviewedAt=null,lightweight=
   if(source.currency!==snapshot.currency)gaps.push(`Source ${source.id} uses a different currency.`);
   if(!source.grossBeforeCredits)gaps.push(`Source ${source.id} must show costs before credits and refunds; a zero amount due is not a cost rate.`);
   if(!fresh(source.observedAt))gaps.push(`Source ${source.id} needs a current observation.`);
-  if(source.classification==='PROVIDER_ESTIMATE'&&(new Date(source.observedAt)<new Date(source.periodStart)||new Date(source.observedAt)>new Date(source.periodEnd)))gaps.push(`Source ${source.id} observation falls outside its reporting period.`);
+  // Providers can publish a pending estimate after the billing period ends.
+  // Keep its provisional classification and the independent recency checks.
+  if(source.classification==='PROVIDER_ESTIMATE'&&new Date(source.observedAt)<new Date(source.periodStart))gaps.push(`Source ${source.id} observation predates its reporting period.`);
   if(source.classification==='FINAL_INVOICE'&&new Date(source.periodEnd)>new Date(source.observedAt))gaps.push(`Source ${source.id} cannot be final before its billing period ends.`);
   if(source.primary&&new Date(source.periodEnd).getTime()<reviewTime-48*3600000)gaps.push(`Primary source ${source.id} did not cover current usage when reviewed.`);
   if(source.lines.reduce((sum,line)=>sum+BigInt(line.amountMinor),0n)!==BigInt(source.amountMinor))gaps.push(`Source ${source.id} lines do not reconcile to its displayed total.`);
