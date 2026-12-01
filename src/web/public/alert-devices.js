@@ -19,7 +19,7 @@
     event.preventDefault();
     if(appleMobile&&!installed){say('Open StockChief from the Home Screen to turn on push.');return;}
     if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)||!window.isSecureContext){
-      say('This browser cannot get push notifications. Use text messages instead.');return;}
+      say(form.dataset.smsAvailable==='true'?'This browser cannot get push notifications. You can set up text messages instead.':'This browser cannot get push notifications. Use email alerts or check Needs you in StockChief.');return;}
     var button=form.querySelector('button');button.disabled=true;say('Asking your browser…');
     Notification.requestPermission().then(function(answer){
       if(answer!=='granted')throw new Error('Notifications are blocked for StockChief in this browser. Allow them in the browser settings, then try again.');
