@@ -22,6 +22,7 @@ async function report(database,options={}){
  return {start:start.toISOString(),end:end.toISOString(),observedOperations:operations.rows,resources:resources.rows,providerStatements:invoices.rows,
   observedMissingRateEvents:operations.rows.reduce((sum,row)=>sum+row.missing_rates,0),
   unmeteredOperationCount:null,completeCostCoverage:false,resourceTelemetry:require('./resource-metrics').status(),
+  infrastructureReview:await require('./infrastructure-cost-review').current(database),
   limitations:['Observed operations are not an exhaustive execution audit.',
    'Service occupancy and database latency are measurements, not per-tenant CPU or disk bytes.',
    'Shared/idle capacity, storage, backups, bandwidth and connected-provider contract liability require separate evidence.',

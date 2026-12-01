@@ -1,0 +1,36 @@
+<p><a href="/commercial-admin">← Commercial settings</a></p>
+<h1>Infrastructure cost review</h1>
+<p>Review dated provider totals, active resources, prices and measured usage. Provider estimates remain provisional. Verification resolves the infrastructure warning. If it is the final blocker and the existing checkout switches and approvals are enabled, paid checkout can resume.</p>
+<p>Complete the current-release readiness review before verifying this evidence. Verification preserves the separate checkout switches, economics/readiness approval records and plan prices. It does not certify tenant profitability or create a customer payment.</p>
+<div class="notice <%= current.status==='CURRENT'?'notice--ok':'notice--warn' %>">
+ <strong><%= current.status==='CURRENT'?'Current owner-reviewed infrastructure evidence':current.status==='STALE'?'The verified evidence needs another review':'Infrastructure evidence has not been verified' %></strong>
+ <% if(current.validation){ %><ul><% current.validation.gaps.forEach(function(gap){ %><li><%= gap %></li><% }); %></ul><% } %>
+ <p>Checkout also requires separate economics and readiness approvals. Missing provider rates and unresolved warnings continue to block it.</p>
+</div>
+<section class="rm-panel"><h2>Save evidence for review</h2>
+ <p>Use real saved billing and usage data. Include all active resources and these categories: <%= categories.join(', ') %>. Record unused categories explicitly with dated evidence. Do not paste credentials, payment details or customer records.</p>
+ <p>Each source needs a unique <code>id</code>, <code>provider</code>, project/workspace <code>scope</code>, <code>classification</code> (FINAL_INVOICE or PROVIDER_ESTIMATE), <code>currency</code>, whole-cent <code>amountMinor</code>, period dates, <code>observedAt</code>, evidence reference/hash, <code>primary</code> flag and reconciling cost lines. Only one primary source per provider/scope is allowed. Comparison sources are preserved separately.</p>
+ <p>List resource IDs with their provider/source IDs. Every category needs a COVERED or NOT_USED treatment, source IDs, a pricing reference and measured-usage reference. Preserve unresolved differences in <code>differences</code>; they prevent verification. Evidence must be observed within48hours when verified. Choose an expiry within35days to cover one billing cycle; approved evidence remains valid until that expiry unless a new resource or missing rate appears.</p>
+ <form method="post" action="/commercial-admin/infrastructure-cost-review">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="rm-field"><span>Cost evidence JSON</span><textarea name="evidence" rows="18" required><%= reviews[0]?JSON.stringify(reviews[0].snapshot,null,2):'' %></textarea></label>
+  <label class="rm-field"><span>Review reason</span><textarea name="reason" rows="2" minlength="8" maxlength="1000" required></textarea></label>
+  <button class="rm-btn" type="submit">Save evidence and check gaps</button>
+ </form>
+</section>
+<h2>Saved reviews</h2>
+<% if(!reviews.length){ %><p>No infrastructure review has been saved.</p><% } %>
+<% reviews.forEach(function(review){ %>
+ <section class="rm-panel"><h3><%= review.status %> · <%= new Date(review.created_at).toLocaleString('en-US',{timeZone:account.timeZone||account.time_zone||'UTC'}) %></h3>
+  <p><%= review.reason %></p><p>Primary source total: <%= review.snapshot.currency %> <%= (Number(review.validation.primaryTotalMinor)/100).toFixed(2) %>. <%= review.validation.hasEstimates?'Includes provisional provider estimates.':'Provider sources classified as final invoices by the reviewer.' %></p>
+  <ul><% review.validation.gaps.forEach(function(gap){ %><li><%= gap %></li><% }); %></ul>
+  <details><summary>Saved evidence and hash</summary><p><code><%= review.evidence_hash %></code></p><pre style="white-space:pre-wrap;overflow-wrap:anywhere"><%= JSON.stringify(review.snapshot,null,2) %></pre></details>
+  <% if(review.id===reviews[0].id&&review.status==='DRAFT'&&review.validation.ready){ %>
+   <form method="post" action="/commercial-admin/infrastructure-cost-review/<%= review.id %>/verify">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="evidenceHash" value="<%= review.evidence_hash %>">
+    <label><input type="checkbox" name="confirmed" value="yes" required> I reviewed these sources, prices, usage and the complete active-service inventory. Estimates are labelled, all differences are resolved, and the current release is ready for checkout to resume if this is its final blocker.</label>
+    <button class="rm-btn" type="submit">Verify this saved evidence</button>
+   </form>
+  <% } %>
+ </section>
+<% }); %>
