@@ -2,7 +2,7 @@
 <section class="card section" id="ai-spending" aria-label="AI safety limits"><div class="card-body">
  <h2><%= cost.creditsOnly?'AI safety limits':'AI spending protection' %></h2>
  <p><strong><%= cost.credits.remaining===null?'AI credits available':Number(cost.credits.remaining).toLocaleString()+' AI credits remaining' %></strong>. Your plan and credit balance still control included AI work.</p>
- <details <%= cost.blocked?'open':'' %> data-ai-safety-limits><summary>Review account and inventory processing limits</summary>
+ <details <%= cost.blocked||!cost.creditsOnly?'open':'' %> data-ai-safety-limits><summary>Review account and inventory processing limits</summary>
   <p>These USD limits are additional protection on AI processing, not charges added to your bill. They apply to this billing period, ending <%= helpers.dateTime(cost.periodEndsAt) %>.</p>
   <p>This inventory: <strong><%= usd(cost.workspaceMinor) %> / <%= usd(cost.workspaceCapMinor) %></strong>. Account total across inventories: <strong><%= usd(cost.accountMinor) %> / <%= usd(cost.accountCapMinor) %></strong>. Pending and unverified calls remain included in the protection.</p>
   <% if(cost.sharedTestAllowance){ %><p>Ask and file reading share the separately approved <%= usd(cost.sharedTestAllowance.maximumMinor) %> test cap through <%= helpers.dateTime(cost.sharedTestAllowance.expiresAt) %>. Its request, goal and test limits remain in effect.</p><% }else if(cost.nativeTestAllowance){ %><p>Eligible Ask tests have a separately approved <%= usd(cost.nativeTestAllowance.maximumMinor) %> allowance through <%= helpers.dateTime(cost.nativeTestAllowance.expiresAt) %>. Other AI work retains its standard limits.</p><% } %>
