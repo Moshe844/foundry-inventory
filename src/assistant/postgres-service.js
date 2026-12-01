@@ -333,7 +333,10 @@ async function lookupRecords(database,ctx,request,options={}) {
     const rows=(await database.query(`SELECT i.id AS item_id,i.name AS product,s.code AS sku,l.name AS location,
       m.operation,m.quantity_delta,m.balance_after,m.reference,m.reason_code,m.occurred_at,
       CASE
-        WHEN EXISTS (SELECT 1 FROM import_rows ir WHERE ir.workspace_id=m.workspace_id
+        -- m is already restricted to $1. Keep that constant in the source probe
+        -- so PostgreSQL uses this tenant's statistics and workspace index rather
+        -- than estimating an average tenant and scanning everyone's import rows.
+        WHEN EXISTS (SELECT 1 FROM import_rows ir WHERE ir.workspace_id=$1
           AND ir.movement_ids::jsonb ? m.id) THEN 'inventory_import'
         WHEN EXISTS (SELECT 1 FROM purchase_order_receipt_lines prl WHERE prl.workspace_id=m.workspace_id
           AND prl.movement_ids::jsonb ? m.id) THEN 'supplier_purchase_receipt'

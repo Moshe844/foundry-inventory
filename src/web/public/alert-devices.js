@@ -10,7 +10,7 @@
   var installHelp=document.querySelector('[data-ios-push-help]');
   if(installHelp&&appleMobile&&!installed)installHelp.hidden=false;
   function say(text){if(status)status.textContent=text;}
-  function key(value){var padded=(value+'===='.slice((value.length+3)%4)).replace(/-/g,'+').replace(/_/g,'/'),raw=atob(padded),out=new Uint8Array(raw.length);
+  function key(value){var padded=(value+'='.repeat((4-value.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'),raw=atob(padded),out=new Uint8Array(raw.length);
     for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
   function encode(buffer){var bytes=new Uint8Array(buffer),text='';for(var i=0;i<bytes.length;i++)text+=String.fromCharCode(bytes[i]);
     return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
@@ -19,7 +19,7 @@
     event.preventDefault();
     if(appleMobile&&!installed){say('Open StockChief from the Home Screen to turn on push.');return;}
     if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)||!window.isSecureContext){
-      say('This browser cannot get push notifications. Use text messages instead.');return;}
+      say(form.dataset.smsAvailable==='true'?'This browser cannot get push notifications. You can set up text messages instead.':'This browser cannot get push notifications. Use email alerts or check Needs you in StockChief.');return;}
     var button=form.querySelector('button');button.disabled=true;say('Asking your browser…');
     Notification.requestPermission().then(function(answer){
       if(answer!=='granted')throw new Error('Notifications are blocked for StockChief in this browser. Allow them in the browser settings, then try again.');

@@ -170,6 +170,17 @@ async function process(database,job,senders={}){
     }
     let target=m.phone,body=m.body;
     if(m.channel==='PUSH')target=(await c.query(`SELECT * FROM ${devices} WHERE workspace_id=$1 AND id=$2`,[workspaceId,m.device_id])).rows[0];
+    const transportCost=m.channel==='PUSH'?providers.pushTransportCost(target.endpoint):null;
+    if(m.channel==='PUSH'&&!transportCost){
+      const priced=(await c.query(`SELECT 1 FROM commercial_cost_rates WHERE provider='web_push' AND operation='alert_delivery'
+        AND unit='submission' AND model='' AND provider_version='' AND effective_from<=clock_timestamp()
+        AND (effective_until IS NULL OR effective_until>clock_timestamp()) LIMIT 1`)).rowCount;
+      if(!priced){
+        const reason='This browser push service needs a reviewed delivery cost before sending. The alert remains available in StockChief.';
+        await c.query(`UPDATE ${messages} SET status='HELD',error=$3,updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2`,[workspaceId,id,reason]);
+        return {held:reason};
+      }
+    }
     if(m.purpose==='CODE'){
       const code=String(crypto.randomInt(0,1000000)).padStart(6,'0');
       const row=(await c.query(`SELECT * FROM ${phones} WHERE workspace_id=$1 AND user_id=$2 FOR UPDATE`,[workspaceId,m.user_id])).rows[0];
@@ -180,6 +191,7 @@ async function process(database,job,senders={}){
     const scope=await require('../commercial/entitlements').ownerScopeForWorkspace(c,workspaceId);
     await require('../commercial/control-service').recordCost(c,scope,{
       provider:m.channel==='SMS'?'twilio':'web_push',operation:'alert_delivery',unit:'submission',quantity:1,
+      ...transportCost,
       idempotencyKey:`alert-delivery:${id}:attempt:${job.attemptCount||1}`,detail:{channel:m.channel,purpose:m.purpose}
     });
     await c.query(`UPDATE ${messages} SET status='SENDING',updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2`,[workspaceId,id]);

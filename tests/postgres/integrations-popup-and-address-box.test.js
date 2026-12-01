@@ -17,8 +17,8 @@ test('every public connection opens a window with what it does and how to connec
    const dialog=page.locator('dialog#'+p.id);
    assert.ok(await dialog.evaluate(d=>d.open),width+': '+p.name+' opens');
    assert.equal(await dialog.locator('h2').innerText(),p.name);
-   assert.equal(await dialog.locator('ol li').count(),p.steps.length,p.name+' lists every step');
-   assert.match(await dialog.innerText(),/How to connect it/);
+   assert.equal(await dialog.locator('ol li').count(),p.comingSoon?0:p.steps.length,p.name+' lists the available setup steps');
+   assert.match(await dialog.innerText(),p.comingSoon?/not available for new customer installations/:/How to connect it/);
    const box=await dialog.boundingBox();
    assert.ok(box.x>=0&&box.x+box.width<=width+1,width+': '+p.name+' window fits the screen');
    await page.keyboard.press('Escape');
@@ -33,10 +33,10 @@ test('every public connection opens a window with what it does and how to connec
  // Built connections switched on per business show as normal cards; their window explains early access.
  const early=providers.find(p=>p.earlyAccess);
  {const page=await browser.newPage();await page.goto(origin+'/integrations');
-  assert.doesNotMatch(await page.locator('main').innerText(),/Coming soon/i,'nothing built is called coming soon');
+  for(const p of providers.filter(p=>p.earlyAccess))assert.match(await page.locator('article').filter({has:page.getByRole('button',{name:p.name,exact:true})}).innerText(),/Early access/,'restricted access is disclosed on the card');
   if(early){await page.getByRole('button',{name:early.name,exact:true}).click();
    assert.match(await page.locator('dialog#'+early.id).innerText(),/Early access/);
-   assert.ok((await page.locator('dialog#'+early.id+' footer').innerText()).includes('Ask us to turn on '+early.name),'early access offers to switch it on');}}
+   assert.ok((await page.locator('dialog#'+early.id+' footer').innerText()).includes('Request '+early.name+' access review'),'early access requires a review before enablement');}}
 
  // New customer: the delivery address heading and fields sit inside their box, not on its edge.
  const page=await browser.newPage();
