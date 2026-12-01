@@ -592,7 +592,7 @@
         <span class="spacer"></span>
       </summary>
       <div class="card-body">
-        <p><strong>These totals use the posted sale and its recorded returns and credits.</strong> Open each entry to check the exact revenue and product cost behind the net result.</p>
+        <p><strong>The sale went on the books automatically: revenue, the customer receivable, product cost, and inventory value.</strong> These totals include recorded returns and credits. Open each entry to check the exact amounts behind the net result.</p>
         <% if(accounting.entries?.length){ %><ul data-order-accounting-entries><% accounting.entries.forEach(function(entry){ %><li><a href="/accounting/entries/<%= entry.id %>" data-accounting-source="<%= entry.sourceType %>"><%= entry.label %> · Entry <%= entry.number %></a></li><% }); %></ul><% }else{ %>
         <a class="btn btn--sm" href="/accounting/entries/<%= accounting.journal_entry_id %>">Show the latest accounting entry</a><% } %>
       </div>
