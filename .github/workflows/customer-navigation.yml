@@ -82,7 +82,9 @@ jobs:
         run: node --test --test-concurrency=1 tests/unit/tester-followup.test.js tests/postgres/customer-production-fixes.test.js tests/postgres/tester-followup.test.js tests/postgres/accounting-review-pilot.test.js tests/postgres/pricing-promotions-browser.test.js
       - name: Launch audit shipping readiness, Xero customer capacity and public access disclosures
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'shipping' }}
-        run: node --test --test-concurrency=1 tests/unit/launch-audit-readiness.test.js tests/unit/xero-customer-write-authority.test.js tests/postgres/launch-shipping-readiness.test.js tests/postgres/xero-customer-rollout.test.js tests/postgres/integrations-popup-and-address-box.test.js tests/postgres/shipping-merchant-onboarding.test.js tests/postgres/shipping-account-verification.test.js
+        run: |
+          node --test --test-concurrency=1 tests/unit/launch-audit-readiness.test.js tests/unit/xero-customer-write-authority.test.js tests/postgres/launch-shipping-readiness.test.js tests/postgres/xero-customer-rollout.test.js tests/postgres/integrations-popup-and-address-box.test.js tests/postgres/shipping-merchant-onboarding.test.js tests/postgres/shipping-account-verification.test.js
+          node --test --test-concurrency=1 --test-name-pattern="a suggested QC hold can be approved from a push notification with one tap" tests/postgres/agent-approval-links.test.js
       - name: Agent plan permissions and operational workflows
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && startsWith(matrix.group, 'agent-plans-') }}
         env:
