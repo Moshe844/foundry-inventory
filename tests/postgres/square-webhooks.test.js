@@ -135,3 +135,56 @@ test('real Chromium qualifies signed Square sale, replay, forgery rejection and 
     assert.match(main,/StockChief has not increased stock/);
     assert.deepEqual(errors,[]);
   });
+
+
+test('signed zero-dollar Square completion and repeated payment notifications issue stock once without an empty journal',{timeout:180000},async t=>{
+  const square=require('../../src/connections/providers/square'),metadata=square.metadata;
+  t.mock.method(square,'metadata',options=>({...metadata(options),available:true}));
+  const cluster=await startCluster(),db=openPostgres(cluster.connectionString);
+  let app,server;
+  t.after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(app)await app.locals.sessionStore.close();await db.close();await cluster.stop();});await migratePostgres(db);
+  const suffix=crypto.randomUUID(),owner=await require('../../src/domain/postgres-auth-service').createBusiness(db,{name:'Zero order owner',businessName:'Zero Square regression',email:suffix+'@example.test',password:'SquareZero!'+suffix});
+  const ctx={workspaceId:owner.workspaceId,actorId:owner.userId},location=await locations.createLocation(db,ctx,{name:'Zero Square store',kind:'store'});
+  const item=await catalog.createItem(db,ctx,{name:'Zero-value synthetic item',baseCode:'ZERO-SQUARE',trackingMode:'quantity'}),skuId=item.skuIds[0];
+  const opening=await inventory.receive(db,ctx,{skuId,locationId:location.id,quantity:2,reference:'Synthetic regression',idempotencyKey:'zero:opening'});
+  await db.transaction(c=>require('../../src/accounting/postgres-costing').receiveInTransaction(c,ctx,{movementId:opening.movementId,unitCostMinor:0,sourceType:'opening_inventory',sourceRecordId:opening.movementId}));
+  const connectorId=newId('con'),at=nowIso(),secret='zero-square-signature';
+  await db.query('INSERT INTO workspace_connectors(id,workspace_id,connector_key,display_name,provider_type,status,capabilities,provides,config,expected_interval_minutes,setup_status,authorized_by_user_id,provider_account_id,provider_account_name,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,5,$10,$11,$12,$13,$14,$14)',
+    [connectorId,ctx.workspaceId,'square:'+connectorId,'Zero Square','square','connected','["WEBHOOKS"]','["completed POS sales","returns"]','{}','CONNECTED',ctx.actorId,'zero-merchant','Zero merchant',at]);
+  await credentialStore.put(db,ctx.workspaceId,connectorId,'provider',{accessToken:'zero-fixture-token',environment:'sandbox',authMode:'sandbox_personal',webhookSignatureKey:secret});
+  for(const [kind,external,native] of [['sku','zero-variation',skuId],['location','zero-location',location.id]])await db.query('INSERT INTO connection_mappings(id,workspace_id,connector_id,entity_type,external_id,foundry_record_id,confidence,approved_by_user_id,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)',
+    [newId('cmap'),ctx.workspaceId,connectorId,kind,external,native,'approved',ctx.actorId,at]);
+  app=createPostgresApp({database:db,env:'test',sessionSecret:'zero-square-webhook'});server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+  const base='http://127.0.0.1:'+server.address().port,endpoint=base+'/api/v1/connections/square/webhooks/'+connectorId,fetchLocal=globalThis.fetch;
+  const order={id:'zero-order',version:1,state:'OPEN',location_id:'zero-location',reference_id:'ZERO-SYNTHETIC',created_at:at,updated_at:at,total_money:{amount:0,currency:'USD'},
+    line_items:[{uid:'zero-line',catalog_object_id:'zero-variation',quantity:'1',base_price_money:{amount:0,currency:'USD'},total_money:{amount:0,currency:'USD'}}]};
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    const target=new URL(url);if(target.hostname==='127.0.0.1')return fetchLocal(url,options);
+    assert.equal(target.href,'https://connect.squareupsandbox.com/v2/orders/zero-order');assert.equal(String(options?.method||'GET'),'GET');
+    return Response.json({order:structuredClone(order)});
+  });
+  const send=body=>fetch(endpoint,{method:'POST',headers:{'content-type':'application/json','x-square-hmacsha256-signature':signature(secret,endpoint,body)},body});
+  const notification=(id,type,object)=>JSON.stringify({merchant_id:'zero-merchant',event_id:id,type,created_at:at,data:{object}});
+  const opened=await send(notification('zero-created','order.created',{order_created:{order_id:order.id}}));assert.equal(opened.status,202);
+  await require('../helpers/provider-webhook-worker').result(db,opened);
+  const balance=async()=>Number((await db.query('SELECT on_hand FROM balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',[ctx.workspaceId,skuId,location.id])).rows[0].on_hand);
+  assert.equal(await balance(),2,'An open zero-dollar order reserves stock but does not issue it');
+  order.state='COMPLETED';order.version=2;
+  const completedBody=notification('zero-completed','order.updated',{order_updated:{order_id:order.id}});
+  const completed=await send(completedBody);assert.equal(completed.status,202);
+  await require('../helpers/provider-webhook-worker').result(db,completed);assert.equal(await balance(),1);
+  const replay=await send(completedBody);assert.equal(replay.status,200);assert.equal(await balance(),1);
+  for(const type of ['payment.created','payment.updated']){
+    const paid=await send(notification('zero-'+type,type,{payment:{id:'zero-payment',status:'COMPLETED',order_id:order.id,location_id:order.location_id,created_at:at,amount_money:{amount:0,currency:'USD'}}}));
+    assert.equal(paid.status,202);await require('../helpers/provider-webhook-worker').result(db,paid);
+    assert.equal(await balance(),1,'A separate zero-dollar payment notification cannot issue the order again');
+  }
+  const native=(await db.query('SELECT o.id,o.status FROM sales_orders o JOIN connection_mappings m ON m.workspace_id=o.workspace_id AND m.foundry_record_id=o.id WHERE m.workspace_id=$1 AND m.connector_id=$2 AND m.entity_type=$3 AND m.external_id=$4',[ctx.workspaceId,connectorId,'sales_order',order.id])).rows[0];
+  assert.equal(native.status,'FULFILLED');
+  const invoice=(await db.query('SELECT total_minor,balance_minor FROM accounting_customer_invoices WHERE workspace_id=$1 AND sales_order_id=$2',[ctx.workspaceId,native.id])).rows;
+  assert.equal(invoice.length,1);assert.equal(Number(invoice[0].total_minor),0);assert.equal(Number(invoice[0].balance_minor),0);
+  assert.equal(Number((await db.query('SELECT count(*) n FROM accounting_journal_entries WHERE workspace_id=$1 AND source_type=$2 AND source_record_id=$3',[ctx.workspaceId,'sale_fulfillment',native.id])).rows[0].n),0,'Zero financial value must not fabricate a journal');
+  const costs=(await db.query('SELECT quantity_delta,cost_delta_minor,journal_entry_id FROM accounting_inventory_cost_movements WHERE workspace_id=$1 AND sku_id=$2 AND cost_source_type=$3',[ctx.workspaceId,skuId,'sales_order_fulfillment'])).rows;
+  assert.equal(costs.length,1);assert.equal(Number(costs[0].quantity_delta),-1);assert.equal(Number(costs[0].cost_delta_minor),0);assert.equal(costs[0].journal_entry_id,null);
+  assert.equal(Number((await db.query('SELECT count(*) n FROM movements WHERE workspace_id=$1 AND sku_id=$2 AND quantity_delta<0',[ctx.workspaceId,skuId])).rows[0].n),1);
+});

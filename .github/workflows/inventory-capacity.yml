@@ -78,6 +78,9 @@ jobs:
             probe_chromium
           fi
           mkdir -p output/inventory-ci
+      - name: Zero-value fulfillment journals and signed Square event replay
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/postgres/business-workflows.test.js tests/postgres/square-webhooks.test.js
       - name: AI report progress, exact multi-measure totals, any-of filters and edited pages
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'providers' }}
         run: node --test --test-concurrency=2 tests/unit/report-build-pending-browser.test.js tests/postgres/report-builder-release.test.js tests/postgres/reporting-ui.test.js tests/postgres/agent-report-sentence.test.js tests/postgres/report-stock-cost-detail.test.js tests/postgres/report-large-catalogue.test.js tests/postgres/completion-report-ask-ui.test.js tests/postgres/customer-money-experience.test.js

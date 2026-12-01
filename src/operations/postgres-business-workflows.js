@@ -923,7 +923,11 @@ async function fulfillSalesOrderInTransaction(client, rawContext, salesOrderId, 
         if([['grossMinor','gross'],['discountMinor','discount'],['taxMinor','tax'],['revenueMinor','revenue']].some(([k,c])=>expected[k]!==Number(historical[c])))throw new ValidationError('The historical partial amounts need reconciliation before more units can be fulfilled. No earlier transaction was rewritten.');
       }
       const {grossMinor,discountMinor,taxMinor,chargesMinor,chargeTaxMinor,revenueMinor,totalMinor}=priceCalculator.monetaryPortion(snapshot,orderedMeasure,before,allocationQuantity);
-      const posted = await ledger.postInTransaction(client, ctx, {
+      // A zero-price, zero-cost fulfillment still moves stock and records its
+      // quantity/cost evidence, but has no monetary entry to post. Keep the
+      // ledger's positive-line and balanced-entry checks for actual amounts.
+      const noMoney=totalMinor===0&&revenueMinor===0&&taxMinor===0&&preparedCost.totalCostMinor===0;
+      const posted = noMoney?null:await ledger.postInTransaction(client, ctx, {
         postingInstant:at, sourceKey: `sales-fulfillment:${input.idempotencyKey}:${line.id}:${requested.locationId}${requested.lotId?':lot:'+requested.lotId:''}${kitCost?':kit':''}`,
         description: `Fulfill ${quantity} units on ${order.order_number}`, sourceType: 'sale_fulfillment',
         sourceRecordType: 'sales_order', sourceRecordId: salesOrderId, currency: order.currency,
@@ -943,7 +947,7 @@ async function fulfillSalesOrderInTransaction(client, rawContext, salesOrderId, 
             itemId: line.item_id, skuId: line.sku_id, locationId: requested.locationId }]),
         ].filter(line=>Number(line.debitMinor||0)!==0||Number(line.creditMinor||0)!==0),
       });
-      if(kitCost)await require('./postgres-kit-fulfillment').commit(client,ctx,kitCost,posted.entry.id,salesOrderId);else if(!direct)await costing.commitIssueInTransaction(client, ctx, preparedCost, { journalEntryId: posted.entry.id,
+      if(kitCost)await require('./postgres-kit-fulfillment').commit(client,ctx,kitCost,posted?.entry.id||null,salesOrderId);else if(!direct)await costing.commitIssueInTransaction(client, ctx, preparedCost, { journalEntryId: posted?.entry.id||null,
         sourceType: 'sales_order_fulfillment', sourceRecordId: salesOrderId });
       if (allocation&&quantity === Number(allocation.quantity)) {
         await client.query('DELETE FROM sales_order_allocations WHERE id=$1', [allocation.id]);
@@ -956,12 +960,12 @@ async function fulfillSalesOrderInTransaction(client, rawContext, salesOrderId, 
           secondary_quantity_fulfilled=secondary_quantity_fulfilled+$4,direct_committed_quantity=direct_committed_quantity-$2,
           direct_committed_secondary_quantity=direct_committed_secondary_quantity-$4 WHERE id=$1`,[line.id,quantity,nowIso(),actualWeight??0]);
         await client.query(`UPDATE stockchief_runtime.agent_direct_dispatch_lines SET journal_entry_id=$3
-          WHERE workspace_id=$1 AND id=$2`,[ctx.workspaceId,direct.dispatchLineId,posted.entry.id]);
+          WHERE workspace_id=$1 AND id=$2`,[ctx.workspaceId,direct.dispatchLineId,posted?.entry.id||null]);
       }else await client.query(`UPDATE sales_order_lines SET quantity_fulfilled=quantity_fulfilled+$2,updated_at=$3,secondary_quantity_fulfilled=secondary_quantity_fulfilled+$4 WHERE id=$1`,
         [line.id, quantity, nowIso(),actualWeight??0]);
       fulfilled.push({ lineId: line.id, skuId:line.sku_id,description:line.item_name+(line.variant_label?' — '+line.variant_label:'')+(actualWeight===null?'':' ('+quantity+' '+stockProfile.unit_label+')'),quantity,secondaryQuantity:actualWeight,priceUnitLabel:stockProfile.secondary_unit_label||stockProfile.unit_label,locationId: requested.locationId,
         movementId: physical.movementId, revenueMinor,grossMinor,discountMinor,taxMinor,chargesMinor,chargeTaxMinor,totalMinor,unitPriceMinor:Number(line.unit_price_minor),costMinor: preparedCost.totalCostMinor,
-        journalEntryId: posted.entry.id,...(direct?{supplierDirect:direct}:{}),...(kitCost?{kitComponents:kitCost.effects.map(e=>({componentId:e.componentId,skuId:e.skuId,locationId:e.locationId,quantity:e.quantity,movementId:e.physical.movementId}))}:{}) });
+        journalEntryId: posted?.entry.id||null,...(direct?{supplierDirect:direct}:{}),...(kitCost?{kitComponents:kitCost.effects.map(e=>({componentId:e.componentId,skuId:e.skuId,locationId:e.locationId,quantity:e.quantity,movementId:e.physical.movementId}))}:{}) });
     }
     const outstanding = await client.query(`SELECT COUNT(*) FILTER (WHERE quantity_fulfilled < quantity_ordered) AS open
       FROM sales_order_lines WHERE sales_order_id=$1 AND workspace_id=$2`, [salesOrderId, ctx.workspaceId]);

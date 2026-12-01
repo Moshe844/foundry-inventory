@@ -292,3 +292,45 @@ test('PostgreSQL purchasing, receiving, sales and payments remain one reconciled
     assert.equal((await database.query(`SELECT status FROM purchase_orders WHERE id=$1`,
       [completed.result.purchaseOrderId])).rows[0].status, 'DRAFT');
   });
+
+
+test('zero-value fulfillments retain stock/cost evidence and replay without empty journals',{timeout:180000},async t=>{
+  const cluster=await startCluster(),db=openPostgres(cluster.connectionString);
+  t.after(async()=>{await db.close();await cluster.stop();});
+  await migratePostgres(db);const ctx=await seed(db);
+  const catalog=require('../../src/domain/postgres-catalog-service'),inventory=require('../../src/domain/postgres-inventory-engine'),costing=require('../../src/accounting/postgres-costing');
+  for(const fixture of [
+    {name:'free zero-cost',price:0,cost:0,discount:0},
+    {name:'free with cost',price:0,cost:125,discount:0},
+    {name:'paid zero-cost',price:250,cost:0,discount:0},
+    {name:'fully discounted zero-cost',price:125,cost:0,discount:250},
+  ])await t.test(fixture.name,async()=>{
+    const key=fixture.name.replaceAll(' ','-'),item=await catalog.createItem(db,ctx,{name:fixture.name,baseCode:key,trackingMode:'quantity'}),skuId=item.skuIds[0];
+    const receipt=await inventory.receive(db,ctx,{skuId,locationId:'main',quantity:2,reference:'Regression fixture',idempotencyKey:key+':opening'});
+    await db.transaction(c=>costing.receiveInTransaction(c,ctx,{movementId:receipt.movementId,unitCostMinor:fixture.cost,sourceType:'opening_inventory',sourceRecordId:receipt.movementId}));
+    const order=await workflows.createSalesOrder(db,ctx,{customerId:'customer',deliveryMethod:'PICKUP',fulfillmentLocationId:'main',discountMinor:fixture.discount,idempotencyKey:key+':create',lines:[{skuId,quantity:2,unitPriceMinor:fixture.price}]});
+    await workflows.confirmSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+':confirm'});
+    const monetary=fixture.cost>0||fixture.price*2-fixture.discount>0;
+    const firstInput={idempotencyKey:key+':first',lines:[{lineId:order.lineIds[0],quantity:1,locationId:'main'}]};
+    const first=await workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,firstInput);
+    assert.equal(first.status,'PARTIALLY_FULFILLED');
+    assert.equal(first.lines[0].journalEntryId!==null,monetary);
+    const replay=await workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,firstInput);assert.equal(replay.replayed,true);
+    assert.equal(Number((await db.query('SELECT on_hand FROM balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',[ctx.workspaceId,skuId,'main'])).rows[0].on_hand),1);
+    const final=await workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+':second',lines:[{lineId:order.lineIds[0],quantity:1,locationId:'main'}]});
+    assert.equal(final.status,'FULFILLED');assert.equal(final.lines[0].journalEntryId!==null,monetary);
+    const cost=(await db.query('SELECT quantity_units,total_cost_minor FROM accounting_inventory_cost_balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',[ctx.workspaceId,skuId,'main'])).rows[0];
+    assert.equal(Number(cost.quantity_units),0);assert.equal(Number(cost.total_cost_minor),0);
+    const movements=(await db.query('SELECT quantity_delta,cost_delta_minor,journal_entry_id FROM accounting_inventory_cost_movements WHERE workspace_id=$1 AND sku_id=$2 AND cost_source_type=$3',[ctx.workspaceId,skuId,'sales_order_fulfillment'])).rows;
+    assert.equal(movements.length,2);assert.equal(movements.reduce((n,r)=>n+Number(r.quantity_delta),0),-2);
+    assert.equal(movements.reduce((n,r)=>n+Number(r.cost_delta_minor),0),-2*fixture.cost);
+    assert(movements.every(r=>Boolean(r.journal_entry_id)===monetary));
+    const invoice=(await db.query('SELECT total_minor,balance_minor FROM accounting_customer_invoices WHERE workspace_id=$1 AND sales_order_id=$2',[ctx.workspaceId,order.salesOrderId])).rows[0];
+    assert.equal(Number(invoice.total_minor),fixture.price*2-fixture.discount);
+    assert.equal(Number(invoice.balance_minor),Number(invoice.total_minor));
+    const journals=(await db.query('SELECT id FROM accounting_journal_entries WHERE workspace_id=$1 AND source_type=$2 AND source_record_id=$3',[ctx.workspaceId,'sale_fulfillment',order.salesOrderId])).rows;
+    assert.equal(journals.length,monetary?2:0);
+    if(fixture.cost>0)assert.equal(Number((await db.query('SELECT sum(l.debit_minor) n FROM accounting_journal_lines l JOIN accounting_accounts a ON a.workspace_id=l.workspace_id AND a.id=l.account_id WHERE l.workspace_id=$1 AND l.entry_id=ANY($2::text[]) AND a.system_key=$3',[ctx.workspaceId,journals.map(j=>j.id),'COST_OF_GOODS_SOLD'])).rows[0].n),2*fixture.cost);
+    assert.equal(Number((await db.query('SELECT count(*) n FROM movements WHERE workspace_id=$1 AND sku_id=$2 AND quantity_delta<0',[ctx.workspaceId,skuId])).rows[0].n),2);
+  });
+});
