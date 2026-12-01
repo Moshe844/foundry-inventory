@@ -323,7 +323,7 @@ test('zero-value fulfillments retain stock/cost evidence and replay without empt
     assert.equal(Number(cost.quantity_units),0);assert.equal(Number(cost.total_cost_minor),0);
     const movements=(await db.query('SELECT quantity_delta,cost_delta_minor,journal_entry_id FROM accounting_inventory_cost_movements WHERE workspace_id=$1 AND sku_id=$2 AND cost_source_type=$3',[ctx.workspaceId,skuId,'sales_order_fulfillment'])).rows;
     assert.equal(movements.length,2);assert.equal(movements.reduce((n,r)=>n+Number(r.quantity_delta),0),-2);
-    assert.equal(movements.reduce((n,r)=>n+Number(r.cost_delta_minor),0),-2*fixture.cost);
+    assert.equal(movements.reduce((n,r)=>n+Number(r.cost_delta_minor),0),fixture.cost===0?0:-2*fixture.cost);
     assert(movements.every(r=>Boolean(r.journal_entry_id)===monetary));
     const invoice=(await db.query('SELECT total_minor,balance_minor FROM accounting_customer_invoices WHERE workspace_id=$1 AND sales_order_id=$2',[ctx.workspaceId,order.salesOrderId])).rows[0];
     assert.equal(Number(invoice.total_minor),fixture.price*2-fixture.discount);
