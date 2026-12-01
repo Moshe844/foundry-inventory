@@ -11,17 +11,56 @@ function source(){return `WITH sku_stock_ready AS MATERIALIZED(SELECT coalesce((
   SELECT 1 FROM stockchief_runtime.sku_stock_totals s WHERE s.workspace_id=$1 AND s.sku_id=p.sku_id)
  UNION ALL SELECT b.sku_id,sum(b.on_hand)::numeric quantity FROM balances b
  WHERE b.workspace_id=$1 AND NOT(SELECT ready FROM sku_stock_ready) GROUP BY b.sku_id`;}
-async function refreshBatch(db,workspaceId,{beforePublish,batchSize=5000}={}){
+// Building a business's first summary folds every stock position and clears
+// every queued change those positions already include. As one statement each,
+// a 1,000,000-SKU business could not finish inside the 15 s statement limit on
+// live: the summary was never built, its refresh jobs failed forever, and every
+// page fell back to adding up all positions. Both steps now work through
+// bounded, keyed chunks inside the same snapshot, so the published totals are
+// still exactly that snapshot's positions and no statement grows with the
+// business.
+const bootstrapChunkLimit=20000;
+async function dropTotals(c,workspaceId,chunk){
+ for(let after=null;;){
+  const last=(await c.query(`WITH listed AS MATERIALIZED(SELECT sku_id FROM stockchief_runtime.sku_stock_totals
+    WHERE workspace_id=$1${after?' AND sku_id>$2::text':''} ORDER BY sku_id LIMIT ${chunk}),
+   dropped AS(DELETE FROM stockchief_runtime.sku_stock_totals t USING listed l WHERE t.workspace_id=$1 AND t.sku_id=l.sku_id)
+   SELECT max(sku_id) sku_id FROM listed`,after?[workspaceId,after]:[workspaceId])).rows[0].sku_id;
+  if(last==null)return;after=last;
+ }
+}
+async function foldPositions(c,workspaceId,chunk){
+ for(let after=null;;){
+  const last=(await c.query(`WITH chunk AS MATERIALIZED(SELECT location_id,sku_id,on_hand FROM balances
+    WHERE workspace_id=$1${after?' AND (location_id,sku_id)>($2::text,$3::text)':''} ORDER BY location_id,sku_id LIMIT ${chunk}),
+   folded AS(INSERT INTO stockchief_runtime.sku_stock_totals(workspace_id,sku_id,on_hand) SELECT $1,sku_id,sum(on_hand) FROM chunk GROUP BY sku_id
+    ON CONFLICT(workspace_id,sku_id) DO UPDATE SET on_hand=stockchief_runtime.sku_stock_totals.on_hand+EXCLUDED.on_hand)
+   SELECT location_id,sku_id FROM chunk ORDER BY location_id DESC,sku_id DESC LIMIT 1`,after?[workspaceId,after.location_id,after.sku_id]:[workspaceId])).rows[0];
+  if(!last)return;after=last;
+ }
+}
+async function clearFolded(c,workspaceId,snapshot,chunk){
+ for(let after=null;;){
+  const last=(await c.query(`WITH listed AS MATERIALIZED(SELECT sku_id,change_xid FROM stockchief_runtime.sku_stock_pending
+    WHERE workspace_id=$1${after?' AND (sku_id,change_xid)>($3::text,$4::xid8)':''} ORDER BY sku_id,change_xid LIMIT ${chunk}),
+   cleared AS(DELETE FROM stockchief_runtime.sku_stock_pending p USING listed l
+    WHERE p.workspace_id=$1 AND p.sku_id=l.sku_id AND p.change_xid=l.change_xid AND pg_visible_in_snapshot(p.change_xid,$2::pg_snapshot))
+   SELECT sku_id,change_xid::text change_xid FROM listed ORDER BY sku_id DESC,change_xid DESC LIMIT 1`,after?[workspaceId,snapshot,after.sku_id,after.change_xid]:[workspaceId,snapshot])).rows[0];
+  if(!last)return;after=last;
+ }
+}
+async function refreshBatch(db,workspaceId,{beforePublish,batchSize=5000,bootstrapChunk=bootstrapChunkLimit}={}){
  if(!Number.isSafeInteger(batchSize)||batchSize<1||batchSize>5000)throw new TypeError('Choose a bounded stock-summary batch.');
+ if(!Number.isSafeInteger(bootstrapChunk)||bootstrapChunk<1||bootstrapChunk>bootstrapChunkLimit)throw new TypeError('Choose a bounded stock-summary bootstrap chunk.');
  return db.transaction(async c=>{
   const ready=(await c.query('SELECT initialized FROM stockchief_runtime.sku_stock_state WHERE workspace_id=$1',[workspaceId])).rows[0]?.initialized;
   if(!ready){
    const snapshot=(await c.query('SELECT pg_current_snapshot()::text snapshot')).rows[0].snapshot;
    await c.query('INSERT INTO stockchief_runtime.sku_stock_state(workspace_id) VALUES($1) ON CONFLICT DO NOTHING',[workspaceId]);
-   await c.query('DELETE FROM stockchief_runtime.sku_stock_totals WHERE workspace_id=$1',[workspaceId]);
-   await c.query('INSERT INTO stockchief_runtime.sku_stock_totals(workspace_id,sku_id,on_hand) SELECT workspace_id,sku_id,sum(on_hand) FROM balances WHERE workspace_id=$1 GROUP BY workspace_id,sku_id',[workspaceId]);
+   await dropTotals(c,workspaceId,bootstrapChunk);
+   await foldPositions(c,workspaceId,bootstrapChunk);
    await beforePublish?.();
-   await c.query('DELETE FROM stockchief_runtime.sku_stock_pending WHERE workspace_id=$1 AND pg_visible_in_snapshot(change_xid,$2::pg_snapshot)',[workspaceId,snapshot]);
+   await clearFolded(c,workspaceId,snapshot,bootstrapChunk);
    await c.query('UPDATE stockchief_runtime.sku_stock_state SET initialized=true WHERE workspace_id=$1',[workspaceId]);
   }else{
    // Intermediate stored totals may be negative when an older transaction ID
