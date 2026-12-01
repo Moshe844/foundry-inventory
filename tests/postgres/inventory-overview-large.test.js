@@ -25,7 +25,7 @@ test('an inventory past the overview limit is counted, not grouped, and crosses 
  const spy=()=>{const statements=[];return {statements,db:{...db,query:(sql,values)=>{statements.push(String(sql));return db.query(sql,values);}}};};
  const full=spy(),summary=await presenters.inventoryPosition(full.db,ctx.workspaceId);
  assert.equal(summary.position.tooLarge,false);assert(summary.position.groups.length>0);
- assert(full.statements.some(sql=>sql.includes('WITH stock_by_sku AS MATERIALIZED')),'Under the limit the full overview still runs');
+ assert(full.statements.some(sql=>sql.includes('WITH product_skus AS MATERIALIZED')),'Under the limit the full overview still runs');
  const {products,skus,locations}=summary.position.totals;
  const activeItems=Number((await db.query('SELECT count(*) n FROM items WHERE workspace_id=$1 AND is_active=1',[ctx.workspaceId])).rows[0].n);
  assert.equal(activeItems,products+1,'The product without an active SKU is active but is not counted as a product');
@@ -41,11 +41,11 @@ test('an inventory past the overview limit is counted, not grouped, and crosses 
  assert.deepEqual([...position.position.productNames].sort(),[...summary.position.productNames].sort());
  assert.equal(position.stockValue,null);
  assert(large.statements.length<=4,`Counting a large inventory took ${large.statements.length} statements`);
- for(const sql of large.statements)assert.doesNotMatch(sql,/balances|sku_stock|sku_cost|sales_stock_commitments|purchase_order|cost_coverage|stock_by_sku/,'A too-large overview must not read stock, cost or orders');
+ for(const sql of large.statements)assert.doesNotMatch(sql,/balances|sku_stock|sku_cost|sales_stock_commitments|purchase_order|cost_coverage|product_skus|product_stock/,'A too-large overview must not read stock, cost or orders');
  const firstLoad=large.statements.length;
- // Loading it again only checks the size; the counts are kept until the catalogue changes.
+ // Loading it again reads nothing; the overview is kept until the business changes.
  assert.deepEqual(await presenters.inventoryPosition(large.db,ctx.workspaceId,{productLimit:products-1}),position);
- assert.equal(large.statements.length,firstLoad+1,'A repeat load re-counts nothing');
+ assert.equal(large.statements.length,firstLoad,'A repeat load re-counts nothing');
  // Archiving a product changes the counts on the next load.
  const gone=(await db.query("SELECT id FROM items WHERE workspace_id=$1 AND name='Large overview gamma'",[ctx.workspaceId])).rows[0].id;
  await db.query('UPDATE items SET is_active=0 WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,gone]);
@@ -60,7 +60,7 @@ test('an inventory past the overview limit is counted, not grouped, and crosses 
  const edge=spy(),same=await presenters.inventoryPosition(edge.db,ctx.workspaceId,{productLimit:products});
  assert.equal(same.position.tooLarge,false);
  assert.deepEqual(same,summary);
- assert(edge.statements.some(sql=>sql.includes('WITH stock_by_sku AS MATERIALIZED')));
+ assert(edge.statements.some(sql=>sql.includes('WITH product_skus AS MATERIALIZED')));
 
  for(const productLimit of [-1,1.5,Number.NaN,'10'])await assert.rejects(presenters.inventoryPosition(db,ctx.workspaceId,{productLimit}),TypeError);
 });
