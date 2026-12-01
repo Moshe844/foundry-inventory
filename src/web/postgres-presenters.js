@@ -112,11 +112,7 @@ async function largeInventoryPosition(database,workspaceId,limit){
   const active=(await database.query(`SELECT count(*)::bigint AS n FROM (
       SELECT 1 FROM items WHERE workspace_id=$1 AND is_active=1 LIMIT $2::bigint) bounded`,[workspaceId,limit+1])).rows[0];
   if(number(active.n)<=limit)return null;
-  // Counting a million SKUs takes most of a second, so the counts are kept per
-  // business until its products, SKUs or locations change, like the cost
-  // coverage (lib/versioned-read-model).
-  const counted=await require('../lib/versioned-read-model').read(database,workspaceId,['inventory-overview-large'],
-    ()=>countLargeInventory(database,workspaceId),{domain:'business'});
+  const counted=await countLargeInventory(database,workspaceId);
   if(counted.products<=limit)return null;
   return {position:{tooLarge:true,groups:[],productNames:counted.names,
     totals:{locations:counted.locations,products:counted.products,skus:counted.skus}},stockValue:null};
@@ -137,41 +133,60 @@ async function countLargeInventory(database,workspaceId){
     locations:number(locations.rows[0].count),names:names.rows.map((entry)=>entry.name)};
 }
 
+// The overview is kept per business until anything it reads changes: products,
+// SKUs, locations, stock, orders, purchase orders or costs all clear it through
+// the read-model triggers (lib/versioned-read-model), like the cost coverage.
+// A 200,000-product, 1,000,000-SKU business took 5.1 s to build it on live.
 async function inventoryPosition(database,workspaceId,{productLimit=OVERVIEW_PRODUCT_LIMIT}={}){
   if(!Number.isSafeInteger(productLimit)||productLimit<0)throw new TypeError('Choose a whole-number product limit.');
+  return require('../lib/versioned-read-model').read(database,workspaceId,['inventory-overview',productLimit],
+    ()=>inventoryPositionUncached(database,workspaceId,productLimit),{domain:'business'});
+}
+
+async function inventoryPositionUncached(database,workspaceId,productLimit){
   const large=await largeInventoryPosition(database,workspaceId,productLimit);
   if(large)return large;
-  const result=await database.query(`WITH stock_by_sku AS MATERIALIZED (
-      SELECT sku_id,quantity AS on_hand FROM (${require('../projections/postgres-sku-stock').source()}) stock
-    ), commitments_by_sku AS MATERIALIZED (
-      SELECT sku_id,SUM(quantity)::numeric AS committed FROM sales_stock_commitments WHERE workspace_id=$1 GROUP BY sku_id
-    ), incoming_by_sku AS MATERIALIZED (
-      SELECT pol.sku_id,SUM(pol.quantity_units-pol.quantity_received_units)::numeric AS incoming
+  // Every read starts at once; on live the stock totals (1.6 s) used to wait
+  // for the product grouping (3.4 s) to finish first.
+  const [result,locations,cost,names,coverage,stock]=await Promise.all([
+    // Each product's position, read per product rather than per SKU: its
+    // stock from the per-product rollup the stock trigger keeps equal to the
+    // positions (domain/stock-totals.js), plus its active SKUs' promised and
+    // incoming units. Joining 1,000,000 SKU stock rows to their products took
+    // 3.4 s on live for a 200,000-product business. An archived variant holds
+    // no stock (domain/postgres-sku-maintenance.js refuses to archive one that
+    // does, and archiving a product archives all of its SKUs), so a product's
+    // rollup is the stock of its active SKUs.
+    database.query(`WITH product_skus AS MATERIALIZED (
+      SELECT s.item_id,COUNT(*) AS skus FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 GROUP BY s.item_id
+    ), product_stock AS MATERIALIZED (
+      SELECT r.item_id,SUM(r.on_hand)::numeric AS on_hand FROM item_location_balances r WHERE r.workspace_id=$1 GROUP BY r.item_id
+    ), committed_by_product AS MATERIALIZED (
+      SELECT s.item_id,SUM(c.quantity)::numeric AS committed
+      FROM sales_stock_commitments c JOIN skus s ON s.workspace_id=c.workspace_id AND s.id=c.sku_id
+      WHERE c.workspace_id=$1 AND s.is_active=1 GROUP BY s.item_id
+    ), incoming_by_product AS MATERIALIZED (
+      SELECT s.item_id,SUM(pol.quantity_units-pol.quantity_received_units)::numeric AS incoming
       FROM purchase_order_lines pol JOIN purchase_orders po ON po.id=pol.purchase_order_id AND po.workspace_id=pol.workspace_id
-      WHERE pol.workspace_id=$1 AND po.status IN ('ORDERED','PARTIALLY_RECEIVED')
+      JOIN skus s ON s.workspace_id=pol.workspace_id AND s.id=pol.sku_id
+      WHERE pol.workspace_id=$1 AND s.is_active=1 AND po.status IN ('ORDERED','PARTIALLY_RECEIVED')
         AND coalesce(to_jsonb(po)->>'delivery_kind','WAREHOUSE')='WAREHOUSE'
-        AND to_jsonb(pol)->>'supplier_supply_hold_id' IS NULL GROUP BY pol.sku_id
-    ), sku_position AS (
-      SELECT s.id,s.item_id,COALESCE(b.on_hand,0)::numeric AS on_hand,
-        COALESCE(a.committed,0)::numeric AS committed,COALESCE(p.incoming,0)::numeric AS incoming,
-        ${require('../domain/stock-totals').MEASURED} AS measured
-      FROM skus s LEFT JOIN stock_by_sku b ON b.sku_id=s.id
-      LEFT JOIN commitments_by_sku a ON a.sku_id=s.id LEFT JOIN incoming_by_sku p ON p.sku_id=s.id
-      JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id
-      WHERE s.workspace_id=$1 AND s.is_active=1 AND i.is_active=1
+        AND to_jsonb(pol)->>'supplier_supply_hold_id' IS NULL GROUP BY s.item_id
     ), item_position AS (
-      SELECT item_id,SUM(on_hand) AS on_hand,SUM(committed) AS committed,SUM(incoming) AS incoming,bool_or(measured) AS measured
-      FROM sku_position GROUP BY item_id
-    ) SELECT COUNT(*)::bigint AS products,
-      (SELECT COUNT(*)::bigint FROM sku_position) AS skus,
+      SELECT c.skus,COALESCE(t.on_hand,0) AS on_hand,
+        COALESCE(a.committed,0) AS committed,COALESCE(p.incoming,0) AS incoming,
+        ${require('../domain/stock-totals').MEASURED} AS measured
+      FROM product_skus c JOIN items i ON i.id=c.item_id AND i.workspace_id=$1 AND i.is_active=1
+      LEFT JOIN product_stock t ON t.item_id=c.item_id
+      LEFT JOIN committed_by_product a ON a.item_id=c.item_id LEFT JOIN incoming_by_product p ON p.item_id=c.item_id
+    ) SELECT COUNT(*)::bigint AS products,COALESCE(SUM(skus),0)::bigint AS skus,
       -- Promised and incoming add only counted units, like on hand (domain/stock-totals.js).
       COALESCE(SUM(committed) FILTER(WHERE NOT measured),0)::numeric AS committed,COALESCE(SUM(incoming) FILTER(WHERE NOT measured),0)::numeric AS incoming,
       COUNT(*) FILTER (WHERE on_hand<=0)::bigint AS empty_count,
       COUNT(*) FILTER (WHERE committed>on_hand)::bigint AS shortage_count,
       COUNT(*) FILTER (WHERE incoming>0)::bigint AS incoming_count,
       COUNT(*) FILTER (WHERE on_hand>0 AND committed<=on_hand)::bigint AS healthy_count
-    FROM item_position`,[workspaceId]);
-  const [locations,cost,names,coverage,stock]=await Promise.all([
+    FROM item_position`,[workspaceId]),
     database.query('SELECT COUNT(*)::bigint AS count FROM locations WHERE workspace_id=$1 AND is_active=1',[workspaceId]),
     require('../projections/postgres-cost-summaries').totals(database,workspaceId),
     database.query(`SELECT name FROM items WHERE workspace_id=$1 AND is_active=1 ORDER BY lower(name) LIMIT 12`,[workspaceId]),

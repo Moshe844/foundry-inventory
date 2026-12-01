@@ -86,11 +86,11 @@ jobs:
         env:
           STOCKCHIEF_RUN_LARGE_STOCK_SUMMARY: '1'
         run: node --test --test-concurrency=1 tests/postgres/sku-stock-bootstrap-chunks.test.js tests/certification/sku-stock-million-bootstrap.test.js
-      - name: Stock overview past the product limit counts without grouping, at one million products
+      - name: Stock overview at one million SKUs, past the product limit and per product below it
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'scale' }}
         env:
           STOCKCHIEF_RUN_LARGE_OVERVIEW: '1'
-        run: node --test --test-concurrency=1 tests/postgres/inventory-overview-large.test.js tests/certification/inventory-overview-million.test.js
+        run: node --test --test-concurrency=1 tests/postgres/inventory-overview-large.test.js tests/postgres/inventory-overview-full-path.test.js tests/certification/inventory-overview-million.test.js
       - name: Query deadlines, recovery and dense catalogue regressions
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'scale' }}
         run: node --test --test-concurrency=2 tests/postgres/import-stock-stale-statistics.test.js tests/postgres/import-source-checkpoint-scale.test.js tests/postgres/import-legacy-lookup-scale.test.js tests/postgres/replenishment-expiry-scale.test.js tests/postgres/replenishment-cycle.test.js tests/postgres/staging-million-fixture.test.js tests/postgres/query-deadlines.test.js tests/postgres/round16-web-recovery.test.js tests/postgres/product-planning-scale.test.js tests/postgres/grouped-inventory-skew.test.js tests/postgres/home-work-history-window.test.js tests/postgres/dashboard-covered-reads.test.js
