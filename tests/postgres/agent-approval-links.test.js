@@ -283,6 +283,12 @@ test('a second purchase signature can be given from a text, by the person it is 
 test('a suggested QC hold can be approved from a push notification with one tap',{timeout:600000},async t=>{
   environment(t);
   const f=await require('../helpers/agent-quality-fixture').fixture(t,'growth'),{db,ctx,quality,browser}=f,ws=ctx.workspaceId;
+  // The sender below is offline. Declare its fixture contract so this also
+  // exercises priced non-FCM delivery, without asserting Mozilla's real fees.
+  const pushRate=await require('../../src/commercial/control-service').saveCostRate(db,{
+    provider:'web_push',operation:'alert_delivery',unit:'submission',costPerUnitMinor:2,
+    source:'OFFLINE TEST ONLY: fake sender contract, USD0.02 per submission; no provider call',
+    pricingBasis:'VERIFIED_CONTRACT',confidence:'HIGH'});
   const links=require('../../src/autopilot/approval-links'),alerts=require('../../src/autopilot/agent-alerts'),phones=require('../../src/autopilot/alert-phones');
   const {pushes,drain}=senders(db);
   const device=crypto.createECDH('prime256v1');device.generateKeys();
@@ -299,6 +305,8 @@ test('a suggested QC hold can be approved from a push notification with one tap'
   const link=(await db.query("SELECT * FROM stockchief_runtime.agent_approval_links WHERE workspace_id=$1 AND source_id=$2",[ws,'delivery-quality:'+suggestion])).rows[0];
   assert.ok(link);const push=pushes.find(m=>m.message.url.endsWith('/approve/'+link.id));
   assert.ok(push,'one push for the hold, with its own link');assert.match(push.message.title,/^Approve: Suggested QC hold/);
+  const cost=(await db.query("SELECT amount_minor,rate_id FROM commercial_cost_events WHERE workspace_id=$1 AND provider='web_push'",[ws])).rows;
+  assert.equal(cost.length,1);assert.equal(Number(cost[0].amount_minor),2);assert.equal(cost[0].rate_id,pushRate.id);
   let html=(await browser.get('/approve/'+link.id).expect(200)).text;
   assert.match(html,/>Hold the goods</);assert.equal((await f.hold(suggestion)).status,'PROPOSED','opening holds nothing');
   await browser.post('/approve/'+link.id).type('form').send({_csrf:csrfOf(html),revision:revisionOf(html)}).expect(303);
