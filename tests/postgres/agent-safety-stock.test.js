@@ -49,7 +49,12 @@ test('job 150: safety stock follows forecast error and late deliveries for the o
   const noLead = await product('NOLEAD', 60);
   const few = await product('FEW', 60, { lead: 7 });
   for (const ordered of [50, 30]) await delivery(few, ordered, ordered - 7, ordered - 7);
-  const young = await product('YOUNG', 10, { lead: 7 });
+  // Keep this product's sales inside the current month, including on day one.
+  // Ten days ago can fall in the previous month and change the ABC ranking.
+  const youngDays = Math.min(10, Number(today.slice(-2)) - 1);
+  const young = await product('YOUNG', youngDays, { lead: 7 });
+  if (!youngDays) await removals.issue(db, ctx, { skuId: young, locationId: site.id, quantity: 2,
+    reasonCode: 'sold', occurredAt: clock.instant, idempotencyKey: randomUUID() });
 
   const work = kind => queue.processOne(db, handlers, { owner: 'safety-stock-test', kinds: [kind], leaseMs: 120000 });
   let runs = 0;
