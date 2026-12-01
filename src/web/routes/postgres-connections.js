@@ -257,7 +257,7 @@ function createPostgresConnectionsRouter(database,options={}){
   router.post('/settings/connections/cardknox',requireOwner,asyncRoute(async(req,res)=>{
     await entitlements.assertCapability(database,commercialScope(req),'merchant_payments');
     await require('../../payments/postgres-cardknox').connect(database,req.ctx,req.body,options.cardknoxOptions||{});
-    req.flash('success','This business’s Sola/Cardknox account was verified and saved encrypted. Customer payments remain subject to this installation’s payment activation.');
+    req.flash('success','Sola transaction and iFields keys saved encrypted. No provider request or payment was sent. Key permissions are checked when an authorized payment is submitted; payment activation is unchanged.');
     return res.redirect(303,'/settings/connections#cardknox');
   }));
   router.post('/settings/connections/cardknox/disconnect',requireOwner,asyncRoute(async(req,res)=>{

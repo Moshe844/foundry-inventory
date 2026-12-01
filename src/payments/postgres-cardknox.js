@@ -10,7 +10,9 @@ async function connect(db,ctx,input,options={}){
  await owner(db,ctx);
  const apiKey=requireText(input.apiKey,'Sola API key',{max:250}),ifieldsKey=requireText(input.ifieldsKey,'Public iFields key',{max:250});
  if(apiKey===ifieldsKey)throw new ValidationError('The private API key and public iFields key must be different.');
- await (options.verify||adapter.verify)(apiKey);
+ // Transaction and Reporting API permissions are independent. Saving keys
+ // cannot establish transaction authority without an actual authorized payment.
+ // Do not issue a report, tokenization or authorization as a connection probe.
  return db.transaction(async client=>{
   const user=(await client.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0];if(user?.role!=='owner')throw new ValidationError('Only an owner may connect the merchant account.');
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['cardknox:'+ctx.workspaceId]);
@@ -20,7 +22,7 @@ async function connect(db,ctx,input,options={}){
   }else await client.query("UPDATE workspace_connectors SET status='connected',setup_status='CONNECTED',updated_at=$3 WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id,at]);
   await credentials.put(client,ctx.workspaceId,id,'provider',{apiKey,ifieldsKey});
   await client.query(`INSERT INTO payment_connect_accounts(id,workspace_id,provider,provider_account_id,connector_id,charges_enabled,livemode,created_at,updated_at) VALUES($6,$1,'cardknox',$2,$3,1,$4,$5,$5) ON CONFLICT(workspace_id,provider) DO UPDATE SET provider_account_id=EXCLUDED.provider_account_id,connector_id=EXCLUDED.connector_id,charges_enabled=1,livemode=EXCLUDED.livemode,updated_at=EXCLUDED.updated_at`,[ctx.workspaceId,'key:'+hash(apiKey),id,input.testMode==='true'?0:1,at,newId('payaccount')]);
-  return {connected:true};
+  return {connected:true,credentialsSaved:true,transactionVerified:false};
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
 async function context(db,account){const held=await credentials.get(db,account.workspace_id,account.connector_id,'provider');if(!held?.apiKey||!held.ifieldsKey)throw new ValidationError('Reconnect this business’s Sola account.');if(account.provider_account_id&&account.provider_account_id!=='key:'+hash(held.apiKey))throw new ValidationError('The merchant account changed. Prepare a new payment link.');return {database:db,workspaceId:account.workspace_id,cardknoxApiKey:held.apiKey,ifieldsKey:held.ifieldsKey,publicOrigin:require('../config').connections.publicOrigin};}

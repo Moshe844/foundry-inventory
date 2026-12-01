@@ -4,10 +4,12 @@ process.env.NODE_ENV='test';
 test('Sola adapter uses isolated encrypted merchant keys and canonical payment accounting',{timeout:120000},async t=>{
  const f=await require('../helpers/postgres-shipping-fixture').fixture(t),{db,ctx}=f,gateway=require('../../src/payments/postgres-cardknox'),payments=require('../../src/payments/postgres-collection');
  const previous=process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED;process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED='true';t.after(()=>{if(previous===undefined)delete process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED;else process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED=previous;});
- let verified=0;await gateway.connect(db,ctx,{apiKey:'private-fixture-key-one',ifieldsKey:'public-fixture-ifields',testMode:'true'},{verify:async key=>{assert.equal(key,'private-fixture-key-one');verified++;}});
+ let outsideCalls=0;const fetchMock=t.mock.method(globalThis,'fetch',async()=>{outsideCalls++;throw Error('connection setup must not contact a provider');});
+ const saved=await gateway.connect(db,ctx,{apiKey:'private-fixture-key-one',ifieldsKey:'public-fixture-ifields',testMode:'true'});
+ fetchMock.mock.restore();assert.equal(outsideCalls,0);assert.deepEqual(saved,{connected:true,credentialsSaved:true,transactionVerified:false});
  await t.test('only the owner can connect; credentials are encrypted and never inherited',async()=>{
-  assert.equal(verified,1);const rows=(await db.query("SELECT ciphertext FROM connection_credentials WHERE workspace_id=$1 AND credential_kind='provider'",[ctx.workspaceId])).rows;assert.ok(rows.every(r=>!r.ciphertext.includes('private-fixture')));
-  await assert.rejects(gateway.connect(db,{workspaceId:ctx.workspaceId,actorId:'other-tenant-user'},{apiKey:'other',ifieldsKey:'public'},{verify:async()=>{throw Error('must not call provider');}}),/Only an owner/);
+  const rows=(await db.query("SELECT ciphertext FROM connection_credentials WHERE workspace_id=$1 AND credential_kind='provider'",[ctx.workspaceId])).rows;assert.ok(rows.every(r=>!r.ciphertext.includes('private-fixture')));
+  await assert.rejects(gateway.connect(db,{workspaceId:ctx.workspaceId,actorId:'other-tenant-user'},{apiKey:'other',ifieldsKey:'public'}),/Only an owner/);
   await assert.rejects(payments.accountFor(db,'another-workspace','cardknox'),/own payment account/);assert.deepEqual(await payments.availableProviders(db,ctx.workspaceId),['cardknox']);
  });
  async function request(key){const order=await f.workflows.createSalesOrder(db,ctx,{customerId:'fixture-customer',deliveryMethod:'PICKUP',fulfillmentLocationId:f.location.id,idempotencyKey:key,lines:[{skuId:f.item.skuIds[0],quantity:1,unitPriceMinor:1200}]});await f.workflows.confirmSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-confirm'});await f.workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-fulfill',lines:[{lineId:order.lineIds[0],locationId:f.location.id,quantity:1}]});
