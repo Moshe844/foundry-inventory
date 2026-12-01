@@ -123,6 +123,19 @@ test('alerts go by text and push as well as email, chosen per alert, on every pl
   assert.equal(await audits('Alert text queued'),1);assert.equal(await audits('Alert push queued'),1);
   assert.equal((await alerts.panel(db,ctx,166)).waiting,0);
 
+  const pushCost=(await db.query("SELECT * FROM commercial_cost_events WHERE workspace_id=$1 AND provider='web_push'",[ws])).rows;
+  assert.equal(pushCost.length,1);assert.equal(Number(pushCost[0].amount_minor),0);
+  assert.equal(pushCost[0].detail.costRateMissing,false);assert.equal(pushCost[0].detail.costBasis,'VERIFIED_PUBLIC');
+  const firstPush=(await messages("channel='PUSH'"))[0],originalEndpoint=pushes[0].device.endpoint;
+  await db.query("UPDATE stockchief_runtime.agent_push_devices SET endpoint='https://push.services.mozilla.com/wpush/fixture' WHERE workspace_id=$1 AND id=$2",[ws,firstPush.device_id]);
+  await db.query("UPDATE stockchief_runtime.agent_alert_messages SET status='QUEUED' WHERE workspace_id=$1 AND id=$2",[ws,firstPush.id]);
+  const unpriced=await phones.process(db,{workspaceId:ws,payload:{messageId:firstPush.id}});
+  assert.match(unpriced.held,/reviewed delivery cost/);assert.equal(pushes.length,1,'unknown transport pricing holds before any provider call');
+  assert.equal((await db.query("SELECT count(*) AS n FROM commercial_cost_events WHERE workspace_id=$1 AND provider='web_push'",[ws])).rows[0].n,'1');
+  assert.equal((await db.query("SELECT count(*) AS n FROM commercial_critical_warnings WHERE account_id=$1 AND detail->>'provider'='web_push'",[f.owner.accountId])).rows[0].n,'0');
+  await db.query('UPDATE stockchief_runtime.agent_push_devices SET endpoint=$3 WHERE workspace_id=$1 AND id=$2',[ws,firstPush.device_id,originalEndpoint]);
+  await db.query("UPDATE stockchief_runtime.agent_alert_messages SET status='SENT' WHERE workspace_id=$1 AND id=$2",[ws,firstPush.id]);
+
   // Replays send nothing more.
   await check();await check();assert.equal((await messages("purpose='ALERT'")).length,2);
   const sentJob=(await db.query("SELECT * FROM stockchief_runtime.jobs WHERE workspace_id=$1 AND kind='agent.alert-message' ORDER BY created_at LIMIT 1",[ws])).rows[0];

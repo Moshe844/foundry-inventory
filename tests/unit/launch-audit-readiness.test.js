@@ -1,5 +1,15 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
+
+test('push transport pricing is explicit for FCM and never inferred for another service',()=>{
+ const {pushTransportCost}=require('../../src/notifications/alert-providers');
+ const cost=pushTransportCost('https://fcm.googleapis.com/fcm/send/fixture');
+ assert.equal(cost.amountMinor,0);assert.equal(cost.costBasis,'VERIFIED_PUBLIC');
+ assert.match(cost.costSource,/firebase.google.com\/pricing/);
+ for(const endpoint of ['https://push.services.mozilla.com/wpush/fixture','https://web.push.apple.com/fixture',
+   'https://notify.windows.com/fixture','https://fcm.googleapis.com.evil.test/fixture','http://fcm.googleapis.com/fixture'])
+   assert.equal(pushTransportCost(endpoint),null);
+});
 test('idle carrier connections retain real faults without inventing a catalogue-sync outage',()=>{
  const {publicHealth}=require('../../src/connections/postgres-service'),p=require('../../src/web/presentation/connections');
  const now=Date.parse('2026-12-01T12:00:00Z'),row={id:'parcel-account',status:'connected',setup_status:'CONNECTED',provider_type:'shippo',created_at:'2026-11-01T12:00:00Z',expected_interval_minutes:1,config:JSON.stringify({shippingAccountMode:'TEST'})};
