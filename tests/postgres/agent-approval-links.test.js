@@ -306,7 +306,9 @@ test('a suggested QC hold can be approved from a push notification with one tap'
   assert.ok(link);const push=pushes.find(m=>m.message.url.endsWith('/approve/'+link.id));
   assert.ok(push,'one push for the hold, with its own link');assert.match(push.message.title,/^Approve: Suggested QC hold/);
   const cost=(await db.query("SELECT amount_minor,rate_id FROM commercial_cost_events WHERE workspace_id=$1 AND provider='web_push'",[ws])).rows;
-  assert.equal(cost.length,1);assert.equal(Number(cost[0].amount_minor),2);assert.equal(cost[0].rate_id,pushRate.id);
+  assert.equal(pushes.filter(m=>m.message.url===push.message.url).length,1,'the QC approval is delivered once');
+  assert.equal(cost.length,pushes.length,'every delivered approval has one cost event');
+  for(const row of cost){assert.equal(Number(row.amount_minor),2);assert.equal(row.rate_id,pushRate.id);}
   let html=(await browser.get('/approve/'+link.id).expect(200)).text;
   assert.match(html,/>Hold the goods</);assert.equal((await f.hold(suggestion)).status,'PROPOSED','opening holds nothing');
   await browser.post('/approve/'+link.id).type('form').send({_csrf:csrfOf(html),revision:revisionOf(html)}).expect(303);

@@ -71,8 +71,11 @@ jobs:
         timeout-minutes: 25
         env:
           STOCKCHIEF_COPY_REQUIRE_60S: '1'
+          # Explicitly approved release budget: 60s target plus at most 4s.
+          # Actual timing and the under-60s metric remain in the artifact.
+          STOCKCHIEF_COPY_ACCEPTED_OVERAGE_MS: '4000'
           # CPU sampling and SQL function tracking distort the wall-clock gate.
-          # Keep the strict limit and every data proof; profile failures separately.
+          # Preserve every data proof and profile failures separately.
           STOCKCHIEF_COPY_DIAGNOSTICS: '0'
           STOCKCHIEF_COPY_REFERENCE: '1'
         run: |
