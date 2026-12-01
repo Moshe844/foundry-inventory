@@ -10,7 +10,7 @@
   var installHelp=document.querySelector('[data-ios-push-help]');
   if(installHelp&&appleMobile&&!installed)installHelp.hidden=false;
   function say(text){if(status)status.textContent=text;}
-  function key(value){var padded=(value+'===='.slice((value.length+3)%4)).replace(/-/g,'+').replace(/_/g,'/'),raw=atob(padded),out=new Uint8Array(raw.length);
+  function key(value){var padded=(value+'='.repeat((4-value.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'),raw=atob(padded),out=new Uint8Array(raw.length);
     for(var i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
   function encode(buffer){var bytes=new Uint8Array(buffer),text='';for(var i=0;i<bytes.length;i++)text+=String.fromCharCode(bytes[i]);
     return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}

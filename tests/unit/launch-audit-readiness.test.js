@@ -1,6 +1,24 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 
+test('device enrollment passes the complete VAPID key to the browser after permission',async()=>{
+ const crypto=require('node:crypto'),fs=require('node:fs'),vm=require('node:vm');
+ const pair=crypto.createECDH('prime256v1');pair.generateKeys();const expected=pair.getPublicKey();
+ const status={},button={},fields={endpoint:{value:''},p256dh:{},auth:{}};let submit,received;
+ const form={elements:fields,dataset:{key:expected.toString('base64url')},
+   querySelector:()=>button,addEventListener:(_,handler)=>{submit=handler;},submit:()=>assert.fail('fixture has no subscription to save')};
+ const registration={pushManager:{subscribe:async options=>{received=options.applicationServerKey;throw new Error('fixture stopped before registration');}}};
+ vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../../src/web/public/alert-devices.js'),'utf8'),{
+   document:{querySelector:selector=>selector==='[data-push-subscribe]'?form:selector==='[data-push-status]'?status:null},
+   navigator:{userAgent:'Chrome',platform:'Linux',serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration)}},
+   window:{PushManager:function(){},Notification:{},isSecureContext:true,matchMedia:()=>({matches:false})},
+   Notification:{requestPermission:async()=> 'granted'},atob,Uint8Array
+ });
+ submit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(Buffer.from(received),expected);assert.equal(received.length,65);
+ assert.equal(status.textContent,'fixture stopped before registration');assert.equal(button.disabled,false);
+});
+
 test('push transport pricing is explicit for FCM and never inferred for another service',()=>{
  const {pushTransportCost}=require('../../src/notifications/alert-providers');
  const cost=pushTransportCost('https://fcm.googleapis.com/fcm/send/fixture');
