@@ -25,9 +25,10 @@ const { makeDatabase, cleanupAll, seedWorkspace, makeQuantityItem } = require('.
 
 test.after(cleanupAll);
 
-// The books open the day the test runs; a date before that is refused, so fixtures are dated today.
+// Operating fixtures use today's date; opening capital belongs to the prior period.
 const TODAY = new Date().toISOString().slice(0, 10);
 const MONTH_START = `${TODAY.slice(0, 7)}-01`;
+const OPENING_DATE = new Date(Date.parse(`${MONTH_START}T00:00:00.000Z`) - 86400000).toISOString().slice(0, 10);
 const MONTH_END = new Date(Date.UTC(Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)), 0)).toISOString().slice(0, 10);
 const LIFECYCLE_DATE = TODAY;
 const FUTURE_DUE_DATE = new Date(Date.parse(`${TODAY}T00:00:00.000Z`) + 30 * 86400000).toISOString().slice(0, 10);
@@ -67,9 +68,9 @@ test('Mission 14 owner accounting proves all twenty required lifecycle scenarios
   const workspace = seedWorkspace(db, { workspaceName: 'Twenty Lifecycle Company' });
   const membership = auth.getMembership(db, workspace.workspaceId, workspace.accountId);
   ledger.configure(db, workspace.ctx, membership, {
-    startDate: MONTH_START, currency: 'USD', costingMethod: 'WEIGHTED_AVERAGE',
+    startDate: OPENING_DATE, currency: 'USD', costingMethod: 'WEIGHTED_AVERAGE',
   });
-  ledger.post(db, workspace.ctx, { postingDate: MONTH_START, description: 'Opening cash',
+  ledger.post(db, workspace.ctx, { postingDate: OPENING_DATE, description: 'Opening cash',
     sourceKey: 'twenty-opening-cash', lines: [{ accountKey: 'CASH', debitMinor: 500_000 },
       { accountKey: 'OPENING_BALANCE_EQUITY', creditMinor: 500_000 }] });
   const product = makeQuantityItem(db, workspace.ctx, { name: 'Lifecycle Shirt', baseCode: 'LIFE-SHIRT' });
@@ -205,9 +206,9 @@ test('Mission 14 owner accounting proves all twenty required lifecycle scenarios
   });
   await t.test('18 cash movement calculated independently from profit', () => {
     // Begin with the first dated operating cash event, deliberately after the
-    // opening balance. Do not derive this boundary from wall-clock "today": a
-    // UTC date rollover would otherwise exclude the September 8 refund and
-    // make this deterministic lifecycle scenario change by time zone/hour.
+    // opening balance, which is explicitly in the prior period even when the
+    // lifecycle runs on the first day of a month. Operating cash stays in the
+    // requested period rather than inheriting the opening capital deposit.
     const cash = reports.cashFlow(db, workspace.workspaceId, { from: LIFECYCLE_DATE, to: MONTH_END });
     assert.equal(cash.netCashChangeMinor, -82_000);
     assert.notEqual(cash.netCashChangeMinor, reports.profitAndLoss(db, workspace.workspaceId,
