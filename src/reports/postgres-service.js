@@ -302,8 +302,14 @@ function queryFor(config,workspaceId,{limit=201,offset=0,dateContext=null,profit
   const allMetrics=[{aggregate:config.aggregate,measure:config.measure},...(config.extras||[])];
   const needed=[...config.groups,...config.filters.map(f=>f.field),...allMetrics.flatMap(({aggregate,measure})=>{const metric=dataset.metrics?.[measure];return aggregate==='count'?[]:metric?[metric.numerator,metric.denominator]:[measure];})];
   const reduced=(config.groups.length||config.summary)&&[dataset.aggregateProjection,...(dataset.aggregateProjections||[])].filter(Boolean).find(p=>(!p.aggregates||allMetrics.every(({aggregate})=>p.aggregates.includes(aggregate)))&&(!p.filterFields||config.filters.every(f=>p.filterFields.includes(f.field)))&&(!p.groupFields||config.groups.every(f=>p.groupFields.includes(f)))&&needed.every(f=>p.fields.includes(f)));
+  // A projection with one row per group may keep only the rows that reach this page when the
+  // largest totals come first (see inventory_valuation). Ties at the page's last value are
+  // kept, so the order is unchanged. A whole-population total needs every row.
+  const ranked=reduced?.ranked&&!includeOverall&&!(config.extras||[]).length&&config.aggregate==='sum'&&config.measure===reduced.ranked.measure
+    &&config.groups.length===1&&config.groups[0]===reduced.ranked.group&&config.sort===AGGREGATE_COLUMN.sum&&direction==='DESC'
+    &&config.filters.every(f=>f.field==='currency'&&f.operator==='equals')?reduced.ranked:null;
   // A quiet period reads its few entries first (see postgres-profit-scope.byEntry).
-  const rawSource=reduced?(byEntry&&reduced===dataset.aggregateProjection&&dataset.entryProjection?dataset.entryProjection.source:reduced.source):dataset.source;
+  const rawSource=ranked?ranked.source(Number(offset)+Number(limit)):reduced?(byEntry&&reduced===dataset.aggregateProjection&&dataset.entryProjection?dataset.entryProjection.source:reduced.source):dataset.source;
   const transformed=dataset.sourceTransform?dataset.sourceTransform(rawSource,config,{dateContext,values}):rawSource;
   const source=require('./postgres-profit-scope').bind(transformed,values,profitAccountIds);
   values.push(limit,offset);

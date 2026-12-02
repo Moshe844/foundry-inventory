@@ -144,7 +144,17 @@ const datasets=Object.freeze({
     fields:{occurred_on:'date',product:'text',sku:'text',location:'text',operation:'text',quantity_delta:'number',reference:'text'}},
   inventory_valuation:{label:'Recorded inventory book value',permission:permissions.VIEW_ACCOUNTING,
     aggregateProjections:[{aggregates:['sum'],filterFields:['currency','sku'],groupFields:['sku','currency'],fields:['sku','costed_units','book_cost_minor','currency'],source:`WITH costs_by_sku AS MATERIALIZED(${require('../projections/postgres-cost-summaries').source()})
-      SELECT s.code AS sku,b.quantity_units AS costed_units,b.total_cost_minor AS book_cost_minor,a.base_currency AS currency FROM costs_by_sku b JOIN skus s ON s.workspace_id=$1 AND s.id=b.sku_id JOIN accounting_settings a ON a.workspace_id=s.workspace_id AND a.enabled=1`},
+      SELECT s.code AS sku,b.quantity_units AS costed_units,b.total_cost_minor AS book_cost_minor,a.base_currency AS currency FROM costs_by_sku b JOIN skus s ON s.workspace_id=$1 AND s.id=b.sku_id JOIN accounting_settings a ON a.workspace_id=s.workspace_id AND a.enabled=1`,
+      // One row per SKU, so the largest values per SKU need only the SKUs whose value reaches
+      // the n-th largest, ties included (postgres-service.js queryFor). Labelling and grouping
+      // every SKU took 2-4 s for the Stock value report at a million SKUs.
+      ranked:{group:'sku',measure:'book_cost_minor',source:n=>`WITH edge AS MATERIALIZED (
+       SELECT c.total_cost_minor FROM (${require('../projections/postgres-cost-summaries').source()}) c ORDER BY c.total_cost_minor DESC LIMIT 1 OFFSET ${n-1}
+      ), reaching AS MATERIALIZED (
+       SELECT c.sku_id,c.quantity_units,c.total_cost_minor FROM (${require('../projections/postgres-cost-summaries').source()}) c
+       WHERE c.total_cost_minor>=coalesce((SELECT total_cost_minor FROM edge),'-Infinity'::numeric)
+      ) SELECT s.code AS sku,b.quantity_units AS costed_units,b.total_cost_minor AS book_cost_minor,a.base_currency AS currency FROM reaching b
+      CROSS JOIN LATERAL(SELECT code FROM skus WHERE workspace_id=$1 AND id=b.sku_id LIMIT 1) s JOIN accounting_settings a ON a.workspace_id=$1 AND a.enabled=1`}},
       {fields:['sku','costed_units','book_cost_minor','currency'],source:`SELECT s.code AS sku,b.quantity_units::numeric AS costed_units,b.total_cost_minor::bigint AS book_cost_minor,a.base_currency AS currency FROM accounting_inventory_cost_balances b JOIN skus s ON s.id=b.sku_id AND s.workspace_id=b.workspace_id JOIN accounting_settings a ON a.workspace_id=b.workspace_id AND a.enabled=1 WHERE b.workspace_id=$1`}],
       aggregateProjection:{aggregates:['sum'],filterFields:['currency'],groupFields:['currency'],fields:['costed_units','book_cost_minor','currency'],source:`SELECT b.costed_units,b.book_cost_minor,a.base_currency AS currency FROM inventory_cost_coverage_totals b JOIN accounting_settings a ON a.workspace_id=b.workspace_id AND a.enabled=1 WHERE b.workspace_id=$1 AND EXISTS(SELECT 1 FROM accounting_inventory_cost_balances c WHERE c.workspace_id=b.workspace_id)`},
     source:`SELECT i.id AS record_id,i.name AS product,coalesce(s.variant_label,'') AS variant,concat_ws(' — ',i.name,nullif(s.variant_label,'')) AS product_variant,s.code AS sku,l.name AS location,
