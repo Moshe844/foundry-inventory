@@ -53,7 +53,8 @@ test('search, the stock table, the home stock total, the plan limit check and th
   assert.equal(totals.units,products*(products+1)/2);
   const table=await require('../../src/domain/postgres-flat-catalog').list(explaining('stock table '+mode,c,'matching AS MATERIALIZED'),ctx.workspaceId,{page:1});
   assert.equal(table.totalCount,products*perProduct+1);assert.equal(table.items.length,25);
-  for(const term of ['SKU','Unsampled product 12','UNSAMPLED-7-2']){
+  // "Unsampled" matches all 9,000 SKUs, so it takes the broad one-read path.
+  for(const term of ['SKU','Unsampled product 12','UNSAMPLED-7-2','Unsampled']){
    const result=await search.search(explaining('search '+term+' '+mode,c,'ILIKE'),ctx.workspaceId,term,{limit:100});
    if(term==='SKU')assert.equal(result.results.filter(r=>r.type==='sku'||r.type==='variant').length,0);
    else assert(result.results.length>0,'search found '+term);

@@ -29,7 +29,12 @@ test('the low-stock count equals the per-rule reading in every state of the stoc
  const catalog=require('../../src/domain/postgres-catalog-service'),engine=require('../../src/domain/postgres-inventory-engine'),locations=require('../../src/domain/postgres-location-service');
  const lowCount=require('../../src/reports/low-stock-count'),stock=require('../../src/projections/postgres-sku-stock');
  const shape=rows=>rows.map(r=>[r.kind,r.location_id,r.location,Number(r.items)]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
- const same=async label=>{const want=shape((await db.query(BEFORE,[ws])).rows),got=shape((await db.query(lowCount.QUERY,[ws])).rows);assert.deepEqual(got,want,label);return want;};
+ // What to order leads with the first low items in SKU order, from the same reading.
+ const BEFORE_FIRST=BEFORE.slice(0,BEFORE.indexOf(" SELECT 'total'"))+` SELECT sku_id FROM (SELECT DISTINCT sku_id FROM low) x ORDER BY sku_id LIMIT ${lowCount.FIRST}`;
+ const same=async label=>{const want=shape((await db.query(BEFORE,[ws])).rows),got=shape((await db.query(lowCount.QUERY,[ws])).rows.filter(r=>r.kind!=='first'));assert.deepEqual(got,want,label);
+  const firstWant=(await db.query(BEFORE_FIRST,[ws])).rows.map(r=>r.sku_id),computed=await lowCount.compute(db,ws);
+  assert.deepEqual(computed.firstSkuIds,firstWant,label+': the first low items in SKU order');assert(firstWant.length>0,label+': some items are low');
+  return want;};
  const ready=async()=>Boolean((await db.query('SELECT initialized FROM stockchief_runtime.sku_stock_state WHERE workspace_id=$1',[ws])).rows[0]?.initialized);
  const build=async()=>{let done=false;for(let n=0;n<20&&!done;n++)done=(await stock.refresh(db,ws)).done;assert(done);assert(await ready());};
  const annex=await locations.createLocation(db,ctx,{name:'Annex',kind:'warehouse'}),closing=await locations.createLocation(db,ctx,{name:'Closing',kind:'warehouse'});
@@ -49,6 +54,9 @@ test('the low-stock count equals the per-rule reading in every state of the stoc
  for(const [sku,point] of [[low,5],[plenty,5],[edge,5],[none,5],[closingHeavy,5],[archived,5]])await rule(sku,null,point);
  await rule(local,annex.id,3);await rule(plenty,f.location.id,25);
  await db.query('UPDATE skus SET is_active=0 WHERE workspace_id=$1 AND id=$2',[ws,archived]);
+ // A product archived as a whole: its variants are not counted either.
+ const retired=await make('Retired product');await receive(retired,f.location.id,1,'retired');await rule(retired,null,5);await rule(retired,annex.id,5);
+ await db.query('UPDATE items SET is_active=0 WHERE workspace_id=$1 AND id=(SELECT item_id FROM skus WHERE id=$2)',[ws,retired]);
 
  // Not built yet: positions are added up per rule, as before.
  await db.query('DELETE FROM stockchief_runtime.sku_stock_state WHERE workspace_id=$1',[ws]);assert.equal(await ready(),false);

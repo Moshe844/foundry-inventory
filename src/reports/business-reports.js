@@ -57,7 +57,9 @@ async function buildCards(db,ctx,actor,c,allowed){
   // without sorting tens of thousands of named variants for a tiny card.
   // Low stock is the shared items count, with items per warehouse for its chart.
   const low=d.count?await require('./low-stock-count').fresh(db,ctx.workspaceId):null;
+  // Stock value ranks only the SKUs that can reach its chart (stock-value-card.js).
   const trend=low?{rows:low.byLocation.slice(0,13).map((r)=>({location:r.location,count:r.items})),overall:{value:low.items}}
+    :d.key==='stock-value'?await require('./stock-value-card').trend(db,ctx.workspaceId,c.currency)
     :await reports.run(db,ctx,actor,spec(d,c,c.currency),{limit:13,includeOverall:true});
   const raw=Number(trend.overall.value||0),needsReorderSetup=d.key==='low-stock'&&!await hasReorderLevels(db,ctx);
   const card={needsReorderSetup,key:d.key,title:d.title,question:d.question,current:d.current,chartKind:d.date&&d.groups?.[0]===d.date?'line':'bar',chartLabel:d.count?'Low-stock items by location':'Recorded values',note:d.key==='movement'&&trend.warnings?.length?trend.warnings.join(' '):d.key==='stock-value'&&c.missingCostUnits?'Stock value is incomplete. Add purchase costs for '+require('../domain/stock-totals').missingCostText(c)+'.':d.key==='profit'?'Recorded profit · incomplete until all costs are included.':null,value:figure(d,raw,c.currency),trend:trend.rows.map(r=>Number(r.total??r.count??r.on_hand??0)),hasRecords:trend.rows.length>0};

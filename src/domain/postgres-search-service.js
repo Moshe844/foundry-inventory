@@ -28,10 +28,13 @@ async function search(database,workspaceId,rawTerm,{limit=25,groupLimit=null}={}
   // SKU). A term matching thousands of SKUs reads them in one pass instead and keeps only
   // the best rows of each kind, which are all that can be shown. A capped count picks the
   // path. Stock on hand is summed only for the rows shown, not for every match.
-  const candidates=(join)=>`SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.code ILIKE '%'||$2||'%'
-    ${join} SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.variant_label ILIKE '%'||$2||'%'
-    ${join} SELECT s.id FROM items i CROSS JOIN LATERAL(SELECT s.id,s.workspace_id,s.is_active FROM skus s WHERE s.item_id=i.id OFFSET 0) s
+  const byCode=`SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.code ILIKE '%'||$2||'%'`,
+    byVariant=`SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.variant_label ILIKE '%'||$2||'%'`,
+    byName=`SELECT s.id FROM items i CROSS JOIN LATERAL(SELECT s.id,s.workspace_id,s.is_active FROM skus s WHERE s.item_id=i.id OFFSET 0) s
      WHERE i.workspace_id=$1 AND i.is_active=1 AND i.name ILIKE '%'||$2||'%' AND s.workspace_id=$1 AND s.is_active=1`;
+  const candidates=(join)=>`${byCode}
+    ${join} ${byVariant}
+    ${join} ${byName}`;
   // Products named like the term are found first, then each one's SKUs by product key.
   // As a plain join, a business PostgreSQL had not sampled yet (one being
   // imported) was estimated at one SKU, and every product was read once per SKU.
@@ -44,12 +47,21 @@ async function search(database,workspaceId,rawTerm,{limit=25,groupLimit=null}={}
         WHEN lower(COALESCE(sku.variant_label,''))=lower($2) THEN 105 WHEN sku.code ILIKE $2||'%' THEN 90 ELSE 60 END AS score`;
   const productCondition=`sku.workspace_id=$1 AND sku.is_active=1 AND item.is_active=1
       AND (sku.code ILIKE '%'||$2||'%' OR item.name ILIKE '%'||$2||'%' OR COALESCE(sku.variant_label,'') ILIKE '%'||$2||'%')`;
-  const broad=Number((await database.query(`WITH any_match AS MATERIALIZED (${candidates('UNION')})
-    SELECT count(*)::int AS n FROM (SELECT 1 FROM any_match LIMIT ${BROAD_PRODUCT_MATCH+1}) capped`,[workspaceId,term])).rows[0].n)>BROAD_PRODUCT_MATCH;
+  // More than BROAD_PRODUCT_MATCH matches of any one kind (code, variant, product name) makes
+  // the term broad, so each kind is read only that far and the few found are then counted
+  // together. Gathering every match first took 0.3-0.9 s at a million SKUs for a word in
+  // most product names.
+  const capped=BROAD_PRODUCT_MATCH+1;
+  const broad=Number((await database.query(`WITH by_code AS MATERIALIZED (${byCode} LIMIT ${capped}),
+    by_variant AS MATERIALIZED (${byVariant} LIMIT ${capped}),by_name AS MATERIALIZED (${byName} LIMIT ${capped})
+    SELECT count(*)::int AS n FROM (SELECT id FROM by_code UNION SELECT id FROM by_variant UNION SELECT id FROM by_name) any_match`,[workspaceId,term])).rows[0].n)>BROAD_PRODUCT_MATCH;
+  // The kind is tested on the variant label itself. Written as COALESCE(variant_label,'')='',
+  // PostgreSQL could not estimate it, and for a business of plain products took it for a rare
+  // one and hashed every SKU to disk: 1.0 s instead of 0.55 s for a word in every name.
   const bestOfKind=kind=>`(SELECT ${productColumns} FROM skus sku JOIN items item ON item.id=sku.item_id
       WHERE ${productCondition} AND ${kind} ORDER BY score DESC,title,id LIMIT $3)`;
-  const productMatches=broad?`${bestOfKind("COALESCE(sku.variant_label,'')=''")}
-    UNION ALL ${bestOfKind("COALESCE(sku.variant_label,'')<>''")}`
+  const productMatches=broad?`${bestOfKind("(sku.variant_label IS NULL OR sku.variant_label='')")}
+    UNION ALL ${bestOfKind("sku.variant_label<>''")}`
     :`SELECT ${productColumns}
     FROM product_candidates candidate CROSS JOIN LATERAL(SELECT * FROM skus s WHERE s.id=candidate.id LIMIT 1) sku
       CROSS JOIN LATERAL(SELECT * FROM items i WHERE i.id=sku.item_id LIMIT 1) item

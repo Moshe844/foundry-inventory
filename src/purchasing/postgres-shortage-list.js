@@ -13,7 +13,14 @@ function atOrBelow(db,workspaceId,q){return require('../lib/versioned-read-model
   SELECT s.id,count(*) OVER()::int AS total FROM low JOIN skus s ON s.workspace_id=$1 AND s.id=low.sku_id JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id
   WHERE s.is_active=1 AND i.is_active=1 AND ($2='' OR i.name ILIKE '%'||$2||'%' OR s.code ILIKE '%'||$2||'%' OR s.variant_label ILIKE '%'||$2||'%')
   ORDER BY s.id LIMIT 100`,[workspaceId,q])).rows,{domain:'business'});}
-async function read(db,workspaceId,{afterSkuId=null,q=''}={}){
+// `low` is the page's own low-stock reading when it has one, so the page waits for that count
+// once. While a large import keeps the count busy this is its last reading; each SKU's stock is
+// read again below, so one that is no longer short is not shown. Without a reading, the full pass.
+async function lowFirst(db,workspaceId,low){
+ const figure=low===undefined?await require('../reports/low-stock-count').summary(db,workspaceId).catch(()=>null):low;
+ if(!Array.isArray(figure?.firstSkuIds))return atOrBelow(db,workspaceId,'');
+ return figure.firstSkuIds.map(id=>({id,total:figure.items}));}
+async function read(db,workspaceId,{afterSkuId=null,q='',low}={}){
  q=String(q||'').trim().slice(0,120);if(afterSkuId!==null&&(typeof afterSkuId!=='string'||afterSkuId.length>160))throw new ValidationError('Choose a valid purchasing page.');
  // Walk the catalogue in SKU order and stop at the page: the fenced subquery keeps
  // that order. Joined first, the planner expected two SKUs per product and
@@ -27,10 +34,12 @@ async function read(db,workspaceId,{afterSkuId=null,q=''}={}){
  ORDER BY s.id LIMIT 51`,values)).rows,paged=selected.slice(0,50).map(r=>r.id);
  // The first page leads with SKUs already at or below their reorder point, wherever they sit in a
  // large catalogue, so What to order is never empty just because the empty SKUs come later.
- const urgent=afterSkuId===null?await atOrBelow(db,workspaceId,q):[],ids=[...new Set([...urgent.map(r=>r.id),...paged])];
+ // Unsearched, those are the low-stock count's first items (the same reading Buy shows as its
+ // count), not a second pass over every rule.
+ const urgent=afterSkuId===null?(q?await atOrBelow(db,workspaceId,q):await lowFirst(db,workspaceId,low)):[],ids=[...new Set([...urgent.map(r=>r.id),...paged])];
  const positions=ids.length?await require('../forecasting/postgres-planning-service').position(db,workspaceId,{onlySkuIds:ids}):[],shortages=positions.filter(p=>p.shortage),links=ids.length?(await db.query(`SELECT DISTINCT ON(si.sku_id) si.sku_id,s.name AS supplier_name FROM supplier_items si JOIN suppliers s ON s.workspace_id=si.workspace_id AND s.id=si.supplier_id WHERE si.workspace_id=$1 AND si.sku_id=ANY($2::text[]) AND si.is_active=1 AND s.status='active' ORDER BY si.sku_id,si.is_preferred DESC,s.name,si.id`,[workspaceId,ids])).rows:[];
  const rows=shortages.map(p=>({...p,displayName:p.item_name+(p.variant_label?' — '+p.variant_label:''),supplierName:links.find(l=>l.sku_id===p.sku_id)?.supplier_name||null,needed:require('./replenishment-decision').requiredUnits(p)}));
- const totals=(await db.query('SELECT count(*)::int AS n FROM skus s JOIN items i ON i.workspace_id=s.workspace_id AND i.id=s.item_id WHERE s.workspace_id=$1 AND s.is_active=1 AND i.is_active=1',[workspaceId])).rows[0];
- return {rows,q,atOrBelowTotal:urgent[0]?.total||0,scanned:ids.length,hasMore:selected.length>50,nextAfterSkuId:paged.at(-1)||null,totalSkus:Number(totals.n)};
+ // No page shows a catalogue-wide SKU count here; counting a million SKUs took about a second.
+ return {rows,q,atOrBelowTotal:urgent[0]?.total||0,scanned:ids.length,hasMore:selected.length>50,nextAfterSkuId:paged.at(-1)||null};
 }
 module.exports={read};
