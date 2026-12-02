@@ -117,6 +117,7 @@ html:root body.public-page .plan-card[data-plan="enterprise"] summary{color:#e0e
 
 /* Buying starts with the business workflow; exhaustive duties remain available. */
 .pricing-intro-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;font-size:14px}
+.pricing-watch-details{margin-top:8px}.pricing-watch-details>summary{cursor:pointer;color:#4338a4;font-weight:600}.pricing-watch-details p{margin:8px 0 0}
 .pro-pricing .plan-default{min-height:0}
 .pro-pricing .plan-outcomes{display:grid;gap:10px;list-style:none;padding:0;margin:12px 0 18px;min-height:145px;font-size:13px;line-height:1.6;color:#344054}
 .plan-outcomes li{position:relative;padding-left:18px;overflow-wrap:anywhere}
