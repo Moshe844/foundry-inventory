@@ -222,6 +222,7 @@ async function receiveVerifiedEvent(database,workspaceId,providerName,event,opti
       operation:'payment_webhook_reconciliation',unit:'event',quantity:1,providerVersion:'verified-webhook-v1',
       idempotencyKey:`payment-webhook:${providerName}:${workspaceId}:${externalEventId}`,
       ...(providerName==='stripe'?{amountMinor:0,costBasis:'NO_EXTRA_STRIPE_WEBHOOK_PROCESSING_FEE',costConfidence:'HIGH',costSource:'Local verified payment reconciliation; API requests and shared resource costs are recorded separately'}:{}),
+      ...(providerName==='cardknox'?{amountMinor:0,costBasis:'NO_EXTRA_CARDKNOX_LOCAL_RECONCILIATION_FEE',costConfidence:'HIGH',costSource:'Local reconciliation of an already verified Sola response; no provider request. API attempts, merchant processing fees and shared infrastructure remain separate.'}:{}),
       detail:{essentialReconciliation:true,customerUsageExempt:true}});
     const finish=async(outcome,paymentId=null)=>{await client.query(`UPDATE payment_provider_events SET outcome=$2,
       payment_id=$3,processed_at=$4 WHERE id=$1`,[eventId,outcome,paymentId,nowIso()]);
@@ -410,3 +411,4 @@ module.exports={providerReceiptKey,isProviderReceipt,hydrate,get,listForOrder,ac
   queueCustomerReturnRefund,executeRefundEffect};
 require('../commercial/enforcement').guardExports(module.exports,0,1,{queueRequest:'payments.customer',
   executeRequestEffect:'payments.customer',executeRefundEffect:'payments.customer'});
+

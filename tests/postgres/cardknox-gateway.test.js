@@ -21,6 +21,11 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
   await Promise.all([gateway.pay(db,first.token,tokens,{sale}),gateway.pay(db,first.token,tokens,{sale})]);await gateway.pay(db,first.token,{}, {sale});assert.equal(calls,1);
   const row=await payments.get(db,ctx.workspaceId,first.row.id);assert.equal(row.status,'PAID');assert.equal(row.paidMinor,1200);
   const posted=(await db.query("SELECT count(*) n,sum(amount_minor) amount FROM accounting_payments WHERE workspace_id=$1 AND method='cardknox' AND direction='CUSTOMER_RECEIPT'",[ctx.workspaceId])).rows[0];assert.equal(Number(posted.n),1);assert.equal(Number(posted.amount),1200);
+  const localCosts=(await db.query("SELECT amount_minor,detail FROM commercial_cost_events WHERE workspace_id=$1 AND provider='cardknox' AND operation='payment_webhook_reconciliation'",[ctx.workspaceId])).rows;
+  assert.equal(localCosts.length,1,'Repeated confirmed receipt delivery records one local reconciliation cost');
+  assert.equal(Number(localCosts[0].amount_minor),0,'Local bookkeeping makes no extra provider request');
+  assert.equal(localCosts[0].detail.costBasis,'NO_EXTRA_CARDKNOX_LOCAL_RECONCILIATION_FEE');
+  assert.equal(localCosts[0].detail.costConfidence,'HIGH');
  });
  await t.test('a partial or missing authorized amount cannot become a paid invoice',async()=>{
   for(const [key,extra] of [['partial',{xAuthAmount:'11.99'}],['missing',{}]]){
@@ -77,3 +82,4 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
   await assert.rejects(gateway.session(db,second.token),/expired or the merchant disconnected/);
  });
 });
+
