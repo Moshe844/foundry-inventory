@@ -3,14 +3,17 @@ const crypto=require('node:crypto'),{newId,nowIso,requireText}=require('../lib/u
 const {ValidationError,NotFoundError}=require('../domain/errors'),sealed=require('../connections/credentials'),credentials=require('../connections/postgres-credential-store');
 const adapter=require('./providers/cardknox');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
-function enabled(){return process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED==='true';}
+const sandboxQualification=require('./cardknox-sandbox-qualification');
+function enabled(account,amountMinor=0){return process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED==='true'||Boolean(sandboxQualification.evidence(account,amountMinor));}
 async function owner(db,ctx){if((await db.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0]?.role!=='owner')throw new ValidationError('Only an owner may change the merchant account.');}
-async function describe(db,workspaceId){const r=(await db.query("SELECT a.* FROM payment_connect_accounts a JOIN workspace_connectors c ON c.workspace_id=a.workspace_id AND c.id=a.connector_id WHERE a.workspace_id=$1 AND a.provider='cardknox' AND c.status='connected'",[workspaceId])).rows[0];return {connected:Boolean(r),provider:'cardknox',chargesEnabled:Boolean(r&&Number(r.charges_enabled)&&enabled()),liveMode:r?Boolean(Number(r.livemode)):false};}
+async function describe(db,workspaceId){const r=(await db.query("SELECT a.* FROM payment_connect_accounts a JOIN workspace_connectors c ON c.workspace_id=a.workspace_id AND c.id=a.connector_id WHERE a.workspace_id=$1 AND a.provider='cardknox' AND c.status='connected'",[workspaceId])).rows[0];return {connected:Boolean(r),provider:'cardknox',chargesEnabled:Boolean(r&&Number(r.charges_enabled)&&enabled(r)),liveMode:r?Boolean(Number(r.livemode)):false};}
 async function connect(db,ctx,input,options={}){
  await owner(db,ctx);
  const apiKey=requireText(input.apiKey,'Sola API key',{max:250}),ifieldsKey=requireText(input.ifieldsKey,'Public iFields key',{max:250});
  if(apiKey===ifieldsKey)throw new ValidationError('The private API key and public iFields key must be different.');
- await (options.verify||adapter.verify)(apiKey);
+ // Transaction and Reporting API permissions are independent. Saving keys
+ // cannot establish transaction authority without an actual authorized payment.
+ // Do not issue a report, tokenization or authorization as a connection probe.
  return db.transaction(async client=>{
   const user=(await client.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0];if(user?.role!=='owner')throw new ValidationError('Only an owner may connect the merchant account.');
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['cardknox:'+ctx.workspaceId]);
@@ -20,7 +23,7 @@ async function connect(db,ctx,input,options={}){
   }else await client.query("UPDATE workspace_connectors SET status='connected',setup_status='CONNECTED',updated_at=$3 WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id,at]);
   await credentials.put(client,ctx.workspaceId,id,'provider',{apiKey,ifieldsKey});
   await client.query(`INSERT INTO payment_connect_accounts(id,workspace_id,provider,provider_account_id,connector_id,charges_enabled,livemode,created_at,updated_at) VALUES($6,$1,'cardknox',$2,$3,1,$4,$5,$5) ON CONFLICT(workspace_id,provider) DO UPDATE SET provider_account_id=EXCLUDED.provider_account_id,connector_id=EXCLUDED.connector_id,charges_enabled=1,livemode=EXCLUDED.livemode,updated_at=EXCLUDED.updated_at`,[ctx.workspaceId,'key:'+hash(apiKey),id,input.testMode==='true'?0:1,at,newId('payaccount')]);
-  return {connected:true};
+  return {connected:true,credentialsSaved:true,transactionVerified:false};
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
 async function context(db,account){const held=await credentials.get(db,account.workspace_id,account.connector_id,'provider');if(!held?.apiKey||!held.ifieldsKey)throw new ValidationError('Reconnect this business’s Sola account.');if(account.provider_account_id&&account.provider_account_id!=='key:'+hash(held.apiKey))throw new ValidationError('The merchant account changed. Prepare a new payment link.');return {database:db,workspaceId:account.workspace_id,cardknoxApiKey:held.apiKey,ifieldsKey:held.ifieldsKey,publicOrigin:require('../config').connections.publicOrigin};}
@@ -33,11 +36,14 @@ async function createSession(db,workspaceId,requestId,{origin}={}){
  return {externalInvoiceId:requestId,hostedUrl:new URL('/pay/cardknox/'+token,url.origin).href,status:'OPEN'};
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
-async function session(db,token){if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw new NotFoundError('This payment link is not available.');const row=(await db.query(`SELECT s.*,r.amount_minor,r.paid_minor,r.currency,r.status AS request_status,r.sales_order_id,w.name AS business_name,a.charges_enabled FROM cardknox_checkout_sessions s JOIN payment_requests r ON r.workspace_id=s.workspace_id AND r.id=s.request_id JOIN workspaces w ON w.id=s.workspace_id JOIN payment_connect_accounts a ON a.workspace_id=s.workspace_id AND a.provider='cardknox' AND a.connector_id=s.connector_id AND a.provider_account_id=s.merchant_account_id JOIN workspace_connectors c ON c.workspace_id=s.workspace_id AND c.id=s.connector_id WHERE s.token_hash=$1 AND s.expires_at>now() AND c.status='connected'`,[hash(token)])).rows[0];if(!row)throw new NotFoundError('This payment link expired or the merchant disconnected it.');return row;}
+async function session(db,token){if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw new NotFoundError('This payment link is not available.');const row=(await db.query(`SELECT s.*,r.amount_minor,r.paid_minor,r.currency,r.status AS request_status,r.sales_order_id,w.name AS business_name,a.charges_enabled,a.livemode FROM cardknox_checkout_sessions s JOIN payment_requests r ON r.workspace_id=s.workspace_id AND r.id=s.request_id JOIN workspaces w ON w.id=s.workspace_id JOIN payment_connect_accounts a ON a.workspace_id=s.workspace_id AND a.provider='cardknox' AND a.connector_id=s.connector_id AND a.provider_account_id=s.merchant_account_id JOIN workspace_connectors c ON c.workspace_id=s.workspace_id AND c.id=s.connector_id WHERE s.token_hash=$1 AND s.expires_at>now() AND c.status='connected'`,[hash(token)])).rows[0];if(!row)throw new NotFoundError('This payment link expired or the merchant disconnected it.');return row;}
 async function reconcile(db,s,attempt){return require('./postgres-collection').receiveVerifiedEvent(db,s.workspace_id,'cardknox',{id:'cardknox:'+attempt.external_payment_id,stockchiefVerified:true,providerAccountId:s.merchant_account_id,read:{kind:'PAID',externalInvoiceId:s.request_id,externalPaymentId:attempt.external_payment_id,amountMinor:Number(attempt.amount_minor),currency:attempt.currency,method:'cardknox',paidAt:nowIso()}},{provider:adapter});}
 async function pay(db,token,input,options={}){
- if(!enabled()&&!(options.testOnly&&process.env.NODE_ENV==='test'))throw new ValidationError('Sola payments are not enabled on this installation yet.');
- const s=await session(db,token);if(!Number(s.charges_enabled)||!['OPEN','PAID'].includes(s.request_status))throw new ValidationError('This merchant is not accepting this payment request.');
+ const s=await session(db,token);
+ const retained=(await db.query('SELECT * FROM cardknox_payment_attempts WHERE workspace_id=$1 AND session_id=$2',[s.workspace_id,s.id])).rows[0];
+ if(retained)return retained.status==='APPROVED'?reconcile(db,s,retained):{status:retained.status,replayed:true};
+ if(!enabled(s,Number(s.amount_minor))&&!(options.testOnly&&process.env.NODE_ENV==='test'))throw new ValidationError('Sola payments are not enabled for this merchant and amount.');
+if(!Number(s.charges_enabled)||!['OPEN','PAID'].includes(s.request_status))throw new ValidationError('This merchant is not accepting this payment request.');
  const held=await context(db,{workspace_id:s.workspace_id,connector_id:s.connector_id,provider_account_id:s.merchant_account_id});
  const planned=await db.transaction(async client=>{const locked=(await client.query('SELECT * FROM payment_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[s.workspace_id,s.request_id])).rows[0];
   if(!locked||Number(locked.amount_minor)!==Number(s.amount_minor)||locked.currency!==s.currency||!['OPEN','PAID'].includes(locked.status))throw new ValidationError('This payment request changed. Reopen its original link before paying.');
@@ -47,10 +53,13 @@ async function pay(db,token,input,options={}){
  },{isolation:'SERIALIZABLE',retrySafe:true});
  if(!planned.fresh){if(planned.attempt.status==='APPROVED')return reconcile(db,s,planned.attempt);return {status:planned.attempt.status,replayed:true};}
  let result;
- try{result=await (options.sale||adapter.sale)(held,{...input,amountMinor:Number(s.amount_minor),currency:s.currency,reference:s.request_id});}
+ try{result=await require('../commercial/operations').run(db,s.workspace_id,{capability:'payments.customer',provider:'cardknox',operation:'payment_capture',key:'cardknox-capture:'+planned.attempt.id},()=>{
+  const context=require('../commercial/context');return context.run({...context.current(),cardknoxSandboxAccount:s,cardknoxSandboxAmountMinor:Number(s.amount_minor)},()=>
+   (process.env.NODE_ENV==='test'&&options.sale||adapter.sale)(held,{...input,amountMinor:Number(s.amount_minor),currency:s.currency,reference:s.request_id}));
+ });}
  catch{await db.query("UPDATE cardknox_payment_attempts SET status='UNKNOWN',updated_at=now() WHERE id=$1",[planned.attempt.id]);return {status:'UNKNOWN'};}
  if(result.xResult==='A'&&result.xRefNum){
-  let exact=true;try{if(result.xAmount!=null)exact=require('../domain/currency').toMinor(result.xAmount,s.currency)===Number(s.amount_minor);if(result.xCurrency&&result.xCurrency!==s.currency)exact=false;if(result.xInvoice&&String(result.xInvoice)!==s.request_id)exact=false;}catch{exact=false;}
+  let exact=false;try{const amount=result.xAuthAmount??result.xAmount;exact=amount!=null&&require('../domain/currency').toMinor(amount,s.currency)===Number(s.amount_minor);if(result.xAuthAmount!=null&&result.xAmount!=null&&require('../domain/currency').toMinor(result.xAmount,s.currency)!==Number(s.amount_minor))exact=false;if(result.xCurrency&&result.xCurrency!==s.currency)exact=false;if(result.xInvoice&&String(result.xInvoice)!==s.request_id)exact=false;}catch{exact=false;}
   if(!exact){await db.query("UPDATE cardknox_payment_attempts SET status='UNKNOWN',external_payment_id=$2,updated_at=now() WHERE id=$1",[planned.attempt.id,String(result.xRefNum)]);return {status:'UNKNOWN'};}
   const attempt=(await db.query("UPDATE cardknox_payment_attempts SET status='APPROVED',external_payment_id=$2,updated_at=now() WHERE id=$1 RETURNING *",[planned.attempt.id,String(result.xRefNum)])).rows[0];return reconcile(db,s,attempt);
  }

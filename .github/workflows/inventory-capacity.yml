@@ -94,6 +94,15 @@ jobs:
         env:
           STOCKCHIEF_RUN_LARGE_OVERVIEW: '1'
         run: node --test --test-concurrency=1 tests/postgres/inventory-overview-large.test.js tests/postgres/inventory-overview-full-path.test.js tests/certification/inventory-overview-million.test.js
+      - name: Home SKU counts across summary states
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test tests/postgres/home-sku-counts.test.js
+      - name: Whole-business low-stock counts across stock summary states
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test tests/postgres/low-stock-count-summary.test.js
+      - name: Tenant-local stock movement evidence
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test tests/postgres/ask-movement-provenance-locality.test.js
       - name: Query deadlines, recovery and dense catalogue regressions
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'scale' }}
         run: node --test --test-concurrency=2 tests/postgres/import-stock-stale-statistics.test.js tests/postgres/import-source-checkpoint-scale.test.js tests/postgres/import-legacy-lookup-scale.test.js tests/postgres/replenishment-expiry-scale.test.js tests/postgres/replenishment-cycle.test.js tests/postgres/staging-million-fixture.test.js tests/postgres/query-deadlines.test.js tests/postgres/round16-web-recovery.test.js tests/postgres/product-planning-scale.test.js tests/postgres/grouped-inventory-skew.test.js tests/postgres/home-work-history-window.test.js tests/postgres/dashboard-covered-reads.test.js

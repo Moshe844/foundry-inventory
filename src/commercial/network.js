@@ -24,6 +24,7 @@ function definition(url){const address=new URL(url);const host=address.hostname;
   provider:'zippopotam',capability:'sales_orders.core',version:'public-v1',host};
  if(host==='oauth2.googleapis.com'&&address.pathname==='/token')return {
   provider:'google_oauth',capability:'communications.email_ingestion',version:'oauth2-v1',host};
+ if(host==='x1.cardknox.com'&&address.pathname==='/gatewayjson')return {provider:'cardknox',capability:'payments.customer',version:'5.0.0',host};
  const rows=[[/googleapis\.com$/,'gmail','communications.email_ingestion'],[/microsoft\.com$/,'microsoft365','communications.email_ingestion'],
  [/intuit\.com$/,'quickbooks','connections.accounting'],[/xero\.com$/,'xero','connections.accounting'],
  [/stripe\.com$/,'stripe','payments.customer'],[/easypost\.com$/,'easypost','shipping.rates'],[/goshippo\.com$/,'shippo','shipping.rates'],
@@ -64,7 +65,7 @@ async function before(context,url,init,provider){const def=definition(url);if(pr
    throw new (require('../domain/errors').ValidationError)('An outside operating request requires a scoped commercial inventory.');}
  if(!context.system)await entitlements.assertCapability(context.database,context.scope,def.capability,{providerType:def.provider});
  if(def.host==='gmail.googleapis.com')await reserveGmailQuota(context.database,gmailQuota(url,init.method));
- if(context.system)return {def,key:newId('system-providerattempt'),funded:true,url,method:init.method||'GET'};
+ if(context.system&&def.provider!=='cardknox')return {def,key:newId('system-providerattempt'),funded:true,url,method:init.method||'GET'};
  const key=newId('providerattempt');
  const method=String(init.method||'GET').toUpperCase();
  const oauth=def.provider==='google_oauth'||/\/(?:oauth|oauth2)(?:\/|$)/.test(address.pathname)||
@@ -76,7 +77,12 @@ async function before(context,url,init,provider){const def=definition(url);if(pr
  // Customer usage belongs to the committed business-object operation, never
  // to an HTTP page, poll, retry or mirror. Preserve provider attempt/quota
  // accounting below even when there is no customer-billable operation.
- return {def,key,funded:true,resourceOnly:true,url,method:init.method||'GET'};}
+ const cardknoxSandboxCost=def.provider==='cardknox'?require('../payments/cardknox-sandbox-qualification').requestCost(context,url,init):null;
+ if(def.provider==='cardknox'&&!cardknoxSandboxCost){
+  const priced=(await context.database.query("SELECT 1 FROM commercial_cost_rates WHERE provider='cardknox' AND operation='http_request' AND unit='request' AND model='' AND provider_version=$1 AND effective_from<=now() AND (effective_until IS NULL OR effective_until>now()) AND pricing_basis IN ('VERIFIED_PUBLIC','VERIFIED_CONTRACT') LIMIT 1",[def.version])).rows.length;
+  if(!priced)throw Object.assign(new ValidationError('Sola needs verified provider fee terms for this request. No provider request was sent.'),{providerWriteAttempted:false});
+ }
+ return {def,key,funded:true,resourceOnly:true,url,method:init.method||'GET',cardknoxSandboxCost};}
 async function after(context,attempt,success,detail){
  if(!attempt.billing&&!attempt.funded){if(success)await entitlements.commitUsage(context.database,context.scope,
  {meter:'connected_operations',idempotencyKey:attempt.key});else await entitlements.reverseUsage(context.database,context.scope,
@@ -95,6 +101,7 @@ async function after(context,attempt,success,detail){
    costSource:billingClassification.source}:{}),
  ...(gmailNoIncrementalFee?{amountMinor:0,costBasis:gmailNoIncrementalFee.basis,
    costConfidence:'HIGH',costSource:gmailNoIncrementalFee.source}:{}),
+ ...(attempt.cardknoxSandboxCost?{amountMinor:0,costBasis:attempt.cardknoxSandboxCost.basis,costConfidence:attempt.cardknoxSandboxCost.confidence,costSource:attempt.cardknoxSandboxCost.source}:{}),
  ...(connectorClassification?{amountMinor:0,costBasis:connectorClassification.basis,
    costConfidence:'HIGH',costSource:connectorClassification.source}:{}),
  detail:{...detail,hostname:attempt.def.host,requestId:context.requestId,

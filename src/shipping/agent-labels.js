@@ -294,7 +294,8 @@ async function settings(db,workspaceId){
   if(!plan)return null;
   const rule=(await db.query(`SELECT enabled FROM ${rules} WHERE workspace_id=$1`,[workspaceId])).rows[0];
   return {plan,mode:policy.allowance(plan,CHOOSE),ruleEnabled:Boolean(rule?.enabled),canTeach:policy.permits(plan,CHOOSE,'automatic',{trained:true})&&policy.allowance(plan,CHOOSE)==='trained',
-    buysAlone:policy.permits(plan,BUY,'automatic')};
+    buysAlone:policy.permits(plan,BUY,'automatic'),
+    purchaseHold:await labelAuthority(db,workspaceId,account,plan),watching:account.shadow,watchEndsAt:account.shadowEndsAt};
 }
 
 // What the order's Ship panel shows for this parcel.

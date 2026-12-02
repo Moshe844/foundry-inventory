@@ -783,7 +783,7 @@ function createPostgresAskRouter(database,options={}){
     if(!req.path.startsWith('/ask/goals/')&&!['/ask','/foundry/tell'].includes(req.path))return next(error);
     const expected=error instanceof require('../../domain/errors').DomainError;
     const message=expected?conversation.publicText(error.message,'This request cannot continue. Reload Ask to check its current state.'):
-      'StockChief could not continue this step. Your conversation is saved; reload Ask to check its current state.';
+      'StockChief could not continue this step. Reload Ask to check which results were saved.';
     if(!expected)console.error('[stockchief agent lifecycle]',error.code||error.name||'Error');
     if(req.method==='GET'&&req.path==='/ask'&&!req.xhr&&req.accepts('html')){
       const status=expected?error.status||400:500;res.status(status);

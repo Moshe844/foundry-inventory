@@ -10,11 +10,6 @@ async function call(apiKey,command,values={},options={}){
  if(!response.ok)throw Object.assign(new ValidationError('Sola could not confirm this request. Check its original status before repeating it.'),{providerOutcomeUncertain:true});
  return result;
 }
-async function verify(apiKey,options={}){
- const date=new Date().toISOString().slice(0,10),r=await call(apiKey,'report:approved',{xBeginDate:date,xEndDate:date,xFields:'xRefNum'},options);
- if(r.xResult!=='A')throw new ValidationError('Sola could not verify that API key and its reporting permission. Check the merchant account and key permissions.');
- return {verified:true};
-}
 function sut(value,label){const text=String(value||'');if(text.length<20||text.length>1024||/^\d+$/.test(text)||/\s/.test(text))throw new ValidationError(label+' must come from the secure Sola payment fields. Card numbers and security codes are not accepted by StockChief.');return text;}
 async function sale(ctx,input){
  const card=sut(input.cardToken,'Card token'),cvv=sut(input.cvvToken,'Security token');
@@ -47,4 +42,4 @@ async function refundPayment(ctx,{externalPaymentId,amountMinor,currency,idempot
 }
 function verifyEvent(){throw new AuthenticationError('Sola payment results must be verified directly through this business’s gateway account.');}
 function readEvent(event){return event.stockchiefVerified===true?event.read:{kind:'IGNORED',reason:'Unverified gateway result.'};}
-module.exports={call,verify,sut,sale,createCustomer,createInvoice,getHostedPaymentUrl,refundPayment,verifyEvent,readEvent};
+module.exports={call,sut,sale,createCustomer,createInvoice,getHostedPaymentUrl,refundPayment,verifyEvent,readEvent};

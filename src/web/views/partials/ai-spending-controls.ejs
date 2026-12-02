@@ -1,0 +1,19 @@
+<% const cost=aiCost,usd=n=>'$'+(Number(n)/100).toFixed(2); %>
+<section class="card section" id="ai-spending" aria-label="AI safety limits"><div class="card-body">
+ <h2><%= cost.creditsOnly?'AI safety limits':'AI spending protection' %></h2>
+ <p><strong><%= cost.credits.remaining===null?'AI credits available':Number(cost.credits.remaining).toLocaleString()+' AI credits remaining' %></strong>. Your plan and credit balance still control included AI work.</p>
+ <details <%= cost.blocked||!cost.creditsOnly?'open':'' %> data-ai-safety-limits><summary>Review account and inventory processing limits</summary>
+  <p>These USD limits are additional protection on AI processing, not charges added to your bill. They apply to this billing period, ending <%= helpers.dateTime(cost.periodEndsAt) %>.</p>
+  <p>This inventory: <strong><%= usd(cost.workspaceMinor) %> / <%= usd(cost.workspaceCapMinor) %></strong>. Account total across inventories: <strong><%= usd(cost.accountMinor) %> / <%= usd(cost.accountCapMinor) %></strong>. Pending and unverified calls remain included in the protection.</p>
+  <% if(cost.sharedTestAllowance){ %><p>Ask and file reading share the separately approved <%= usd(cost.sharedTestAllowance.maximumMinor) %> test cap through <%= helpers.dateTime(cost.sharedTestAllowance.expiresAt) %>. Its request, goal and test limits remain in effect.</p><% }else if(cost.nativeTestAllowance){ %><p>Eligible Ask tests have a separately approved <%= usd(cost.nativeTestAllowance.maximumMinor) %> allowance through <%= helpers.dateTime(cost.nativeTestAllowance.expiresAt) %>. Other AI work retains its standard limits.</p><% } %>
+  <% if(cost.blocked){ %><p role="status">A processing limit has been reached. Saved records and unused credits are preserved.</p><% } %>
+  <% if(isOwner){ %><form data-settings-form method="post" action="/settings/ai-spending" class="stack">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+   <label class="field">Account AI limit for this billing period (USD)<input name="accountLimit" inputmode="decimal" value="<%= (cost.accountCapMinor/100).toFixed(2) %>" required></label>
+   <label class="field">AI limit for this inventory this period (USD)<input name="workspaceLimit" inputmode="decimal" value="<%= (cost.workspaceCapMinor/100).toFixed(2) %>" required></label>
+   <p>The account limit is shared by your owned inventories. The inventory limit applies only here. Saving does not purchase credits, charge your card, clear uncertain costs or change separate request, goal and test limits.</p>
+   <label><input type="checkbox" name="confirmed" value="yes" required> I approve these exact AI spending limits for this billing period.</label>
+   <button class="rm-btn" type="submit">Save</button>
+  </form><% }else{ %><p>Only the account owner can change these limits.</p><% } %>
+ </details>
+</div></section>

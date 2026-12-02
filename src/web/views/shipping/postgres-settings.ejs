@@ -24,7 +24,7 @@
   <article class="ox-ship__account" id="account-<%= connected.connectorId %>" aria-label="<%= connected.providerName %> account">
     <div class="ox-ship__account-main"><strong><%= connected.providerName %></strong> <span class="ox-badge <%= connected.testMode?'ox-badge--amber':'ox-badge--green' %>"><%= connected.testMode?'Test labels only':'Live account' %></span>
       <p><%= connected.testMode?'Test labels cannot be used for real parcels and do not charge real postage.':'Labels you buy are billed to this account.' %>
-        <span role="status"><%= connected.webhookSetup?.status==='CONNECTED'?'Tracking updates arrive automatically.':connected.webhookSetup?.status==='POLLING'?'Tracking is checked automatically.':connected.webhookSetup?.status==='REVIEW'?'Tracking update setup needs attention; tracking is still checked regularly.':'Setting up automatic tracking updates.' %></span></p>
+        <span role="status"><%= connected.webhookSetup?.status==='CONNECTED'?'Automatic tracking updates are configured.':connected.webhookSetup?.status==='POLLING'?'Automatic tracking checks are configured.':connected.webhookSetup?.status==='REVIEW'?'Tracking update setup needs attention; tracking is still checked regularly.':'Setting up automatic tracking updates.' %></span></p>
       <details class="ox-more"><summary>Advanced connection details</summary>
         <p>Platform: <%= connected.providerName %> · key ending <%= connected.keyEnding %></p>
         <p>Tracking webhook: <code style="overflow-wrap:anywhere"><%= connected.webhookUrl %></code></p>
@@ -64,11 +64,28 @@
   </div>
 </section>
 
-<div class="ship-prefs-h"><h2>Optional preferences</h2><p>You don't need any of these to ship. They only shape which rate is suggested and how much can be spent.</p></div>
+<% if(locals.shippingAutomation && locals.agentRates){ %>
+<section class="ox-card ox-ship__card" data-shipping-automation aria-labelledby="shipping-automation-heading">
+ <h2 id="shipping-automation-heading">Automatic shipping and customer updates</h2>
+ <p><%= agentRates.buysAlone?'Your plan includes label purchases within your approved spending limits.':'You approve every label purchase on your current plan.' %>
+ <%= agentRates.purchaseHold||'Automatic label purchases are permitted within current authority; each parcel still needs complete addresses, confirmed measurements and an eligible rate.' %></p>
+ <p><%= shippingAccounts.some(a=>!a.testMode)?'A live shipping account is connected. Provider services and charges still apply.':connectedAny?'Only test accounts are connected. Real parcels need your own live shipping account.':'Connect your own shipping account to obtain rates and labels.' %></p>
+ <dl>
+  <dt>Parcel monitoring</dt><dd><%= shippingAutomation.parcelWatch?'Included: late, stalled, lost, damaged, returned and held parcels are flagged from carrier evidence. Pause stops monitoring.':'Automatic parcel monitoring is included with Growth and above.' %></dd>
+  <dt>Dispatch emails</dt><dd><%= shippingAutomation.dispatchMode==='off'?'Off':shippingAutomation.dispatchMode==='send'&&shippingAutomation.ownerAuthorized?'Automatic sending authorized':'Prepared for approval' %></dd>
+  <dt>Delay emails</dt><dd><%= !shippingAutomation.parcelWatch?'Growth or above required':shippingAutomation.delayMode==='off'?'Off':shippingAutomation.delayMode==='send'&&shippingAutomation.ownerAuthorized?'Automatic sending authorized':'Prepared for approval' %></dd>
+  <dt>Sending mailbox</dt><dd><%= shippingAutomation.sendingMailboxReady?'Connected with sending permission':'Choose a connected mailbox with sending permission before sending customer updates.' %></dd>
+ </dl>
+ <% if(agentRates.watching){ %><p>StockChief is in its first 14 days: automatic purchases and emails wait. You can approve eligible individual work now. Monitoring can still flag problems.</p><% } %>
+ <p>Store orders use the store's dispatch email unless you choose StockChief. Supplier confirmations and delivery chases are configured separately.</p>
+ <p><a href="/fulfilment#customer-notices">Set customer shipping notices</a> · <a href="/autopilot">Review StockChief AI authority</a> · <a href="/locations">Set your dispatch locations and contacts</a></p>
+</section>
+<% } %>
+<div class="ship-prefs-h"><h2>Shipping preferences and spending limits</h2><p>Set the rate suggestions and limits StockChief must follow. Customer notices use the mailbox and approval settings above.</p></div>
 <div class="ship-prefs">
 <% if(account.connected){ %>
 <section class="ox-card ox-ship__card" id="handling">
-  <div class="ox-ship__card-h"><h2>Choosing a rate</h2><p>Comparing rates never buys postage.<% if (locals.agentRates) { %> StockChief picks the cheapest rate that arrives by the date promised on the order.<%= agentRates.mode === 'suggest' ? ' You approve each label with one tap.' : agentRates.mode === 'alone' ? ' It chooses on its own.' : '' %><% } else { %> Every label is bought by a person.<% } %></p></div>
+  <div class="ox-ship__card-h"><h2>Choosing a rate</h2><p>Comparing rates never buys postage.<% if (locals.agentRates) { %> StockChief picks the cheapest rate that arrives by the date promised on the order.<%= agentRates.mode === 'suggest' ? ' You approve each label with one tap.' : agentRates.mode === 'alone' ? ' It chooses on its own.' : '' %><% } else { %> Label purchases follow your plan and saved approval limits.<% } %></p></div>
   <% if (locals.agentRates && agentRates.canTeach) { %>
   <form method="post" action="/settings/shipping/agent-rates" class="ox-ship__form" data-busy data-agent-rates>
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">

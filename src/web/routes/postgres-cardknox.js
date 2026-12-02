@@ -8,13 +8,17 @@ function createCardknoxPublicRouter(database){const router=express.Router();
   await require('../../operations/postgres-data-access').record(database,{workspaceId:s.workspace_id},{channel:'PRIVATE_LINK',area:'payment_page',reference:s.id});
   const attempt=(await database.query('SELECT status FROM cardknox_payment_attempts WHERE workspace_id=$1 AND session_id=$2',[s.workspace_id,s.id])).rows[0];
   return res.render('payments/cardknox',{title:'Secure payment',business:s.business_name,amount:require('../../domain/currency').format(s.amount_minor,s.currency),
-   token:req.params.token,ifieldsKey:held.ifieldsKey,status:s.request_status==='PAID'?'PAID':s.request_status!=='OPEN'?'CLOSED':attempt?.status||'READY',enabled:gateway.enabled(),message:null});
+   token:req.params.token,ifieldsKey:held.ifieldsKey,status:s.request_status==='PAID'?'PAID':s.request_status!=='OPEN'?'CLOSED':attempt?.status||'READY',enabled:gateway.enabled(s,Number(s.amount_minor)),sandbox:Boolean(require('../../payments/cardknox-sandbox-qualification').evidence(s,Number(s.amount_minor))),message:null});
  }));
  router.post('/pay/cardknox/:token',express.urlencoded({extended:false,limit:'8kb'}),asyncRoute(async(req,res)=>{
   const origin=config.connections.publicOrigin||`${req.protocol}://${req.get('host')}`;
   if(req.get('origin')!==new URL(origin).origin||req.body.formToken!==req.params.token)throw new AuthenticationError('Open the original payment page and try again.');
-  if(Object.keys(req.body).some(k=>!['formToken','cardToken','cvvToken','expiry'].includes(k)))throw new ValidationError('Only secure payment tokens are accepted.');
-  const result=await gateway.pay(database,req.params.token,req.body);
+  // The shared HTML renderer adds this non-payment field to same-site POST forms.
+  // Capture still deduplicates by its persisted checkout session, never this key.
+  if(Object.keys(req.body).some(k=>!['formToken','cardToken','cvvToken','expiry','idempotencyKey'].includes(k))||
+   (req.body.idempotencyKey!==undefined&&(typeof req.body.idempotencyKey!=='string'||!/^form-[0-9a-f-]{36}$/.test(req.body.idempotencyKey))))throw new ValidationError('Only secure payment tokens are accepted.');
+  const {cardToken,cvvToken,expiry}=req.body;
+  const result=await gateway.pay(database,req.params.token,{cardToken,cvvToken,expiry});
   // No provider bodies, payment tokens or keys are ever placed in the URL.
   return res.redirect(303,'/pay/cardknox/'+req.params.token);
  }));
