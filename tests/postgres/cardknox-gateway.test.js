@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 process.env.NODE_ENV='test';
 test('Sola adapter uses isolated encrypted merchant keys and canonical payment accounting',{timeout:120000},async t=>{
- const f=await require('../helpers/postgres-shipping-fixture').fixture(t),{db,ctx}=f,gateway=require('../../src/payments/postgres-cardknox'),payments=require('../../src/payments/postgres-collection');
+ const f=await require('../helpers/postgres-shipping-fixture').fixture(t,{units:20}),{db,ctx}=f,gateway=require('../../src/payments/postgres-cardknox'),payments=require('../../src/payments/postgres-collection');
  const previous=process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED;process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED='true';t.after(()=>{if(previous===undefined)delete process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED;else process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED=previous;});
  let outsideCalls=0;const fetchMock=t.mock.method(globalThis,'fetch',async()=>{outsideCalls++;throw Error('connection setup must not contact a provider');});
  const saved=await gateway.connect(db,ctx,{apiKey:'private-fixture-key-one',ifieldsKey:'public-fixture-ifields',testMode:'true'});
