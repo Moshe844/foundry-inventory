@@ -94,7 +94,7 @@ async function queueRequest(database,ctx,orderId,input={}){
     if(!account)throw new ValidationError('Connect this inventory’s own payment account before asking a customer to pay online.');
     if(providerName==='stripe'&&require('./stripe-live-qualification').production())await accountFor(scopedDatabase(client),ctx.workspaceId,providerName);
     if(Number(account.charges_enabled)!==1)throw new ValidationError('The connected payment account is not approved to take customer payments yet.');
-    if(providerName==='cardknox'&&!require('./postgres-cardknox').enabled())throw new ValidationError('Sola customer payments have not been activated on this installation.');
+    if(providerName==='cardknox'&&!require('./postgres-cardknox').enabled(account))throw new ValidationError('Sola customer payments have not been activated on this installation.');
     const other=(await client.query(`SELECT provider FROM payment_requests WHERE workspace_id=$1 AND sales_order_id=$2
       AND invoice_id IS NOT DISTINCT FROM $3 AND purpose=$4 AND provider<>$5 AND status IN ('PENDING','OPEN','REVIEW') LIMIT 1`,
       [ctx.workspaceId,orderId,invoice?.id||null,purpose,providerName])).rows[0];
@@ -392,11 +392,11 @@ async function executeRefundEffect(database,workspaceId,effectId,options={}){
   }
 }
 
-async function availableProviders(database,workspaceId){return (await database.query(`SELECT a.provider,a.provider_account_id,a.livemode,c.config,c.paused_at FROM payment_connect_accounts a
+async function availableProviders(database,workspaceId){return (await database.query(`SELECT a.workspace_id,a.provider,a.provider_account_id,a.livemode,c.config,c.paused_at FROM payment_connect_accounts a
  LEFT JOIN workspace_connectors c ON c.workspace_id=a.workspace_id AND c.id=a.connector_id
  WHERE a.workspace_id=$1 AND a.charges_enabled=1 AND (c.status='connected' OR (a.provider='stripe' AND a.connector_id IS NULL)) ORDER BY a.provider`,[workspaceId])).rows
  .filter(r=>{
-  if(!providerRegistry.has(r.provider)||r.provider==='cardknox'&&!require('./postgres-cardknox').enabled())return false;
+  if(!providerRegistry.has(r.provider)||r.provider==='cardknox'&&!require('./postgres-cardknox').enabled(r))return false;
   const q=require('./stripe-live-qualification');
   if(r.provider==='stripe'&&q.production())return q.allowed(workspaceId)&&Number(r.livemode)===1&&!r.paused_at&&
    q.valid(require('../connections/synchronization-policy').object(r.config).stripeConnectEvidence,r.provider_account_id);

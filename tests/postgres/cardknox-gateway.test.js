@@ -12,15 +12,39 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
   await assert.rejects(gateway.connect(db,{workspaceId:ctx.workspaceId,actorId:'other-tenant-user'},{apiKey:'other',ifieldsKey:'public'}),/Only an owner/);
   await assert.rejects(payments.accountFor(db,'another-workspace','cardknox'),/own payment account/);assert.deepEqual(await payments.availableProviders(db,ctx.workspaceId),['cardknox']);
  });
- async function request(key){const order=await f.workflows.createSalesOrder(db,ctx,{customerId:'fixture-customer',deliveryMethod:'PICKUP',fulfillmentLocationId:f.location.id,idempotencyKey:key,lines:[{skuId:f.item.skuIds[0],quantity:1,unitPriceMinor:1200}]});await f.workflows.confirmSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-confirm'});await f.workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-fulfill',lines:[{lineId:order.lineIds[0],locationId:f.location.id,quantity:1}]});
+ async function request(key,amount=1200){const order=await f.workflows.createSalesOrder(db,ctx,{customerId:'fixture-customer',deliveryMethod:'PICKUP',fulfillmentLocationId:f.location.id,idempotencyKey:key,lines:[{skuId:f.item.skuIds[0],quantity:1,unitPriceMinor:amount}]});await f.workflows.confirmSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-confirm'});await f.workflows.fulfillSalesOrder(db,ctx,order.salesOrderId,{idempotencyKey:key+'-fulfill',lines:[{lineId:order.lineIds[0],locationId:f.location.id,quantity:1}]});
   const queued=await payments.queueRequest(db,ctx,order.salesOrderId,{provider:'cardknox'});await payments.executeRequestEffect(db,ctx.workspaceId,queued.effectId,{accountContext:async account=>({...await gateway.context(db,account),publicOrigin:'http://127.0.0.1'})});const row=await payments.get(db,ctx.workspaceId,queued.request.id);return {row,token:new URL(row.hostedUrl).pathname.split('/').at(-1)};}
  const tokens={cardToken:'secure-sut-card-fixture-1234567890',cvvToken:'secure-sut-cvv-fixture-1234567890',expiry:'0130'};
  const first=await request('sola-first');
  await t.test('two submissions produce one gateway sale and one canonical receipt',async()=>{
-  let calls=0;const sale=async(held,input)=>{assert.equal(held.cardknoxApiKey,'private-fixture-key-one');assert.equal(input.amountMinor,1200);calls++;return {xResult:'A',xRefNum:'sola-test-transaction-1',xAmount:'12.00',xCurrency:'USD'};};
+  let calls=0;const sale=async(held,input)=>{assert.equal(held.cardknoxApiKey,'private-fixture-key-one');assert.equal(input.amountMinor,1200);calls++;return {xResult:'A',xRefNum:'sola-test-transaction-1',xAuthAmount:'12.00',xCurrency:'USD'};};
   await Promise.all([gateway.pay(db,first.token,tokens,{sale}),gateway.pay(db,first.token,tokens,{sale})]);await gateway.pay(db,first.token,{}, {sale});assert.equal(calls,1);
   const row=await payments.get(db,ctx.workspaceId,first.row.id);assert.equal(row.status,'PAID');assert.equal(row.paidMinor,1200);
   const posted=(await db.query("SELECT count(*) n,sum(amount_minor) amount FROM accounting_payments WHERE workspace_id=$1 AND method='cardknox' AND direction='CUSTOMER_RECEIPT'",[ctx.workspaceId])).rows[0];assert.equal(Number(posted.n),1);assert.equal(Number(posted.amount),1200);
+ });
+ await t.test('a partial or missing authorized amount cannot become a paid invoice',async()=>{
+  for(const [key,extra] of [['partial',{xAuthAmount:'11.99'}],['missing',{}]]){
+   const item=await request('sola-'+key);let count=0;
+   const result=await gateway.pay(db,item.token,tokens,{sale:async()=>{count++;return {xResult:'A',xRefNum:'sola-'+key,...extra};}});
+   assert.equal(result.status,'UNKNOWN');assert.equal((await payments.get(db,ctx.workspaceId,item.row.id)).paidMinor,0);
+   await gateway.pay(db,item.token,tokens,{sale:async()=>{count++;}});assert.equal(count,1);
+  }
+ });
+ await t.test('scoped sandbox capture uses the normal metered HTTP boundary once; live and changed keys remain closed',async()=>{
+  const priorGate=process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED,priorRule=process.env.STOCKCHIEF_CARDKNOX_SANDBOX_QUALIFICATION;
+  const native=await request('sola-http-sandbox',100),account=(await db.query("SELECT * FROM payment_connect_accounts WHERE workspace_id=$1 AND provider='cardknox'",[ctx.workspaceId])).rows[0];
+  const now=Date.now(),rule={version:1,workspaceId:ctx.workspaceId,merchantFingerprint:account.provider_account_id,maximumAmountMinor:100,noSandboxFeeConfirmed:true,validFrom:new Date(now-1000).toISOString(),expiresAt:new Date(now+3600000).toISOString(),feeEvidence:'Isolated offline fixture contract confirms no sandbox provider fee; never a live rate.'};
+  process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED='false';process.env.STOCKCHIEF_CARDKNOX_SANDBOX_QUALIFICATION=JSON.stringify(rule);
+  let calls=0;const mock=t.mock.method(globalThis,'fetch',async(url,init)=>{calls++;assert.equal(url,'https://x1.cardknox.com/gatewayjson');const body=JSON.parse(init.body);assert.equal(body.xAmount,'1.00');assert.equal(body.xCommand,'cc:sale');assert.equal(body.xKey,'private-fixture-key-one');return new Response(JSON.stringify({xResult:'A',xRefNum:'sola-native-sandbox',xAuthAmount:'1.00',xCurrency:'USD',xInvoice:native.row.id}),{status:200,headers:{'content-type':'application/json'}});});
+  try{
+   assert.equal((await gateway.describe(db,ctx.workspaceId)).chargesEnabled,true);
+   await gateway.pay(db,native.token,tokens);await gateway.pay(db,native.token,tokens);assert.equal(calls,1);assert.equal((await payments.get(db,ctx.workspaceId,native.row.id)).paidMinor,100);
+   const cost=(await db.query("SELECT amount_minor,detail FROM commercial_cost_events WHERE workspace_id=$1 AND provider='cardknox' AND operation='http_request'",[ctx.workspaceId])).rows;
+   assert.equal(cost.length,1);assert.equal(Number(cost[0].amount_minor),0);assert.equal(cost[0].detail.costBasis,'OWNER_CONFIRMED_NO_SOLA_SANDBOX_PROVIDER_FEE');
+   process.env.STOCKCHIEF_CARDKNOX_SANDBOX_QUALIFICATION=JSON.stringify({...rule,expiresAt:new Date(now-1).toISOString()});
+   assert.equal((await gateway.describe(db,ctx.workspaceId)).chargesEnabled,false);
+   await gateway.pay(db,native.token,{});assert.equal(calls,1,'expiry still allows receipt readback without another provider request');
+  }finally{mock.mock.restore();process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED=priorGate;if(priorRule===undefined)delete process.env.STOCKCHIEF_CARDKNOX_SANDBOX_QUALIFICATION;else process.env.STOCKCHIEF_CARDKNOX_SANDBOX_QUALIFICATION=priorRule;}
  });
  const second=await request('sola-uncertain');
  await t.test('unknown network outcomes retain the attempt and never charge again automatically',async()=>{
