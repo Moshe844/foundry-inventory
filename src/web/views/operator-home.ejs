@@ -50,7 +50,7 @@
     : needsCount > 0
       ? (isSettingUp ? 'Finish the setup step below, then settle the decisions StockChief has already found.' : 'Everything else, StockChief is getting on with.')
       : isSettingUp
-        ? 'Give StockChief your inventory once. After that, tell it what happens and it manages the routine work.'
+        ? 'Bring in your products and opening stock. Check the quantities and recorded costs, then work through your first order.'
         : checkStale
           ? 'StockChief last checked this inventory ' + home.status.lastEvaluatedText + ', so everything below is as of then. The automatic check has not run since.'
           : (handlingCount
@@ -100,7 +100,7 @@
   <div class="briefing__state">
     <span class="briefing__pulse <%= paused ? 'is-paused' : 'is-live' %>">
       <span class="dot <%= paused ? '' : 'dot--ok' %>" aria-hidden="true"></span>
-      <%= paused ? 'Paused' : 'Working' %>
+      <%= paused ? 'Paused' : isSettingUp ? 'Setting up' : 'Working' %>
     </span>
     <span class="briefing__checked">Last checked <%= home.status.lastEvaluatedText %></span>
     <% if (canOperate) { %>
@@ -370,3 +370,4 @@
 </section>
 
 <% } %>
+

@@ -43,7 +43,7 @@ const PAYMENTS=[
    what:'Take card payments through your own Sola (Cardknox) merchant account. Card details go straight into Sola\'s secure fields; StockChief only receives single-use payment tokens.',
    provides:['secure card payments on invoices','payments recorded against the invoice'],
    steps:[SIGN_IN,'Under Payments, choose Connect Sola.','Paste your private transaction API key and public iFields key from your Sola portal, and choose live or sandbox.',
-     'StockChief checks the keys before saving them. The private key stays encrypted on the server.']}
+     'StockChief saves the private key encrypted on the server. Saving keys does not send a transaction or verify transaction permissions; Sola confirms each submitted payment.']}
 ];
 const SHIPPING_WHAT='Print shipping labels right from your orders. Rates come from your own account, and stock leaves when the parcel is handed over.';
 const SHIPPING=[
@@ -80,3 +80,4 @@ function groups(){
   ].map(group=>({...group,providers:group.providers.map(p=>({...p,control:CONTROL[group.title]||[],logo:presentation.logo(p.type),id:'integration-'+p.type.replace(/[^a-z0-9]+/g,'-')}))}));
 }
 module.exports={groups};
+

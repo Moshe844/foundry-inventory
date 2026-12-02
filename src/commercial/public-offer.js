@@ -35,9 +35,11 @@ const features=[
  ['connections.custom_api','Custom APIs and data feeds for your business.','enterprise'],
 ];
 function enabled(plan,key){return (plan.entitlements||[]).some(e=>catalog.canonicalCapability(e.capability)===key&&Number(e.enabled)===1)&&catalog.capability(key)?.readiness!=='DISABLED';}
-function describe(plan){const meters=new Map((plan.meters||[]).map(m=>[m.meter,m]));return {...plan,
+function describe(plan){const meters=new Map((plan.meters||[]).map(m=>[m.meter,m]));
+ const includedFeatures=features.filter(([key])=>enabled(plan,key)).map(([capability,text])=>({capability,text}));return {...plan,
  name:plan.id==='enterprise'?'Custom':plan.public_name,
- features:features.filter(([key])=>enabled(plan,key)).map(([capability,text])=>({capability,text})),
+ features:includedFeatures,
+ fit:require('./plan-fit').presentation({id:plan.id,features:includedFeatures}),
  allowances:[...Object.keys(require('./offers/approved-2026-11-02').definitions),...(meters.has('agent_documents')?['agent_documents']:[])].map(key=>({meter:key,label:meters.get(key)?.label||catalog.meter(key)?.label,units:meters.get(key)?.included_units??null,kind:catalog.meter(key)?.kind})),
  approximateWorkSteps:Math.floor(Number(meters.get('ai_work_credits')?.included_units||0)/Number(meters.get('ai_work_credits')?.credit_unit_scale||1)),
  };}
@@ -51,3 +53,4 @@ function presentation(plans,billingInterval){
   allowanceLabel:a=>(a.label||a.meter).replace(/ per month$/i,'')+(usage.has(a.meter)?' / month':'')};
 }
 module.exports={describe,comparison,features,enabled,purchasableAddons,presentation};
+
