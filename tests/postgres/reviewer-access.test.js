@@ -23,7 +23,7 @@ test('private review access requires a password, isolated synthetic inventory an
     VALUES($1,$2,'starter',(SELECT id FROM commercial_plan_versions WHERE plan_id='starter' AND status='ACTIVE' ORDER BY version_number DESC LIMIT 1),
       'TRIALING','CUSTOM','ADMIN',now()+interval '30 days')`,[randomUUID(),id]);
   await grant(target.id);
-  const input={email,reason:'Google Workspace OAuth verification',confirmed:'yes'};
+  const input={email,reason:'Google Workspace OAuth verification',inventoryName:'Google Workspace Review',confirmed:'yes'};
   const issued=await access.issue(db,operator.accountId,input);
   const workspace=(await db.query('SELECT * FROM workspaces WHERE id=$1',[issued.workspaceId])).rows[0];
   assert.equal(workspace.data_mode,'synthetic');assert.equal(workspace.owner_account_id,target.id);
@@ -77,6 +77,50 @@ test('private review access requires a password, isolated synthetic inventory an
   const created=await ownerBrowser.post('/reviewer-access').type('form').send({...input,_csrf:csrf(ownerReview.text)}).expect(200);
   assert.match(created.text,/https:\/\/app\.example\.test\/reviewer-login#access=sr1\./);
   assert.equal(created.headers['referrer-policy'],'no-referrer');assert.equal(created.headers['cache-control'],'private, no-store');
+
+  await t.test('legacy fictional review inventories need exact owner confirmation and stay isolated',async()=>{
+    const legacyEmail=randomUUID()+'@example.test';
+    const legacy=await auth.createBusiness(db,{name:'Legacy reviewer',businessName:'Legacy Shopify Review',email:legacyEmail,password});
+    await db.query('UPDATE accounts SET email_verified_at=now() WHERE id=$1',[legacy.accountId]);
+    await grant(legacy.accountId);
+    const legacyInput={email:legacyEmail,reason:'Shopify App Store fictional review access',confirmed:'yes',
+      confirmExistingSynthetic:'yes',confirmEmail:legacyEmail,confirmInventoryName:'Legacy Shopify Review'};
+    const mode=async()=>(await db.query('SELECT data_mode FROM workspaces WHERE id=$1',[legacy.workspaceId])).rows[0].data_mode;
+    await assert.rejects(access.issue(db,operator.accountId,{...legacyInput,confirmExistingSynthetic:undefined}),/synthetic inventory/);
+    await assert.rejects(access.issue(db,operator.accountId,{...legacyInput,confirmEmail:email}),/synthetic inventory/);
+    await assert.rejects(access.issue(db,operator.accountId,{...legacyInput,confirmInventoryName:'Other inventory'}),/synthetic inventory/);
+    assert.equal(await mode(),'production','failed confirmation never reclassifies an inventory');
+    await db.query("INSERT INTO users(id,workspace_id,account_id,name,role,created_at) VALUES($1,$2,$3,'Extra membership','staff',$4)",
+      [randomUUID(),operator.workspaceId,legacy.accountId,new Date().toISOString()]);
+    await assert.rejects(access.issue(db,operator.accountId,legacyInput));
+    assert.equal(await mode(),'production','additional inventory access prevents reclassification');
+    await db.query('DELETE FROM users WHERE account_id=$1 AND workspace_id=$2',[legacy.accountId,operator.workspaceId]);
+    const connectorId=randomUUID(),at=new Date().toISOString();
+    await db.query(`INSERT INTO workspace_connectors
+      (id,workspace_id,connector_key,display_name,provider_type,provides,config,status,capabilities,credential_ref,
+       expected_interval_minutes,setup_status,authorized_by_user_id,provider_account_id,provider_account_name,created_at,updated_at)
+      VALUES($1,$2,$3,'Legacy review connection','fixture_catalog','[]','{}','connected','[]',$4,60,'CONNECTED',$5,'fixture-account','Fixture Store',$6,$6)`,
+      [connectorId,legacy.workspaceId,'fixture_catalog:'+connectorId,'connection_credentials:'+connectorId,legacy.userId,at]);
+    await assert.rejects(access.issue(db,operator.accountId,legacyInput),/Disconnect existing provider/);
+    assert.equal(await mode(),'production','a connected provider prevents reclassification');
+    await db.query("UPDATE workspace_connectors SET status='disconnected' WHERE id=$1",[connectorId]);
+    const product=await require('../../src/domain/postgres-catalog-service').createItem(db,{workspaceId:legacy.workspaceId,actorId:legacy.userId},
+      {name:'Fictional review product',trackingMode:'quantity'});
+    const legacyGrant=await access.issue(db,operator.accountId,legacyInput);
+    assert.equal(await mode(),'synthetic');assert.equal(legacyGrant.workspaceName,'Legacy Shopify Review');
+    assert.equal((await db.query('SELECT count(*)::int n FROM items WHERE workspace_id=$1 AND id=$2',[legacy.workspaceId,product.itemId])).rows[0].n,1,'existing fictional records are retained');
+    assert.equal((await db.query('SELECT status FROM workspace_connectors WHERE id=$1',[connectorId])).rows[0].status,'disconnected','no provider access is reenabled');
+    await access.verify(db,legacyGrant.token,legacy.accountId);
+    const ordinary=request.agent(app),ordinaryPage=await ordinary.get('/login').expect(200);
+    await ordinary.post('/login').type('form').send({_csrf:csrf(ordinaryPage.text),email:legacyEmail,password}).expect(303).expect('location','/login/code');
+    const privateBrowser=request.agent(app),privatePage=await privateBrowser.get('/reviewer-login').expect(200);
+    await privateBrowser.post('/reviewer-login').type('form').send({_csrf:csrf(privatePage.text),email:legacyEmail,password,reviewToken:legacyGrant.token}).expect(302).expect('location','/');
+    assert.deepEqual((await privateBrowser.get('/whoami').expect(200)).body,{accountId:legacy.accountId,workspaceId:legacy.workspaceId});
+    assert.equal((await db.query('SELECT data_mode FROM workspaces WHERE id=$1',[operator.workspaceId])).rows[0].data_mode,'production','operator and customer security are unchanged');
+    const record=(await db.query("SELECT after_state FROM commercial_change_audit WHERE subject_type='private_review_access' AND subject_id=$1 AND action='confirmed_existing_synthetic_inventory'",[legacy.workspaceId])).rows;
+    assert.equal(record.length,1,'the explicit owner classification is audited');
+  });
+
   const sessions=await new Promise((resolve,reject)=>ownerStore.all((error,values)=>error?reject(error):resolve(values)));
   for(const [id,value]of Object.entries(sessions))if(value.owner){value.owner.authenticatedAt=Date.now()-16*60000;
     await new Promise((resolve,reject)=>ownerStore.set(id,value,error=>error?reject(error):resolve()));}
