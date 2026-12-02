@@ -1298,20 +1298,20 @@ details > .stacked-form, details > .stack-form { margin-top: var(--s3); }
  * card. Anything that is not a head, a foot, or something meant to run
  * edge-to-edge (a table, a run of records) gets the body's own gutters.
  */
-.card > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list),
-.panel > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list),
-.rm-panel > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list) {
+.card > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.panel > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.rm-panel > :not(.card-head):not(.card-body):not(.card-foot):not(.panel-head):not(.panel-body):not(.panel-foot):not(.rm-panel__head):not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.list-rows):not(.rm-feed):not(.rm-told):not(.rm-bands):not(.rm-ledger):not(.timeline):not(.rm-spine):not(summary):not(.selection-list):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)) {
   padding-left: var(--s4);
   padding-right: var(--s4);
 }
-.card > .card-head + :not(.card-body):not(.card-foot):not(.table-wrap):not(table),
-.panel > .panel-head + :not(.panel-body):not(.card-foot):not(.table-wrap):not(table),
-.rm-panel > .rm-panel__head + :not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.rm-feed):not(.rm-told) {
+.card > .card-head + :not(.card-body):not(.card-foot):not(.table-wrap):not(table):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.panel > .panel-head + :not(.panel-body):not(.card-foot):not(.table-wrap):not(table):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.rm-panel > .rm-panel__head + :not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(.rm-list):not(.rm-feed):not(.rm-told):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)) {
   padding-top: var(--s4);
 }
-.card > :last-child:not(.card-body):not(.card-foot):not(.table-wrap):not(table),
-.panel > :last-child:not(.panel-body):not(.card-foot):not(.table-wrap):not(table),
-.rm-panel > :last-child:not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table) {
+.card > :last-child:not(.card-body):not(.card-foot):not(.table-wrap):not(table):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.panel > :last-child:not(.panel-body):not(.card-foot):not(.table-wrap):not(table):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)),
+.rm-panel > :last-child:not(.rm-panel__body):not(.rm-panel__foot):not(.table-wrap):not(table):not(:is(button,input,select,textarea,.btn,.rm-btn,.ox-btn)) {
   padding-bottom: var(--s4);
 }
 .card-body--tight, .rm-panel__body--tight { padding: var(--s3); }

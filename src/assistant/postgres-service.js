@@ -333,7 +333,10 @@ async function lookupRecords(database,ctx,request,options={}) {
     const rows=(await database.query(`SELECT i.id AS item_id,i.name AS product,s.code AS sku,l.name AS location,
       m.operation,m.quantity_delta,m.balance_after,m.reference,m.reason_code,m.occurred_at,
       CASE
-        WHEN EXISTS (SELECT 1 FROM import_rows ir WHERE ir.workspace_id=m.workspace_id
+        -- m is already restricted to $1. Keep that constant in the source probe
+        -- so PostgreSQL uses this tenant's statistics and workspace index rather
+        -- than estimating an average tenant and scanning everyone's import rows.
+        WHEN EXISTS (SELECT 1 FROM import_rows ir WHERE ir.workspace_id=$1
           AND ir.movement_ids::jsonb ? m.id) THEN 'inventory_import'
         WHEN EXISTS (SELECT 1 FROM purchase_order_receipt_lines prl WHERE prl.workspace_id=m.workspace_id
           AND prl.movement_ids::jsonb ? m.id) THEN 'supplier_purchase_receipt'
@@ -1919,7 +1922,7 @@ async function askCapabilities(database,ctx,message,options={}){
   const clean=String(message||'').trim();if(!clean)throw new ValidationError('Ask a question or describe what should happen.');
   const rawProvider=options.provider||(config.ai.configured?createProviderUnobserved(config.ai.provider,config.ai.tier('fast')):null);
   const strongVerifier=options.verificationProvider||(options.provider?null:
-    config.ai.configured?createProviderUnobserved(config.ai.provider,config.ai.tier('standard')):null);
+    require('./answer-verification-provider').create());
   const usageKey=String(options.usageKey||newId('askusage'));
   const provider=fundedAskProvider(database,ctx,rawProvider,`${usageKey}:capability`,
     require('../commercial/model').wrap,strongVerifier);

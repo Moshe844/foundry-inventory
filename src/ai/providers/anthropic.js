@@ -218,7 +218,7 @@ function create(options = {}) {
         }));
       }
       if (response.stop_reason === 'max_tokens') {
-        throw failed(new ProviderOutputError(SAID.couldNotRead, { technical: 'stop_reason max_tokens: the answer did not fit in ' + maxTokens + ' tokens' }));
+        throw failed(new ProviderOutputError(SAID.couldNotRead, { technical: 'stop_reason max_tokens: the answer did not fit in ' + body.max_tokens + ' tokens' }));
       }
 
       const text = response.content

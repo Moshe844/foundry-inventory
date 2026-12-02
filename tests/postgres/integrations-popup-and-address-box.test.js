@@ -17,8 +17,8 @@ test('every public connection opens a window with what it does and how to connec
    const dialog=page.locator('dialog#'+p.id);
    assert.ok(await dialog.evaluate(d=>d.open),width+': '+p.name+' opens');
    assert.equal(await dialog.locator('h2').innerText(),p.name);
-   assert.equal(await dialog.locator('ol li').count(),p.steps.length,p.name+' lists every step');
-   assert.match(await dialog.innerText(),/How to connect it/);
+   assert.equal(await dialog.locator('ol li').count(),p.comingSoon?0:p.steps.length,p.name+' lists the available setup steps');
+   assert.match(await dialog.innerText(),p.comingSoon?/not available for new customer installations/:/How to connect it/);
    const box=await dialog.boundingBox();
    assert.ok(box.x>=0&&box.x+box.width<=width+1,width+': '+p.name+' window fits the screen');
    await page.keyboard.press('Escape');
@@ -33,10 +33,10 @@ test('every public connection opens a window with what it does and how to connec
  // Built connections switched on per business show as normal cards; their window explains early access.
  const early=providers.find(p=>p.earlyAccess);
  {const page=await browser.newPage();await page.goto(origin+'/integrations');
-  assert.doesNotMatch(await page.locator('main').innerText(),/Coming soon/i,'nothing built is called coming soon');
+  for(const p of providers.filter(p=>p.earlyAccess))assert.match(await page.locator('article').filter({has:page.getByRole('button',{name:p.name,exact:true})}).innerText(),/Early access/,'restricted access is disclosed on the card');
   if(early){await page.getByRole('button',{name:early.name,exact:true}).click();
    assert.match(await page.locator('dialog#'+early.id).innerText(),/Early access/);
-   assert.ok((await page.locator('dialog#'+early.id+' footer').innerText()).includes('Ask us to turn on '+early.name),'early access offers to switch it on');}}
+   assert.ok((await page.locator('dialog#'+early.id+' footer').innerText()).includes('Request '+early.name+' access review'),'early access requires a review before enablement');}}
 
  // New customer: the delivery address heading and fields sit inside their box, not on its edge.
  const page=await browser.newPage();
@@ -46,4 +46,17 @@ test('every public connection opens a window with what it does and how to connec
  const gaps=await page.evaluate(()=>{const set=document.querySelector('fieldset.addr-set.rm-work'),box=set.getBoundingClientRect();
   return [set.querySelector('legend'),set.querySelector('.addr__f')].map(e=>{const r=e.getBoundingClientRect();return {left:Math.round(r.left-box.left),top:Math.round(r.top-box.top)};});});
  for(const gap of gaps)assert.ok(gap.left>=12&&gap.top>=10,'words keep off the box edge: '+JSON.stringify(gaps));
+ // Saving credentials returns to the overview with a visible result, not an open empty form.
+ await page.goto(origin+'/settings/connections');
+ await page.getByRole('button',{name:'Connect Sola',exact:true}).click();
+ const sola=page.locator('dialog#cardknox');
+ await sola.getByLabel('Private transaction API key').fill('isolated-fixture-transaction-key');
+ await sola.getByLabel('Public iFields key').fill('isolated-fixture-public-key');
+ await Promise.all([page.waitForNavigation(),sola.getByRole('button',{name:'Save Sola keys',exact:true}).click()]);
+ assert.equal(page.url(),origin+'/settings/connections');
+ assert.equal(await sola.evaluate(d=>d.open),false,'successful save closes the credential dialog');
+ assert.match(await page.locator('body').innerText(),/Sola transaction and iFields keys saved encrypted/);
+ await page.getByRole('button',{name:'Manage Sola',exact:true}).click();
+ assert.equal(await sola.evaluate(d=>d.open),true,'saved connection can still be managed');
+ await sola.getByRole('button',{name:'Close',exact:true}).click();
 });

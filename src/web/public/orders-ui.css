@@ -1303,3 +1303,38 @@ details.ship-way .ox-ship__form { max-width: 520px; margin-top: 14px; padding-to
 .ship-return { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 12px 16px; border-radius: 12px; background: #EEF0FE; color: #3730A3; font-size: 14px; font-weight: 500; }
 .ox-ship-hint { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: #F4F5FA; font-size: 13px; color: #475069; }
 .ox-ship-hint small { color: #7A839C; }
+
+
+/* File review: one active decision, full product codes and a checked-image state. */
+html:root body .ox-image-reading { overflow:hidden; }
+html:root body .ox-image-reading__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px; }
+html:root body .ox-image-reading__head > div { min-width:0; }
+html:root body .ox-image-reading__head h2 { margin:0 0 6px; font-size:18px; line-height:1.35; }
+html:root body .ox-image-reading__head p { margin:0; }
+html:root body .ox-image-reading__head .btn { flex:none; justify-content:center; white-space:normal; text-align:center; }
+html:root body .ox-image-reading__fields > summary { padding:16px 20px; border-top:1px solid #E4E7EC; cursor:pointer; font-weight:600; }
+html:root body .ox-image-reading__fields[open] > .card-body { border-top:1px solid #E4E7EC; padding:20px; }
+html:root body .ox-image-reading .input { min-width:0; width:100%; box-sizing:border-box; }
+html:root body .ox-image-reading [data-image-field="code"] .input { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+html:root body .ox-image-reading__confirm { display:flex; align-items:flex-start; gap:10px; margin:20px 0 10px; font-size:14px; line-height:1.5; }
+html:root body .ox-image-reading__confirm input[type="checkbox"] { flex:none; width:auto; min-height:0; margin:4px 0 0; }
+html:root body .ox-image-source-details { margin:16px 0; }
+html:root body .ox-image-source-details > summary { padding:16px; background:#fff; border:1px solid #E4E7EC; border-radius:10px; cursor:pointer; font-weight:600; }
+html:root body .ox-image-source-details[open] > summary { margin-bottom:16px; }
+html:root body .ox-imports__allowance { margin:0 0 18px; }
+html:root body .ox-imports__allowance > summary { padding:12px 0; cursor:pointer; font-weight:500; color:#475467; }
+html:root body .ox-imports__file input[type="file"] { min-width:0; width:100%; box-sizing:border-box; padding:8px; }
+html:root body .ox-imports__file input[type="file"]::file-selector-button { border:0; border-radius:6px; margin-right:10px; padding:8px 12px; background:#EEF2FF; color:#4338CA; font:inherit; cursor:pointer; }
+html:root body .ox-imports__add > form > button.btn { min-height:44px; align-items:center; justify-content:center; }
+@media (max-width:760px) {
+  html:root body .ox-image-reading__head { flex-direction:column; padding:16px; gap:12px; }
+  html:root body .ox-image-reading__head .btn { width:100%; box-sizing:border-box; min-height:44px; }
+  html:root body .ox-image-reading__fields > summary { padding:16px; }
+  html:root body .ox-image-reading__fields[open] > .card-body { padding:16px; }
+  html:root body .ox-image-reading table.sc-mobile-table tbody td[data-image-field="code"] { grid-column:1/-1; }
+  html:root body .ox-image-reading table.sc-mobile-table tbody td { min-width:0; }
+  html:root body .ox-image-reading__confirm { align-items:flex-start; }
+}
+@media (max-width:480px) {
+  html:root body .ox-image-reading table.sc-mobile-table tbody td { grid-column:1/-1; }
+}

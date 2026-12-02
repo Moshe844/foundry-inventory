@@ -148,12 +148,12 @@ async function salesOrderPage(database,workspaceId,id){
         WHERE a.workspace_id=p.workspace_id AND a.payment_id=p.id AND i.sales_order_id=$2),p.amount_minor)::bigint AS order_amount_minor
       FROM accounting_payments p WHERE p.workspace_id=$1 AND p.sales_order_id=$2
         AND p.direction='CUSTOMER_RECEIPT' AND p.status='POSTED' ORDER BY p.payment_date,p.created_at,p.id`,[workspaceId,id]),
-    database.query(`SELECT e.id,e.status,
+    database.query(`SELECT e.id,e.status,e.entry_number,e.source_record_type,
         COALESCE(SUM(CASE WHEN a.system_key IN ('SALES_REVENUE','SALES_RETURNS') THEN l.credit_minor-l.debit_minor ELSE 0 END),0)::bigint AS revenue_minor,
         COALESCE(SUM(CASE WHEN a.system_key='COST_OF_GOODS_SOLD' THEN l.debit_minor-l.credit_minor ELSE 0 END),0)::bigint AS cogs_minor
       FROM accounting_journal_entries e JOIN accounting_journal_lines l ON l.entry_id=e.id
       JOIN accounting_accounts a ON a.id=l.account_id
-      WHERE e.workspace_id=$1 AND e.status='POSTED' AND ((e.source_record_type='sales_order' AND e.source_record_id=$2) OR (e.source_record_type='customer_return' AND EXISTS(SELECT 1 FROM customer_returns r WHERE r.workspace_id=e.workspace_id AND r.id=e.source_record_id AND r.sales_order_id=$2))) GROUP BY e.id,e.status ORDER BY e.created_at DESC`,[workspaceId,id]),
+      WHERE e.workspace_id=$1 AND e.status='POSTED' AND ((e.source_record_type='sales_order' AND e.source_record_id=$2) OR (e.source_record_type='customer_return' AND EXISTS(SELECT 1 FROM customer_returns r WHERE r.workspace_id=e.workspace_id AND r.id=e.source_record_id AND r.sales_order_id=$2))) GROUP BY e.id,e.status,e.entry_number,e.source_record_type ORDER BY e.created_at DESC,e.entry_number DESC`,[workspaceId,id]),
     commerce.catalogue(database,workspaceId,{limit:50}),commerce.customers(database,workspaceId),paymentConnect.describe(database,workspaceId),
     detail.lines.some(line=>Object.hasOwn(line,'direct_committed_quantity'))?database.query(`SELECT d.id,p.po_number,p.status
       FROM stockchief_runtime.agent_direct_orders d JOIN purchase_orders p ON p.workspace_id=d.workspace_id AND p.id=d.purchase_order_id
@@ -220,7 +220,9 @@ async function salesOrderPage(database,workspaceId,id){
   const accountingTotals=accountingRows.rows.reduce((total,row)=>({revenueMinor:total.revenueMinor+Number(row.revenue_minor),
     cogsMinor:total.cogsMinor+Number(row.cogs_minor)}),{revenueMinor:0,cogsMinor:0});
   const latestAccounting=accountingRows.rows[0];const accounting=latestAccounting?{id:latestAccounting.id,
-    journal_entry_id:latestAccounting.id,status:latestAccounting.status,outcome:accountingTotals}:{status:'DISABLED',outcome:{}};
+    journal_entry_id:latestAccounting.id,status:latestAccounting.status,outcome:accountingTotals,
+    entries:accountingRows.rows.map(row=>({id:row.id,number:row.entry_number,sourceType:row.source_record_type,
+      label:row.source_record_type==='customer_return'?'Return / credit':'Sale / fulfilment'}))}:{status:'DISABLED',outcome:{}};
   const fulfilmentState=totals.fulfilled===totals.ordered?require('../../sales/order-status').label('FULFILLED',totals.fulfilled,order.delivery_method):shipments.some((shipment)=>['PICKING','PACKED'].includes(shipment.status))
     ?'Being prepared':totals.allocated?'Ready to pick':totals.backordered?'Waiting for stock':totals.directCommitted?'Supplier delivering direct':'Not started';
   const sourcePaymentAuthority=await payments.sourcePaymentAuthority(database,workspaceId,order.id);

@@ -50,6 +50,15 @@ function validEndpoint(value){
   catch{return false;}
 }
 
+// This is the transport fee only; hosting and network costs are accounted for
+// separately. Firebase's published pricing explicitly lists FCM as no-cost.
+// Other browser services require a configured rate rather than an assumed zero.
+function pushTransportCost(endpoint){
+  if(!validEndpoint(endpoint)||new URL(endpoint).hostname!=='fcm.googleapis.com')return null;
+  return {amountMinor:0,currency:'USD',costBasis:'VERIFIED_PUBLIC',costConfidence:'HIGH',
+    costSource:'https://firebase.google.com/pricing (FCM: No-cost; reviewed 2026-12-01)'};
+}
+
 function refuseInTests(){
   if(process.env.NODE_ENV==='test')throw Object.assign(new Error('Live text messages and push are off in tests.'),{status:400,code:'live_delivery_disabled'});
 }
@@ -150,4 +159,4 @@ async function sendPush({device,message},settings=pushSettings()){
   return {reference:String(response.headers.get('location')||'').slice(0,300)};
 }
 
-module.exports={PHONE,available,publicKey,validEndpoint,sendSms,sendPush,sendWhatsApp,encrypt,vapid,smsSettings,pushSettings,whatsappSettings,sendMessage,twilioSignature,validTwilioSignature};
+module.exports={PHONE,available,publicKey,validEndpoint,pushTransportCost,sendSms,sendPush,sendWhatsApp,encrypt,vapid,smsSettings,pushSettings,whatsappSettings,sendMessage,twilioSignature,validTwilioSignature};
