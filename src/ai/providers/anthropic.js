@@ -182,12 +182,12 @@ function create(options = {}) {
       // models StockChief uses for bounded extraction do not support it at all,
       // and would not benefit from it if they did — deciding which column
       // holds quantities is not a reasoning problem.
-      const wantsThinking = effort !== 'none' && effort !== null;
+      const wantsThinking = options.thinking !== 'disabled' && effort !== 'none' && effort !== null;
       const body = {
         model,
         max_tokens: Math.min(maxTokens,request.maxOutputTokens||maxTokens),
         system: request.system,
-        ...(wantsThinking ? { thinking: { type: 'adaptive' } } : {}),
+        ...(wantsThinking ? { thinking: { type: 'adaptive' } } : options.thinking === 'disabled' ? { thinking: { type: 'disabled' } } : {}),
         output_config: {
           ...(wantsThinking ? { effort } : {}),
           format: {
