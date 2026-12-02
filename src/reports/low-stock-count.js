@@ -19,6 +19,14 @@
 // 1.8 s for the first Reports load of a 50,000-variant business whose every
 // variant has one. Before the summary is built, positions are added up per
 // rule as before.
+//
+// The same reading also lists the first low items in SKU order, which What to
+// order shows first. Buy used to find them with a second pass over every rule:
+// 4.3 s next to this count's 1.1 s for a million-SKU business whose imported
+// SKUs each have a rule. Archived variants and products are found through
+// their own indexes, and whole-business rules through a partial index
+// (migration 556), not by reading every SKU and rule of the business.
+const FIRST=100;
 const QUERY=`WITH active AS MATERIALIZED (SELECT id FROM locations WHERE workspace_id=$1 AND is_active=1),
  local AS MATERIALIZED (SELECT p.sku_id,p.location_id FROM reorder_policies p JOIN active a ON a.id=p.location_id
    LEFT JOIN balances b ON b.workspace_id=$1 AND b.location_id=p.location_id AND b.sku_id=p.sku_id
@@ -40,21 +48,28 @@ const QUERY=`WITH active AS MATERIALIZED (SELECT id FROM locations WHERE workspa
   SELECT r.sku_id,NULL::text FROM whole_rules r WHERE NOT (SELECT ready FROM summary_ready)
    AND (SELECT coalesce(sum(b.on_hand),0) FROM balances b WHERE b.workspace_id=$1 AND b.sku_id=r.sku_id
      AND b.location_id IN (SELECT id FROM active))<=r.reorder_point),
- archived AS MATERIALIZED (SELECT s.id FROM skus s LEFT JOIN items i ON i.workspace_id=s.workspace_id AND i.id=s.item_id
-   WHERE s.workspace_id=$1 AND (s.is_active<>1 OR i.is_active IS DISTINCT FROM 1)),
+ archived AS MATERIALIZED (SELECT id FROM skus WHERE workspace_id=$1 AND is_active<>1
+  UNION
+  SELECT s.id FROM items i JOIN skus s ON s.workspace_id=$1 AND s.item_id=i.id
+   WHERE i.workspace_id=$1 AND (i.is_active<1 OR i.is_active>1 OR i.is_active IS NULL)),
  low AS MATERIALIZED (SELECT x.sku_id,x.location_id FROM (SELECT * FROM local UNION ALL SELECT * FROM whole) x
    WHERE NOT EXISTS (SELECT 1 FROM archived WHERE archived.id=x.sku_id))
  SELECT 'total' AS kind,NULL::text AS location_id,NULL::text AS location,(SELECT count(*) FROM (SELECT DISTINCT sku_id FROM low) items)::int AS items
  UNION ALL
  SELECT 'location' AS kind,low.location_id,coalesce(l.name,'Whole business') AS location,count(*)::int AS items
- FROM low LEFT JOIN locations l ON l.workspace_id=$1 AND l.id=low.location_id GROUP BY low.location_id,l.name`;
+ FROM low LEFT JOIN locations l ON l.workspace_id=$1 AND l.id=low.location_id GROUP BY low.location_id,l.name
+ UNION ALL
+ SELECT 'first' AS kind,first.sku_id,NULL::text,(row_number() OVER (ORDER BY first.sku_id))::int
+ FROM (SELECT DISTINCT sku_id FROM low ORDER BY sku_id LIMIT ${FIRST}) first`;
 
 async function compute(db,workspaceId){
   const rows=(await db.query(QUERY,[workspaceId])).rows;
   const total=rows.find((row)=>row.kind==='total');
   const byLocation=rows.filter((row)=>row.kind==='location').map((row)=>({locationId:row.location_id,location:row.location,items:Number(row.items)}))
     .sort((a,b)=>b.items-a.items||String(a.location).localeCompare(String(b.location)));
-  return {items:Number(total?.items||0),byLocation};
+  // The first low items in SKU order lead What to order (purchasing/postgres-shortage-list.js).
+  const firstSkuIds=rows.filter((row)=>row.kind==='first').sort((a,b)=>Number(a.items)-Number(b.items)).map((row)=>row.location_id);
+  return {items:Number(total?.items||0),byLocation,firstSkuIds};
 }
 
 // Cached with the business's other figures and refreshed when stock or rules change.
@@ -68,4 +83,4 @@ async function summary(db,workspaceId){
   return {...figure.value,asOf:figure.asOf,current:figure.current};
 }
 
-module.exports={summary,fresh,compute,QUERY};
+module.exports={summary,fresh,compute,QUERY,FIRST};

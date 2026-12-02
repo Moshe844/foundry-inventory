@@ -4,7 +4,7 @@
   <% if(review){ %>
     <h2>Review access is ready</h2>
     <p>Account: <strong><%= review.email %></strong></p>
-    <p>Inventory: Google Workspace Review. Expires: <%= review.expiresAt %>.</p>
+    <p>Inventory: <%= review.workspaceName %>. Expires: <%= review.expiresAt %>.</p>
     <label>Private review link<input type="text" readonly value="<%= review.link %>" aria-label="Private review link"></label>
     <p>Copy this link into the private verification reply with the review account's password. Keep both out of public videos, screenshots and documents.</p>
     <p>Ending or changing the trial, changing the password, disabling the account, or signing it out through the owner account-access controls invalidates this link. Review access cannot open another inventory.</p>
@@ -16,7 +16,15 @@
     <form method="post" action="/reviewer-access" data-owner-action>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Review account email<input type="email" name="email" required autocomplete="off"></label>
-      <label>Purpose<input name="reason" required minlength="8" maxlength="500" value="Google Workspace OAuth verification"></label>
+      <label>Purpose<input name="reason" required minlength="8" maxlength="500" value="App reviewer verification"></label>
+      <label>New review inventory name (only if none exists)<input name="inventoryName" maxlength="120" value="App Review"></label>
+      <details>
+        <summary>Confirm a previously created fake review inventory</summary>
+        <p>Use this only for a dedicated account whose existing products, customers and orders are all fictional. It requires one inventory, one owner, an unexpired admin trial, no platform privileges and no connected providers. Existing records are kept. Never use a customer inventory.</p>
+        <label>Confirm review account email<input type="email" name="confirmEmail" autocomplete="off"></label>
+        <label>Confirm existing inventory name<input name="confirmInventoryName" maxlength="120" autocomplete="off"></label>
+        <label><input type="checkbox" name="confirmExistingSynthetic" value="yes"> I confirm all existing records in this named inventory are fictional test data. Mark only this inventory as synthetic for private review.</label>
+      </details>
       <label><input type="checkbox" name="confirmed" value="yes" required> This is a separate review account for fake test records only.</label>
       <button type="submit">Create private review access</button>
     </form>

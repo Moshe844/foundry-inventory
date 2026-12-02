@@ -65,7 +65,7 @@ function createOwnerConsole({database:db,store,sessionSecret,env='production',bi
   if(link.protocol!=='https:'&&!(env==='test'&&link.hostname==='127.0.0.1'))throw new ValidationError('Reviewer access needs the configured HTTPS application origin.');
   const review=await require('../domain/postgres-reviewer-access').issue(db,req.owner.id,req.body);
   link.hash=new URLSearchParams({access:review.token}).toString();
-  res.owner('reviewer-access',{title:'Private reviewer access',review:{email:review.email,workspaceId:review.workspaceId,
+  res.owner('reviewer-access',{title:'Private reviewer access',review:{email:review.email,workspaceId:review.workspaceId,workspaceName:review.workspaceName,
     expiresAt:new Date(review.claims.e).toISOString(),link:link.href}});
  }));
  async function accessPage(req,res,errorMessage=null){data.allow(req.owner,['OWNER']);const accessReview=await access.review(db,req.owner.id,req.params.id),requested=req.method==='POST'?req.body.action:req.query.action,accountAction=['disable','restore','sign_out'].includes(requested)?requested:accessReview.target.disabled_at?'restore':'disable';return res.owner('account-access',{title:'Review account access',accessReview,accountAction,freshMfa:fresh(req),errorMessage,formValues:req.method==='POST'?{reason:req.body.reason,confirmEmail:req.body.confirmEmail}:null,actionKey:newId('accountaction')});}
