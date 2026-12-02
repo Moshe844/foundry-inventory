@@ -6,7 +6,8 @@ async function call(apiKey,command,values={},options={}){
  const response=await (options.fetch||providerFetch)('https://x1.cardknox.com/'+(command.startsWith('report:')?'reportjson':'gatewayjson'),{
   method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({xKey:apiKey,xVersion:'5.0.0',xSoftwareName:'StockChief',xSoftwareVersion:'1.0.0',xCommand:command,...values})
  },{provider:'Sola/Cardknox',retries:0});
- let result;try{result=await response.json();}catch{throw Object.assign(new ValidationError('Sola did not confirm a readable result. Verify the original attempt before trying again.'),{providerOutcomeUncertain:true});}
+ let result;try{result=await response.json();}catch{require('../cardknox-diagnostics').recordResponse(command,response.status,null,require('../../commercial/context').current()?.requestId);throw Object.assign(new ValidationError('Sola did not confirm a readable result. Verify the original attempt before trying again.'),{providerOutcomeUncertain:true});}
+ require('../cardknox-diagnostics').recordResponse(command,response.status,result,require('../../commercial/context').current()?.requestId);
  if(!response.ok)throw Object.assign(new ValidationError('Sola could not confirm this request. Check its original status before repeating it.'),{providerOutcomeUncertain:true});
  return result;
 }
