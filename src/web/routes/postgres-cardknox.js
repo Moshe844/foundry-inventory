@@ -8,7 +8,7 @@ function createCardknoxPublicRouter(database){const router=express.Router();
   await require('../../operations/postgres-data-access').record(database,{workspaceId:s.workspace_id},{channel:'PRIVATE_LINK',area:'payment_page',reference:s.id});
   const attempt=(await database.query('SELECT status FROM cardknox_payment_attempts WHERE workspace_id=$1 AND session_id=$2',[s.workspace_id,s.id])).rows[0];
   return res.render('payments/cardknox',{title:'Secure payment',business:s.business_name,amount:require('../../domain/currency').format(s.amount_minor,s.currency),
-   token:req.params.token,ifieldsKey:held.ifieldsKey,status:s.request_status==='PAID'?'PAID':s.request_status!=='OPEN'?'CLOSED':attempt?.status||'READY',enabled:gateway.enabled(),message:null});
+   token:req.params.token,ifieldsKey:held.ifieldsKey,status:s.request_status==='PAID'?'PAID':s.request_status!=='OPEN'?'CLOSED':attempt?.status||'READY',enabled:gateway.enabled(s,Number(s.amount_minor)),sandbox:Boolean(require('../../payments/cardknox-sandbox-qualification').evidence(s,Number(s.amount_minor))),message:null});
  }));
  router.post('/pay/cardknox/:token',express.urlencoded({extended:false,limit:'8kb'}),asyncRoute(async(req,res)=>{
   const origin=config.connections.publicOrigin||`${req.protocol}://${req.get('host')}`;
