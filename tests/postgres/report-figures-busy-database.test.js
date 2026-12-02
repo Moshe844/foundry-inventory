@@ -10,8 +10,9 @@ test('a busy database slows one figure, never the whole Reports page, and Buy sh
  const busy=()=>Object.assign(Error('canceling statement due to statement timeout'),{code:'57014'});
 
  await t.test('one card that times out is shown as still counting; the others still answer',async()=>{
-  const original=reports.run,stockValue=business.definitions.find(d=>d.key==='stock-value');
-  const mock=t.mock.method(reports,'run',async(...args)=>{if(args[3]?.dataset===stockValue.dataset)throw busy();return original(...args);});
+  // The Stock value card reads through stock-value-card.js, not reports.run.
+  const stockValue=business.definitions.find(d=>d.key==='stock-value');
+  const mock=t.mock.method(require('../../src/reports/stock-value-card'),'trend',async()=>{throw busy();});
   try{
    const page=await business.settledCards(db,ctx,{role:'owner'},{});
    const card=page.cards.find(c=>c.key==='stock-value');assert.equal(card.unavailable,true);assert.equal(card.title,stockValue.title);

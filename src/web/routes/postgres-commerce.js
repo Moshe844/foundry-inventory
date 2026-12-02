@@ -500,8 +500,9 @@ function createPostgresCommerceRouter(database,options={}){
   }));
 
   router.get('/purchasing',requirePermission(permissions.VIEW_PURCHASING,'see purchasing'),asyncRoute(async(req,res)=>{
-    const reorderOverview=await require('../../purchasing/postgres-shortage-list').read(database,req.ctx.workspaceId,req.query);
+    // One low-stock reading gives both the count and the SKUs What to order leads with.
     const low=String(req.query.q||'').trim()?null:await require('../../reports/low-stock-count').summary(database,req.ctx.workspaceId).catch(()=>null),lowItems=low?.items??null;
+    const reorderOverview=await require('../../purchasing/postgres-shortage-list').read(database,req.ctx.workspaceId,{afterSkuId:req.query.afterSkuId,q:req.query.q,low});
     const reorder=await require('../buy-view').reorderView(database,req.ctx.workspaceId,reorderOverview,{lowItems});
     return res.page('buy/reorder',{title:'What to order',nav:'purchasing',room:true,reorder,reorderOverview,lowAsOf:low&&!low.current?low.asOf:null,draftKey:newId('reorder-drafts'),
       permissions:purchasingPermissions(req),ownSectionTabs:true,suppressBack:true,screenGuide:null});
