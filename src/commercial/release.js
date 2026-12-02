@@ -38,6 +38,24 @@ async function isOpen(database){const release=await state(database);
    AND c.config::jsonb#>>'{stripeConnectEvidence,feesPayer}'='account'
    AND c.config::jsonb#>>'{stripeConnectEvidence,lossesPayer}'='stripe'
    AND c.config::jsonb#>>'{stripeConnectEvidence,dashboard}'='full'`;
+ // Sola uses the business owner's encrypted merchant keys, not Stripe Connect.
+ // Saving a key is not proof of transaction permission. Each submitted payment
+ // still verifies the response, amount, merchant fingerprint and invoice.
+ // An active installation additionally needs the latest verified no-API-fee
+ // terms; inactive Sola accounts cannot send a new capture in the first place.
+ const supportedSola=`p.provider='cardknox' AND c.provider_type='cardknox'
+   AND c.status='connected' AND c.workspace_id=p.workspace_id AND c.id=p.connector_id
+   AND p.livemode IN (0,1) AND p.provider_account_id ~ '^key:[0-9a-f]{64}$'
+   AND EXISTS(SELECT 1 FROM users merchant_owner WHERE merchant_owner.id=c.authorized_by_user_id
+     AND merchant_owner.workspace_id=p.workspace_id AND merchant_owner.role='owner')
+   AND EXISTS(SELECT 1 FROM connection_credentials credential WHERE credential.workspace_id=p.workspace_id
+     AND credential.connector_id=c.id AND credential.credential_kind='provider')
+   AND (NOT $25::boolean OR COALESCE((SELECT rate.pricing_basis IN ('VERIFIED_PUBLIC','VERIFIED_CONTRACT')
+     AND rate.cost_per_unit_minor=0 AND rate.currency='USD' FROM commercial_cost_rates rate
+     WHERE rate.provider='cardknox' AND rate.operation='http_request' AND rate.unit='request'
+       AND rate.model='' AND rate.provider_version='5.0.0' AND rate.effective_from<=now()
+       AND (rate.effective_until IS NULL OR rate.effective_until>now())
+     ORDER BY rate.effective_from DESC,rate.id DESC LIMIT 1),false))`;
  const unqualified=(await database.query(`SELECT 1 FROM workspace_connectors c
    WHERE c.status='connected' AND c.paused_at IS NULL
    AND c.provider_type=ANY($1::text[])
@@ -98,9 +116,9 @@ async function isOpen(database){const release=await state(database);
      AND c.config::jsonb#>>'{quickbooksCustomerEvidence,providerAccountId}'=c.provider_account_id
      AND c.config::jsonb#>>'{quickbooksCustomerEvidence,approvedByUserId}'=c.authorized_by_user_id),false))
    UNION ALL SELECT 1 FROM payment_connect_accounts p LEFT JOIN workspace_connectors c ON c.id=p.connector_id
-     WHERE p.charges_enabled=1 AND NOT COALESCE((${certifiedStripe}),false)
+     WHERE p.charges_enabled=1 AND NOT COALESCE((${certifiedStripe}) OR (${supportedSola}),false)
    LIMIT 1`,
-  [[...Object.keys(launchPolicy.EXCLUDED),'stripe','supplier_email'],launchPolicy.productionOutlookWorkspaces(),JSON.stringify(launchPolicy.productionShopifyPilots()),config.commercial.stripeAccountId,require('../payments/stripe-live-qualification').SOURCE,process.env.SHOPIFY_PUBLIC_CLIENT_ID||'',publicAppId,launchPolicy.publicShopifyEnabled(),JSON.stringify(require('../connections/clover-review-pilot').pilots()),process.env.CLOVER_CLIENT_ID||'',JSON.stringify(require('../connections/accounting-review-pilot').pilots()),require('../connections/accounting-review-pilot').SOURCE,JSON.stringify(require('../connections/accounting-review-pilot').clientIds()),require('../connections/xero-customer-rollout').approvedClientId(),require('../connections/xero-customer-rollout').SOURCE,require('../connections/xero-customer-rollout').WRITE_SOURCE,JSON.stringify(require('../connections/bigcommerce-review-pilot').pilots()),require('../connections/bigcommerce-review-pilot').appId(),require('../connections/bigcommerce-review-pilot').SOURCE,JSON.stringify(require('../connections/bigcommerce-customer-rollout').cohort()?.stores||{}),require('../connections/bigcommerce-customer-rollout').SOURCE,require('../connections/bigcommerce-customer-rollout').cohort()?.approvalReference||'',require('../connections/quickbooks-customer-rollout').approvedClientId(),require('../connections/quickbooks-customer-rollout').SOURCE])).rows.length;
+  [[...Object.keys(launchPolicy.EXCLUDED),'stripe','supplier_email'],launchPolicy.productionOutlookWorkspaces(),JSON.stringify(launchPolicy.productionShopifyPilots()),config.commercial.stripeAccountId,require('../payments/stripe-live-qualification').SOURCE,process.env.SHOPIFY_PUBLIC_CLIENT_ID||'',publicAppId,launchPolicy.publicShopifyEnabled(),JSON.stringify(require('../connections/clover-review-pilot').pilots()),process.env.CLOVER_CLIENT_ID||'',JSON.stringify(require('../connections/accounting-review-pilot').pilots()),require('../connections/accounting-review-pilot').SOURCE,JSON.stringify(require('../connections/accounting-review-pilot').clientIds()),require('../connections/xero-customer-rollout').approvedClientId(),require('../connections/xero-customer-rollout').SOURCE,require('../connections/xero-customer-rollout').WRITE_SOURCE,JSON.stringify(require('../connections/bigcommerce-review-pilot').pilots()),require('../connections/bigcommerce-review-pilot').appId(),require('../connections/bigcommerce-review-pilot').SOURCE,JSON.stringify(require('../connections/bigcommerce-customer-rollout').cohort()?.stores||{}),require('../connections/bigcommerce-customer-rollout').SOURCE,require('../connections/bigcommerce-customer-rollout').cohort()?.approvalReference||'',require('../connections/quickbooks-customer-rollout').approvedClientId(),require('../connections/quickbooks-customer-rollout').SOURCE,process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED==='true'])).rows.length;
  return unqualified===0;}
 async function assertCheckoutOpen(database,options={}){
   // Only isolated tests may exercise provider contracts while the live release is closed.
@@ -117,3 +135,4 @@ async function assertSubscriptionCheckoutOpen(database,options={}){
  }
 }
 module.exports={stagingTestCheckout,isSubscriptionCheckoutOpen,assertSubscriptionCheckoutOpen,state,isOpen,assertCheckoutOpen,LAUNCH_BLOCKERS};
+

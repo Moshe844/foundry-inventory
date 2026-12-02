@@ -7,6 +7,8 @@ const PRIVACY='Your request stays in StockChief. Replies go to your email. Pleas
 const TOPICS=Object.freeze({
   problem:{heading:'Tell us what happened',subject:'',body:'What were you doing, and what went wrong?',button:'Send support request'},
   help:{heading:'How can we help?',subject:'',body:'What would you like help with?',button:'Send'},
+  fit:{heading:'Check whether StockChief fits your business',subject:'Plan and workflow fit',
+    body:'What do you sell, which systems do you use, and what is the first job you want to complete? Include your team size and locations if useful.',button:'Send fit question',channel:'ONBOARDING'},
   connection:{heading:'Ask about a connection',subject:about=>about?'Turn on '+about:'Question about a connection',
     body:'Which system do you use, and what should StockChief do with it?',button:'Send question',channel:'ONBOARDING'},
   security:{heading:'Ask a security question',subject:'Security question',body:'What would you like to know about how StockChief protects your data?',button:'Send question'},
@@ -29,3 +31,4 @@ function topic(query={}){
 }
 
 module.exports={topic,TOPICS};
+

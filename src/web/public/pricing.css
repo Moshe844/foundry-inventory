@@ -114,3 +114,28 @@ html:root body.public-page .plan-card[data-plan="enterprise"] summary{color:#e0e
  .plan-dialog-controls{grid-template-columns:1fr}.plan-dialog .plan-features,.plan-detail-page .plan-features{grid-template-columns:1fr}
  .plan-job-groups li{align-items:start;gap:12px}.plan-job-groups li>.agent-mode{max-width:115px;font-size:10px}
 }
+
+/* Buying starts with the business workflow; exhaustive duties remain available. */
+.pricing-intro-links{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;font-size:14px}
+.pricing-watch-details{margin-top:8px}.pricing-watch-details>summary{cursor:pointer;color:#4338a4;font-weight:600}.pricing-watch-details p{margin:8px 0 0}
+.pro-pricing .plan-default{min-height:0}
+.pro-pricing .plan-outcomes{display:grid;gap:10px;list-style:none;padding:0;margin:12px 0 18px;min-height:145px;font-size:13px;line-height:1.6;color:#344054}
+.plan-outcomes li{position:relative;padding-left:18px;overflow-wrap:anywhere}
+.plan-outcomes li::before{content:'✓';position:absolute;left:0;color:#27614d}
+.plan-start-mode{border-top:1px solid #eaecf0;padding-top:12px}
+.pro-pricing .plan-start-mode>summary{font-size:12px}
+.pro-pricing .plan-start-mode p{margin-top:10px}
+.plan-fit-decision{font-size:12px;line-height:1.65;color:#667085;margin:15px 0 10px}
+.plan-fit-help{display:inline-block;font-size:12px;line-height:1.6}
+.pricing-fit-check{margin:28px 0 44px;padding:24px;background:#fff;border:1px solid #e4e7ec;border-radius:14px}
+.pricing-fit-check h2{font-size:23px;line-height:1.3;margin:0 0 8px}
+.pricing-fit-check header>p{font-size:14px;color:#667085;line-height:1.6;margin:0}
+.pricing-fit-check ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:22px 0 0;padding-left:20px}
+.pricing-fit-check li{padding-left:4px;font-size:14px;line-height:1.6;min-width:0}
+.pricing-fit-check li p{font-size:13px;color:#667085;margin:7px 0 10px}
+.pricing-fit-check a{font-size:13px}
+html:root body.public-page .plan-card[data-plan="enterprise"] .plan-outcomes{color:#e0e7ff}
+html:root body.public-page .plan-card[data-plan="enterprise"] .plan-outcomes li::before{color:#a5b4fc}
+html:root body.public-page .plan-card[data-plan="enterprise"] .plan-fit-decision{color:#c7d2fe}
+@media(max-width:760px){.pro-pricing .plan-outcomes{min-height:0}.pricing-fit-check{padding:20px}.pricing-fit-check ol{grid-template-columns:minmax(0,1fr);gap:20px}.pricing-intro-links{gap:8px 16px}}
+
