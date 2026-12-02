@@ -46,4 +46,17 @@ test('every public connection opens a window with what it does and how to connec
  const gaps=await page.evaluate(()=>{const set=document.querySelector('fieldset.addr-set.rm-work'),box=set.getBoundingClientRect();
   return [set.querySelector('legend'),set.querySelector('.addr__f')].map(e=>{const r=e.getBoundingClientRect();return {left:Math.round(r.left-box.left),top:Math.round(r.top-box.top)};});});
  for(const gap of gaps)assert.ok(gap.left>=12&&gap.top>=10,'words keep off the box edge: '+JSON.stringify(gaps));
+ // Saving credentials returns to the overview with a visible result, not an open empty form.
+ await page.goto(origin+'/settings/connections');
+ await page.getByRole('button',{name:'Connect Sola',exact:true}).click();
+ const sola=page.locator('dialog#cardknox');
+ await sola.getByLabel('Private transaction API key').fill('isolated-fixture-transaction-key');
+ await sola.getByLabel('Public iFields key').fill('isolated-fixture-public-key');
+ await Promise.all([page.waitForNavigation(),sola.getByRole('button',{name:'Save Sola keys',exact:true}).click()]);
+ assert.equal(page.url(),origin+'/settings/connections');
+ assert.equal(await sola.evaluate(d=>d.open),false,'successful save closes the credential dialog');
+ assert.match(await page.locator('body').innerText(),/Sola transaction and iFields keys saved encrypted/);
+ await page.getByRole('button',{name:'Manage Sola',exact:true}).click();
+ assert.equal(await sola.evaluate(d=>d.open),true,'saved connection can still be managed');
+ await sola.getByRole('button',{name:'Close',exact:true}).click();
 });

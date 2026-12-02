@@ -438,13 +438,7 @@ async function brief(database,workspaceId,actorId=null,{includeLocationStock=tru
 }
 async function briefData(database,workspaceId,{includeLocationStock,includeAvailability}){
   const [stats,locations,activity,openOrders,openPurchases,totalAvailable,stock]=await Promise.all([
-    database.query(`WITH stock_by_sku AS MATERIALIZED(${require('./postgres-sku-stock').source()}),
-     sku_stats AS (
-      SELECT count(*) FILTER(WHERE s.is_active=1) AS sku_count,
-        count(*) FILTER(WHERE s.is_active=1 AND coalesce(b.quantity,0)<=0) AS zero_count
-      FROM skus s
-      LEFT JOIN stock_by_sku b ON b.sku_id=s.id WHERE s.workspace_id=$1
-    ) SELECT
+    database.query(`WITH sku_stats AS MATERIALIZED(${require('./postgres-sku-stock').skuCounts()}) SELECT
       (SELECT COUNT(*) FROM items WHERE workspace_id=$1 AND is_active=1) AS item_count,
       sku_stats.sku_count,
       (SELECT COUNT(*) FROM locations WHERE workspace_id=$1 AND is_active=1) AS location_count,
