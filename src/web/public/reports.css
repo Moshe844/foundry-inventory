@@ -381,3 +381,47 @@ html:root body .report-change-prompt__hint{font-weight:400;color:#5A6379}
 /* In the one-line layout the progress panel and messages take the full width under the box. */
 .report-start.is-compact .report-describe>.report-progress,.report-start.is-compact .report-describe>[data-report-build-status]{grid-column:1/-1}
 html:root body details.report-change-prompt[open]>summary .report-change-prompt__hint{display:none}
+
+/* The Reports overview keeps each report's title, delivery facts and actions together. */
+html:root body .rm-canvas .report-overview{min-width:0}
+html:root body .rm-canvas .report-overview-head{align-items:flex-start;gap:16px;margin-bottom:18px}
+html:root body .rm-canvas .report-overview-head h1{margin-bottom:4px}
+html:root body .rm-canvas .report-overview-head .sc-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin:0}
+html:root body .rm-canvas .report-overview .report-saved{padding:16px 18px;border:1px solid #E4E7EC;box-shadow:0 1px 2px #10182808;margin-bottom:16px}
+html:root body .rm-canvas .report-overview .report-saved h2{font-size:14px;margin:0 0 12px;color:#475467}
+html:root body .rm-canvas .report-overview .sc-saved-report{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;justify-content:stretch;gap:8px;padding:14px 0}
+html:root body .rm-canvas .report-overview .sc-saved-report:first-of-type{padding-top:0}
+html:root body .rm-canvas .report-overview .sc-saved-report:last-child{padding-bottom:0}
+html:root body .rm-canvas .report-overview .sc-saved-report>a{justify-self:start;min-width:0;max-width:100%;font-size:15px;line-height:1.45;overflow-wrap:anywhere;text-decoration:none}
+html:root body .rm-canvas .report-overview .sc-saved-report>a:hover{text-decoration:underline}
+html:root body .rm-canvas .report-overview .sc-saved-report>a strong{font-weight:600}
+html:root body .rm-canvas .report-overview .report-delivery-controls{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;align-items:start;gap:5px;width:100%;min-width:0;text-align:left;font-size:12.5px;line-height:1.5;color:#667085}
+html:root body .rm-canvas .report-overview .report-delivery-controls p{margin:0;text-align:left;overflow-wrap:anywhere}
+html:root body .rm-canvas .report-overview .report-delivery-controls .report-actions{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:5px;padding-top:10px;border-top:1px solid #F2F4F7;font-size:13px}
+html:root body .rm-canvas .report-overview .report-actions>a{font-size:13px}
+html:root body .rm-canvas .report-overview .report-actions details{margin-left:auto;max-width:100%;min-width:0}
+html:root body .rm-canvas .report-overview .report-actions details[open]{flex-basis:100%;margin-left:0}
+html:root body .rm-canvas .report-overview .report-actions details[open] form{max-width:none;padding:12px;background:#F9FAFB;border:1px solid #E4E7EC;border-radius:8px}
+html:root body .rm-canvas .report-overview .sc-period{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px 16px;margin:0 0 16px;background:#fff;border:1px solid #E4E7EC;border-radius:12px;box-shadow:0 1px 2px #10182808}
+html:root body .rm-canvas .report-overview .sc-period__quick{display:flex;flex-wrap:wrap;gap:4px;margin:0;font-size:12.5px}
+html:root body .rm-canvas .report-overview .sc-period__quick a{padding:6px 9px;line-height:1.35;border-radius:6px;white-space:nowrap}
+html:root body .rm-canvas .report-overview .sc-date-filter{display:grid;width:100%;max-width:660px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin:0}
+html:root body .rm-canvas .report-overview .sc-date-filter label{display:grid;gap:5px;min-width:0;margin:0;font-size:12px;color:#475467}
+html:root body .rm-canvas .report-overview .sc-date-filter input{width:100%;min-width:0;max-width:none;box-sizing:border-box;margin:0}
+html:root body .rm-canvas .report-overview .sc-date-filter .btn{grid-column:auto;margin:0;white-space:nowrap}
+@media(max-width:900px){
+ html:root body .rm-canvas .report-overview-head{flex-direction:column;align-items:stretch;gap:12px}
+}
+@media(max-width:480px){
+ html:root body .rm-canvas .report-overview .report-saved{padding:14px}
+ html:root body .rm-canvas .report-overview-head .sc-row-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ html:root body .rm-canvas .report-overview .sc-date-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
+ html:root body .rm-canvas .report-overview .sc-date-filter .btn{grid-column:1/-1;width:100%}
+ html:root body .rm-canvas .report-overview .report-actions{gap:8px 12px}
+ html:root body .rm-canvas .report-overview .report-actions details{margin-left:0;flex-basis:100%}
+}
+
+html:root body .rm-canvas .report-overview .sc-report-card__notes{grid-area:note;display:grid;gap:5px;margin-top:6px;min-width:0}
+html:root body .rm-canvas .report-overview .sc-report-card__notes small{font-size:12px;line-height:1.45;color:#667085}
+html:root body .rm-canvas .report-overview .sc-report-card__notes small.is-warn{color:var(--d-important,#DC6803)}
+html:root body .rm-canvas .report-overview .sc-report-card__notes b{font-size:12.5px;font-weight:500;color:#4338CA}
