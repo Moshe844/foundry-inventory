@@ -2300,7 +2300,7 @@ function createPostgresAutopilotRouter(database,options={}){
   router.get(alertPhones.path,requireAuth,asyncRoute(async(req,res)=>reportPage(req,res,alertPhones.JOB,'autopilot/alert-devices',
     {title:'Your phone and devices',nav:'autopilot',backTo:{href:'/needs-you',label:'Needs you'}},async()=>({devices:await alertPhones.page(database,req.ctx)}),402)));
   router.post(alertPhones.path+'/phone',requireAuth,flashed('#phone',async req=>{
-    const done=await alertPhones.setPhone(database,req.ctx,req.body.phone);
+    const done=await alertPhones.setPhone(database,req.ctx,req.body.phone,req.body.smsConsent==='yes');
     return done.unchanged?'That number is already confirmed.':'A code is on its way to the number ending '+done.ending+'. Type it below.';
   }));
   router.post(alertPhones.path+'/phone/code',requireAuth,flashed('#phone',async req=>'A new code is on its way to the number ending '+(await alertPhones.resendCode(database,req.ctx)).ending+'.'));

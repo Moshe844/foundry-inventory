@@ -105,7 +105,8 @@ async function queue(c,workspaceId,{purpose,job,batch,userId,sms=false,push=fals
     else if(!person.verified)out.problems.push('There is no confirmed mobile number, so no text was sent.');
     else if(sent>=DAILY_TEXTS)out.problems.push('The daily limit of '+DAILY_TEXTS+' texts was reached, so no text was sent. They will show in the app.');
     else{
-      const text=('StockChief: '+body+(url?' '+url:'')).slice(0,640);
+      const footer=' Reply HELP for help or STOP to cancel.',link=url?' '+url:'';
+      const text=('StockChief: '+body).slice(0,Math.max(0,640-footer.length-link.length))+footer+link;
       await insert(c,workspaceId,{userId,channel:'SMS',purpose,job,batch,manual,phone:person.phone,title,body:text,url});out.sms=1;
     }
   }
@@ -186,7 +187,7 @@ async function process(database,job,senders={}){
       const row=(await c.query(`SELECT * FROM ${phones} WHERE workspace_id=$1 AND user_id=$2 FOR UPDATE`,[workspaceId,m.user_id])).rows[0];
       await c.query(`UPDATE ${phones} SET code_hash=$3,code_expires_at=clock_timestamp()+interval '15 minutes',code_attempts=0,updated_at=clock_timestamp()
         WHERE workspace_id=$1 AND user_id=$2`,[workspaceId,m.user_id,codeHash(row,code)]);
-      body='StockChief code: '+code+'. It works for 15 minutes. Reply STOP to stop texts.';
+      body='StockChief code: '+code+'. It works for 15 minutes. Optional account alerts: message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to cancel. Support: support@stockchiefhq.com.';
     }
     const scope=await require('../commercial/entitlements').ownerScopeForWorkspace(c,workspaceId);
     await require('../commercial/control-service').recordCost(c,scope,{
@@ -239,7 +240,8 @@ async function sendCode(c,ctx,row){
   return id;
 }
 // A person adds or changes their number. It is texted a code to confirm it.
-async function setPhone(database,ctx,raw){
+async function setPhone(database,ctx,raw,consent=false){
+  if(consent!==true)throw new ValidationError('Choose the SMS consent checkbox before requesting a verification code.');
   const typed=String(raw||'').replace(/[\s().-]/g,'');
   if(!typed.startsWith('+')||!providers.PHONE.test(typed))throw new ValidationError('Enter your mobile number with its country code, like +1 555 555 0123.');
   return tx(database,async c=>{
@@ -249,7 +251,7 @@ async function setPhone(database,ctx,raw){
     await c.query(`INSERT INTO ${phones}(workspace_id,user_id,phone) VALUES($1,$2,$3) ON CONFLICT(workspace_id,user_id) DO UPDATE
       SET phone=excluded.phone,verified_at=NULL,code_hash=NULL,code_expires_at=NULL,code_attempts=0,code_message_id=NULL,updated_at=clock_timestamp()`,[ctx.workspaceId,ctx.actorId,typed]);
     await sendCode(c,ctx,{phone:typed});
-    await audit.record(c,ctx,{action:'Alert phone added',before:prior?{ending:ending(prior.phone),confirmed:Boolean(prior.verified_at)}:{},after:{ending:ending(typed),confirmed:false}});
+    await audit.record(c,ctx,{action:'Alert phone added',before:prior?{ending:ending(prior.phone),confirmed:Boolean(prior.verified_at)}:{},after:{ending:ending(typed),confirmed:false,smsConsent:true,smsConsentVersion:'2026-12-03-operational-v1'}});
     return {sent:true,ending:ending(typed)};
   });
 }

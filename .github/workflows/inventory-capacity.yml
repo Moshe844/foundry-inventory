@@ -78,6 +78,9 @@ jobs:
             probe_chromium
           fi
           mkdir -p output/inventory-ci
+      - name: SMS enrollment consent, carrier proof and alert safety
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/postgres/sms-enrollment.test.js tests/postgres/agent-alert-channels.test.js tests/postgres/low-stock-warehouse-one-read.test.js
       - name: Customer plan fit and Sola receipt cost and checkout isolation
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/unit/plan-fit.test.js tests/postgres/cardknox-gateway.test.js tests/postgres/cardknox-release-gate.test.js tests/postgres/public-support-topics.test.js tests/postgres/pricing-detail-loading.test.js
