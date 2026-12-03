@@ -35,6 +35,14 @@ test('import columns are mapped on their own on Growth and above, confirmed by a
   assert.deepEqual(starter.fieldMappings,{name:0,code:1,unitCost:2});
   const blocked=await browser.get('/imports/'+starter.id).expect(200);
   assert.match(blocked.text,/Are these columns read right\?/);assert.match(blocked.text,/On Starter you confirm the columns/);assert.match(blocked.text,/Approving the import also confirms them/);
+  const correctionLink=blocked.text.match(/<a\b[^>]*>Change column mapping<\/a>/)?.[0];
+  assert(correctionLink);assert(correctionLink.includes('href="/imports/'+starter.id+'?columns=edit#column-mapping"'));
+  assert.doesNotMatch(blocked.text,/<details id="column-mapping"[^>]*\bopen\b/);
+  const correction=await browser.get('/imports/'+starter.id+'?columns=edit').expect(200);
+  assert.match(correction.text,/<details id="column-mapping"[^>]*\bopen\b/);
+  assert.match(correction.text,/name="mapping_0"/);assert.match(correction.text,/Save column mapping and recheck rows/);
+  assert.equal((await imports.get(db,ctx.workspaceId,starter.id)).integrityHash,starter.integrityHash,'opening correction controls does not revise or approve the preview');
+  assert.equal((await imports.get(db,ctx.workspaceId,starter.id)).approvalStatus,'AWAITING_APPROVAL');
   await browser.post('/imports/'+starter.id+'/columns').type('form').send({_csrf:f.csrf(blocked.text),integrityHash:starter.integrityHash}).expect(303);
   const confirmed=await imports.get(db,ctx.workspaceId,starter.id);
   assert.equal(confirmed.transformations.columnReview.state,'confirmed');assert.equal(confirmed.transformations.columnReview.confirmedBy,ctx.actorId);
