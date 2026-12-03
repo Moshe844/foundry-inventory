@@ -72,11 +72,18 @@ test('alerts go by text and push as well as email, chosen per alert, on every pl
 
   // The owner adds a number and confirms it with the code texted to it.
   let html=await page(phones.path);
-  await browser.post(phones.path+'/phone').type('form').send({_csrf:f.csrf(html),phone:'555 555 0123'}).expect(303);
+  assert.match(html,/name="smsConsent" value="yes" required/);
+  assert.doesNotMatch(html,/<input[^>]*name="smsConsent"[^>]*checked/);
+  await browser.post(phones.path+'/phone').type('form').send({_csrf:f.csrf(html),phone:'+15555550123'}).expect(303);
+  assert.equal((await messages()).length,0,'no consent means no queued message');
+  assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.agent_alert_phones WHERE workspace_id=$1',[ws])).rows[0].n,'0','missing consent stores no phone');
+  await browser.post(phones.path+'/phone').type('form').send({_csrf:f.csrf(html),smsConsent:'yes',phone:'555 555 0123'}).expect(303);
   assert.equal((await messages()).length,0,'a number without its country code is refused');
-  await browser.post(phones.path+'/phone').type('form').send({_csrf:f.csrf(html),phone:'+1 (555) 555-0123'}).expect(303);
+  await browser.post(phones.path+'/phone').type('form').send({_csrf:f.csrf(html),smsConsent:'yes',phone:'+1 (555) 555-0123'}).expect(303);
   await drain();
   assert.equal(texts.length,1);assert.equal(texts[0].to,'+15555550123');
+  assert.match(texts[0].body,/frequency varies/);assert.match(texts[0].body,/rates may apply/);assert.match(texts[0].body,/Reply HELP/);
+  assert.equal((await db.query("SELECT after_state->>'smsConsentVersion' AS version FROM security_event_history WHERE workspace_id=$1 AND action='Alert phone added'",[ws])).rows[0].version,'2026-12-03-operational-v1');
   const code=/code: (\d{6})/.exec(texts[0].body)[1];
   assert.doesNotMatch(JSON.stringify(await messages()),new RegExp(code),'the code is never stored');
   assert.match(await page(phones.path),/number ending <strong>0123/);

@@ -4,7 +4,7 @@
 <% if(d.upgrading){ %><p class="notice notice--warn">Text and push alerts are being upgraded. Check back shortly.</p><% }else{ %>
 <section class="card card-body stack" id="phone" data-alert-phone>
   <h2>Text messages</h2>
-  <% if(!d.available.sms){ %><p class="hint">Text messages are not set up on this StockChief server yet.</p>
+  <% if(!d.available.sms){ %><p class="hint">Text messages are not set up on this StockChief server yet.</p><p><a href="/sms">How optional SMS enrollment works</a></p>
   <% }else if(d.phone.verified){ %>
     <p>Texts go to your number ending <strong><%= d.phone.ending %></strong>.</p>
     <form method="post" action="<%= base %>/phone/remove"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn--sm">Remove this number</button></form>
@@ -19,9 +19,7 @@
     </div>
   <% }else{ %>
     <form method="post" action="<%= base %>/phone" class="form-stack"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Mobile number<input name="phone" type="tel" autocomplete="tel" placeholder="+1 555 555 0123" maxlength="24" required></label>
-      <p class="hint">Include the country code. StockChief texts a code to confirm it.</p>
-      <p><button class="btn btn--primary">Send a code</button></p></form>
+      <%- include('../partials/sms-enrollment',{preview:false}) %></form>
   <% } %>
 </section>
 <section class="card card-body stack" id="push" data-alert-push>
