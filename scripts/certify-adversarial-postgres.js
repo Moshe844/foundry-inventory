@@ -119,14 +119,37 @@ async function main() {
     await checkpoints.record(database, 'adversarial.runtime', 'PASS', detail);
     console.log(JSON.stringify(detail, null, 2));
   } finally {
-    const accountIds = [first?.accountId, secondBusiness?.accountId].filter(Boolean);
-    const workspaceIds = [first?.workspaceId, secondBusiness?.workspaceId].filter(Boolean);
-    if (accountIds.length) await database.query('UPDATE accounts SET last_workspace_id=NULL WHERE id = ANY($1::text[])',
-      [accountIds]);
-    if (workspaceIds.length) await database.query('DELETE FROM workspaces WHERE id = ANY($1::text[])', [workspaceIds]);
-    if (accountIds.length) await database.query('DELETE FROM accounts WHERE id = ANY($1::text[])', [accountIds]);
-    await Promise.all([database.close(), second.close()]);
+    try {
+      await removeCertificationBusinesses(database, {
+        accountIds: [first?.accountId, secondBusiness?.accountId].filter(Boolean),
+        workspaceIds: [first?.workspaceId, secondBusiness?.workspaceId].filter(Boolean),
+      });
+    } finally {
+      await Promise.all([database.close(), second.close()]);
+    }
   }
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+// On a live database the workers keep serving every business while this check
+// runs. The business reconciliation job meters its work against the two
+// certification businesses, and those usage rows do not cascade: deleting the
+// businesses then failed (a deadlock, or a foreign key on
+// commercial_resource_measurements) and left them behind. Lock the businesses and
+// accounts first, so no new usage row can point at them, remove the usage rows,
+// then delete everything in one transaction that retries on deadlock.
+async function removeCertificationBusinesses(database, { accountIds, workspaceIds }) {
+  if (!accountIds.length && !workspaceIds.length) return;
+  await database.transaction(async (client) => {
+    await client.query('SELECT id FROM workspaces WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE', [workspaceIds]);
+    await client.query('SELECT id FROM accounts WHERE id = ANY($1::text[]) ORDER BY id FOR UPDATE', [accountIds]);
+    await client.query(`DELETE FROM commercial_resource_measurements
+      WHERE workspace_id = ANY($1::text[]) OR account_id = ANY($2::text[])`, [workspaceIds, accountIds]);
+    await client.query('UPDATE accounts SET last_workspace_id=NULL WHERE id = ANY($1::text[])', [accountIds]);
+    await client.query('DELETE FROM workspaces WHERE id = ANY($1::text[])', [workspaceIds]);
+    await client.query('DELETE FROM accounts WHERE id = ANY($1::text[])', [accountIds]);
+  }, { isolation: 'READ COMMITTED', retrySafe: true, retries: 8, lockTimeoutMs: 60000, statementTimeoutMs: 120000 });
+}
+
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
+
+module.exports = { removeCertificationBusinesses };
