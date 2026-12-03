@@ -28,7 +28,8 @@
     <input type="hidden" name="usageKey" value="<%= usageKey %>:file">
     <input type="hidden" name="prepareAsync" value="yes"><input type="hidden" name="uploadKey" value="<%= usageKey %>:file">
     <label class="field"><span class="field-label">Your business file</span>
-      <input class="input" type="file" name="file" accept="<%= helpers.importSourceFormats.accept %>" required>
+      <input class="input" type="file" name="file" data-device-file-picker required>
+          <span class="field-help">Browse files on your device. On Android, choose Files or Browse, then Downloads.</span>
       <span class="hint">Excel, CSV, PDF, photos and more · up to <%= Math.floor((locals.uploadLimitBytes||536870912)/1048576) %> MB · only column headings are needed.</span></label>
     <label class="field"><span class="field-label">How to read this file</span><select class="input" name="readingMode" aria-label="How to read this file"><option value="standard">Spreadsheet, typed table or printed document</option><option value="handwritten-count" <%= locals.handwritingAllowed&&aiConfigured?'':'disabled' %>>Handwritten count sheet<%= locals.handwritingAllowed?'':' · Growth or higher' %></option><option value="handwritten-delivery" <%= locals.handwritingAllowed&&aiConfigured?'':'disabled' %>>Handwritten delivery note<%= locals.handwritingAllowed?'':' · Growth or higher' %></option></select></label>
     <% if(locals.handwritingAllowed&&aiConfigured){ %><p class="hint">Handwritten files use <%= locals.handwritingPageCredits %> AI credits and 1 document per complete reading. Review the saved original before confirming stock. Failed document readings refund their AI credits.</p><% }else if(!locals.handwritingAllowed){ %><p class="hint"><strong>Growth</strong> unlocks handwriting reading. <a class="btn" href="/billing">Upgrade</a></p><% }else{ %><p class="hint">Handwriting reading is not connected here yet. Contact support, or upload a typed table.</p><% } %>

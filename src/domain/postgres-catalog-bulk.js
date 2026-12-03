@@ -9,9 +9,9 @@ async function selected(database,ctx,input){
  const rows=(await database.query('SELECT id,name,is_active,updated_at FROM items WHERE workspace_id=$1 AND id=ANY($2::text[]) ORDER BY name,id',[ctx.workspaceId,ids])).rows;
  if(rows.length!==ids.length)throw new NotFoundError('Every selected product must belong to this inventory.');return rows;
 }
-async function owner(database,ctx){if((await database.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0]?.role!=='owner')throw new ValidationError('Only an owner can approve these product changes.');}
+async function owner(database,ctx){const actor=(await database.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0];if(actor?.role!=='owner')throw new ValidationError('Only an owner can approve these product changes.');return actor;}
 async function prepare(database,ctx,input){
- await owner(database,ctx);if(!['archive','restore','price','cost','reorder'].includes(input.kind))throw new ValidationError('Choose a supported bulk action.');
+ await owner(database,ctx);if(!['archive','restore','price','cost','reorder','remove'].includes(input.kind))throw new ValidationError('Choose a supported bulk action.');
  return database.transaction(async client=>{
   const items=await selected(client,ctx,input.itemIds),changes=[];
   if(input.kind==='archive'){
@@ -31,22 +31,28 @@ async function prepare(database,ctx,input){
    if(!changes.length)throw new ValidationError('Those selected products already have this price or cost.');
    }
   }
-  const payload={items,changes},id=newId('bulk'),hash=digest({kind:input.kind,payload});
+  const payload={items,changes};
+  if(input.kind==='remove'){
+   payload.removals=await require('./postgres-bulk-product-removal').describe(scoped,ctx,await owner(client,ctx),items);
+   payload.currency=(await client.query('SELECT base_currency FROM accounting_settings WHERE workspace_id=$1',[ctx.workspaceId])).rows[0]?.base_currency||'USD';
+  }
+  const id=newId('bulk'),hash=digest({kind:input.kind,payload});
   await client.query('INSERT INTO catalog_bulk_reviews(id,workspace_id,created_by_user_id,kind,payload,integrity_hash,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,ctx.workspaceId,ctx.actorId,input.kind,payload,hash,nowIso()]);return get(client,ctx,id);
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }
 async function get(database,ctx,id){const row=(await database.query('SELECT * FROM catalog_bulk_reviews WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,id])).rows[0];if(!row)throw new NotFoundError('That product review is not in this inventory.');return row;}
 async function cancel(database,ctx,id){await owner(database,ctx);return database.transaction(async client=>{const row=(await client.query('SELECT * FROM catalog_bulk_reviews WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[ctx.workspaceId,id])).rows[0];if(!row)throw new NotFoundError('That product review is not in this inventory.');if(row.status!=='PENDING')throw new ValidationError('Only a pending review can be cancelled.');for(const change of (row.kind==='reorder'?[]:row.payload.changes||[]))await (row.kind==='cost'?prices.cancelPurchaseCostProposal:prices.cancelPriceProposal)(client,ctx.workspaceId,change.proposalId);await client.query("UPDATE catalog_bulk_reviews SET status='CANCELLED' WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id]);});}
-async function approve(database,ctx,id,hash){await owner(database,ctx);return database.transaction(async client=>{
- const row=(await client.query('SELECT * FROM catalog_bulk_reviews WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[ctx.workspaceId,id])).rows[0];if(!row)throw new NotFoundError('That product review is not in this inventory.');if(row.status==='COMPLETED')return {...row,replayed:true};
+async function approve(database,ctx,id,hash,confirmation={}){await owner(database,ctx);return database.transaction(async client=>{
+ const row=(await client.query('SELECT * FROM catalog_bulk_reviews WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[ctx.workspaceId,id])).rows[0];if(!row)throw new NotFoundError('That product review is not in this inventory.');if(row.status==='COMPLETED'){if(row.kind==='remove'&&row.integrity_hash!==hash)throw new ValidationError('This removal receipt does not match the approved review.');return {...row,replayed:true};}
  if(row.status!=='PENDING'||row.integrity_hash!==hash||digest({kind:row.kind,payload:row.payload})!==hash)throw new ValidationError('This review changed. Review the current product changes.');
  const current=await selected(client,ctx,row.payload.items.map(i=>i.id));
  if(current.some(i=>{const before=row.payload.items.find(b=>b.id===i.id);return i.updated_at!==before.updated_at||i.is_active!==before.is_active;}))throw new ValidationError('A selected product changed after this review. Prepare the action again.');
- const scoped={query:(...a)=>client.query(...a),transaction:fn=>fn(client)};
- if(row.kind==='price')for(const change of row.payload.changes)await prices.approvePriceProposal(scoped,ctx,change.proposalId,change.hash);
+ const scoped={query:(...a)=>client.query(...a),transaction:fn=>fn(client)};let result=null;
+ if(row.kind==='remove')result=await require('./postgres-bulk-product-removal').approve(scoped,ctx,await owner(client,ctx),row.payload.removals,confirmation);
+ else if(row.kind==='price')for(const change of row.payload.changes)await prices.approvePriceProposal(scoped,ctx,change.proposalId,change.hash);
  else if(row.kind==='reorder')await require('./postgres-bulk-reorder').approve(client,ctx,row.payload.changes);
  else if(row.kind==='cost')for(const change of row.payload.changes){const proposal=await prices.getPurchaseCostProposal(client,ctx.workspaceId,change.proposalId),cost=await prices.purchaseCost(client,ctx.workspaceId,proposal.sku_id);if((cost?.amount_minor??null)!==change.expectedAmount||(cost?.currency??null)!==change.expectedCurrency)throw new ValidationError('A purchase cost changed after this review. Prepare the changes again.');await prices.approvePurchaseCostProposal(scoped,ctx,change.proposalId,change.hash);}
  else for(const item of current)await catalog.setItemActive(scoped,ctx,item.id,row.kind==='restore');
- await client.query("UPDATE catalog_bulk_reviews SET status='COMPLETED',approved_at=$3,approved_by_user_id=$4 WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id,nowIso(),ctx.actorId]);return {...row,status:'COMPLETED',replayed:false};
+ await client.query("UPDATE catalog_bulk_reviews SET status='COMPLETED',approved_at=$3,approved_by_user_id=$4,result=$5::jsonb WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id,nowIso(),ctx.actorId,result===null?null:JSON.stringify(result)]);return {...row,status:'COMPLETED',result,replayed:false};
  },{isolation:'SERIALIZABLE',retrySafe:true});}
 module.exports={selected,prepare,get,approve,cancel};

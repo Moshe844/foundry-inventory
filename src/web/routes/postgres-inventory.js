@@ -87,7 +87,10 @@ function createPostgresInventoryRouter(database) {
   }));
   router.get('/inventory/bulk/reviews/:reviewId',requireOwner,asyncRoute(async(req,res)=>res.page('inventory/bulk-review',{title:'Review selected product changes',nav:'inventory',review:await require('../../domain/postgres-catalog-bulk').get(database,req.ctx,req.params.reviewId)})));
   router.post('/inventory/bulk/reviews/:reviewId/approve',requireOwner,asyncRoute(async(req,res)=>{
-    await require('../../domain/postgres-catalog-bulk').approve(database,req.ctx,req.params.reviewId,req.body.integrityHash);req.flash('success','The reviewed product changes are complete.');return res.redirect(303,'/inventory/bulk/reviews/'+req.params.reviewId);
+    const bulk=require('../../domain/postgres-catalog-bulk');let done;
+    try{done=await bulk.approve(database,req.ctx,req.params.reviewId,req.body.integrityHash,{erase:req.body.confirmErase==='yes',stock:req.body.confirmStockRemoval==='yes'});}
+    catch(error){if(error.status!==400)throw error;const review=await bulk.get(database,req.ctx,req.params.reviewId);if(review.kind!=='remove')throw error;return res.status(400).page('inventory/bulk-review',{title:'Review selected product removal',nav:'inventory',review,error:error.message});}
+    req.flash('success',done.kind==='remove'?(done.result.some(r=>r.outcome==='running')?'Selected removals started. Use the progress links to follow them.':'Selected product removals are complete. Blocked products were kept.'):'The reviewed product changes are complete.');return res.redirect(303,'/inventory/bulk/reviews/'+req.params.reviewId);
   }));
   router.post('/inventory/bulk/reviews/:reviewId/cancel',requireOwner,asyncRoute(async(req,res)=>{
     await require('../../domain/postgres-catalog-bulk').cancel(database,req.ctx,req.params.reviewId);req.flash('success','The bulk changes were cancelled.');return res.redirect(303,'/inventory/table');

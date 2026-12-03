@@ -147,7 +147,7 @@
            placeholder="<%= home.guidance.examples[0] || 'Tell StockChief what happened' %>"
            maxlength="400" autocomplete="off">
     <label class="tell__attach" title="Attach a file">
-      <input type="file" name="file" accept=".csv,.tsv,.xlsx,.xls,.txt,.pdf,.docx,image/*" data-operator-attachment>
+      <input type="file" name="file" data-device-file-picker data-operator-attachment>
       <%- helpers.icon('import', { size: 17 }) %><span class="visually-hidden">Attach a file</span>
     </label>
     <button class="btn btn--primary tell__send" type="submit" data-ask-submit>Send</button>
