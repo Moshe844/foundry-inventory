@@ -31,3 +31,26 @@ test('unsaved customer-term wording agrees with the existing invoice due date wi
  assert.equal(terms.dueFrom({kind:'ON_ACCOUNT',net_days:14},'2026-12-02'),'2026-12-16');
  assert.equal(terms.dueFrom({kind:'BEFORE_FULFILMENT'},'2026-12-02'),'2026-12-02');
 });
+
+test('Ask synthesis and independent verification share exact business-local timestamp evidence',async()=>{
+ const preferences={timeZone:'America/New_York'},answerPreferences=require('../../src/assistant/postgres-answer-preferences');
+ const row={at:'2026-12-03T02:12:53.030Z',agreedDate:'2026-12-03',change:1},evidence=[{rows:[row]}];
+ assert.deepEqual(answerPreferences.evidenceClock(evidence,preferences),{timeZone:'America/New_York',
+  instants:[{recorded:row.at,businessLocal:'2026-12-02 21:12:53'}]});
+ assert.match(answerPreferences.instructions(preferences),/Business time zone: America\/New_York/);
+ assert.match(answerPreferences.instructions(preferences),/Preserve date-only business dates unchanged/);
+ const schemas=[],provider={async complete(input){schemas.push(input.schemaName);const payload=JSON.parse(input.prompt);
+  assert.equal(payload.businessClock.instants[0].businessLocal,'2026-12-02 21:12:53');
+  return {data:{answer:'One unit was added on December 2 at 9:12 PM America/New_York.',supported:true,usedSteps:[0]}};},
+  async verifyComplete(input){schemas.push(input.schemaName);const payload=JSON.parse(input.prompt);
+   assert.equal(payload.businessClock.timeZone,'America/New_York');
+   assert.equal(payload.businessClock.instants[0].recorded,row.at);
+   return {data:{grounded:true,reason:''}};}};
+ const registry=require('../../src/assistant/postgres-capability-registry').registry;
+ const result=await require('../../src/assistant/postgres-control-plane').synthesizeReads(provider,'When did stock change?',
+  [{step:{contract:registry.get('read.inventory_cost_movements')},args:{},result:{status:'ANSWERED',answer:'One recorded change.',rows:[row],columns:['at','change']}}],{preferences});
+ assert.equal(result[0].result.status,'ANSWERED');
+ assert.deepEqual(schemas,['stockchief_capability_answer','stockchief_capability_answer_fit']);
+ assert.equal(row.at,'2026-12-03T02:12:53.030Z','source timestamps remain immutable');
+ assert.equal(row.agreedDate,'2026-12-03','date-only agreements are not shifted');
+});
