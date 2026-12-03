@@ -29,6 +29,10 @@ test('preview capacity uses frozen identities, fresh account usage and limits, a
  await setLimit('products',null);assert.equal((await capacity.review(db,ctx.workspaceId,plan)).state,'ready');
  await setLimit('active_skus',2);assert.equal((await capacity.review(db,ctx.workspaceId,plan)).checks.find(r=>r.meter==='active_skus').blocked,true);
  await setLimit('active_skus',10);
+ // Variant grouping stays canonical: two size SKUs share one product.
+ const grouped=await imports.analyse(db,ctx,{text:'SKU,Product name,Size,Unit cost\nCAP-SMALL,One family,Small,1.00\nCAP-LARGE,One family,Large,1.00',filename:'variants.csv',allowModel:false});
+ const groupedCapacity=await capacity.review(db,ctx.workspaceId,grouped);
+ assert.equal(groupedCapacity.newProducts,1);assert.equal(groupedCapacity.newSkus,2);
  // A different tenant cannot read cached counts, even with the same plan ID/hash.
  assert.equal((await capacity.review(db,'not-this-workspace',plan)).state,'unavailable');
  assert.equal(await capacity.review(db,ctx.workspaceId,{...plan,approvalStatus:'APPROVED'}),null);
