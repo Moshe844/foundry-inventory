@@ -27,22 +27,32 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
  // a warehouse rule, and building and probing that list took most of the 5-11 s
  // report. Warehouse and whole-business rules are then read apart, so the million
  // warehouse rules are not hashed against whole-business totals they never use.
+ //
+ // Warehouse rules meet that range through a FULL JOIN. A full join can only be
+ // hashed or merged, so each side is read exactly once whatever the statistics say:
+ // a freshly imported rule table cannot turn it into a stock probe per rule. The
+ // CASE filter drops stock that has no rule without letting the planner reduce the
+ // join to a left join, and it still runs inside parallel workers. This replaces
+ // writing every ruled position to an intermediate table first, which cost 3-4 s at
+ // a million SKUs. Without any warehouse rule the stock range is never read.
  const whole=!scopeItems,positionColumns=onHand=>skuIdsOnly?'p.sku_id':`p.workspace_id,p.sku_id,p.location_id,p.reorder_point,p.target_stock,
  ${onHand}::numeric AS on_hand`;
  const activeSites='ARRAY(SELECT id FROM locations WHERE workspace_id=$1 AND is_active=1)';
+ const ruledSites=`SELECT DISTINCT location_id FROM reorder_policies
+ WHERE workspace_id=$1 AND reorder_point IS NOT NULL AND location_id=ANY(${activeSites})`;
  const localStock=whole?`SELECT b.sku_id,b.location_id,b.on_hand FROM balances b
- WHERE b.workspace_id=$1 AND b.location_id=ANY(ARRAY(SELECT DISTINCT location_id FROM reorder_policies
-  WHERE workspace_id=$1 AND reorder_point IS NOT NULL AND location_id=ANY(${activeSites})))`
+ WHERE b.workspace_id=$1 AND b.location_id=ANY(ARRAY(SELECT location_id FROM ruled_sites))
+ AND EXISTS(SELECT 1 FROM ruled_sites)`
  :`SELECT stock.sku_id,stock.location_id,stock.on_hand
  FROM(SELECT location_id,array_agg(sku_id${scopeItems?' ORDER BY sku_id':''}) AS sku_ids FROM eligible_policies
   WHERE location_id IS NOT NULL GROUP BY location_id) sites
  CROSS JOIN LATERAL(SELECT b.sku_id,b.location_id,b.on_hand FROM balances b
   WHERE b.workspace_id=$1 AND b.location_id=sites.location_id AND b.sku_id=ANY(sites.sku_ids) OFFSET 0) stock`;
  const lowPositions=whole?`SELECT ${positionColumns('coalesce(stock.on_hand,0)')}
- FROM reorder_policies p
- LEFT JOIN local_stock stock ON stock.sku_id=p.sku_id AND stock.location_id=p.location_id
- WHERE p.workspace_id=$1 AND p.reorder_point IS NOT NULL AND p.location_id=ANY(${activeSites})
- AND coalesce(stock.on_hand,0)<=p.reorder_point
+ FROM (SELECT workspace_id,sku_id,location_id,reorder_point,target_stock FROM reorder_policies
+  WHERE workspace_id=$1 AND reorder_point IS NOT NULL AND location_id=ANY(${activeSites})) p
+ FULL JOIN (${localStock}) stock ON stock.sku_id=p.sku_id AND stock.location_id=p.location_id
+ WHERE CASE WHEN p.sku_id IS NULL THEN false ELSE coalesce(stock.on_hand,0)<=p.reorder_point END
  UNION ALL
  SELECT ${positionColumns('coalesce(total.on_hand,0)')}
  FROM eligible_policies p
@@ -63,7 +73,7 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
  ${stockScope}
  AND EXISTS(SELECT 1 FROM eligible_policies WHERE location_id IS NULL)
  ),stock_totals AS MATERIALIZED(${totals}),
- local_stock AS MATERIALIZED(${localStock}),
+ ${whole?`ruled_sites AS MATERIALIZED(${ruledSites}),`:`local_stock AS MATERIALIZED(${localStock}),`}
  low_positions AS MATERIALIZED(${lowPositions})
  ${skuIdsOnly?'SELECT DISTINCT sku_id FROM low_positions':`SELECT i.id AS record_id,s.code AS sku,concat_ws(' — ',i.name,nullif(s.variant_label,'')) AS product,coalesce(l.name,'Whole business') AS location,
  p.on_hand,p.reorder_point::numeric AS reorder_point,p.target_stock::numeric AS target_stock
