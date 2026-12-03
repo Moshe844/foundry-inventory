@@ -6,6 +6,7 @@ test('device document pickers expose Files without media filters and Android-sty
  for(const route of ['/imports','/onboarding','/ask']){
   const page=await browser.get(route).set('User-Agent',agent).expect(200),inputs=[...page.text.matchAll(/<input\b[^>]*\btype="file"[^>]*>/g)].map(m=>m[0]).filter(tag=>tag.includes('data-device-file-picker'));
   assert(inputs.length>0,route+' must expose its native document picker');
+  if(route==='/imports'){assert.match(page.text,/data-browse-document>Browse files<\/button>/);assert.match(page.text,/document-file-picker\.js/);const fallback=page.text.match(/<input\b[^>]*data-document-fallback[^>]*>/)?.[0];assert(fallback);assert.match(fallback,/application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);assert.doesNotMatch(fallback,/image\/|video\/|\bcapture\s*=/);assert.match(fallback,/\bhidden\b/);assert.doesNotMatch(fallback,/\bname\s*=/);}
   for(const input of inputs)assert.doesNotMatch(input,/\b(?:accept|capture|webkitdirectory)\s*(?:=|>)/,route+' must not steer document selection into a media-only or directory picker');
  }
  const XLSX=require('xlsx'),book=XLSX.utils.book_new(),code='DL-'+randomUUID().slice(0,8);
