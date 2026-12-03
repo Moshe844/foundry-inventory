@@ -1,0 +1,26 @@
+<% const rows=review.payload.removals,allowed=r=>!r.blockers.length&&r.outcome!=='archived'&&!r.removal,eligibleRows=rows.filter(allowed),eraseCount=eligibleRows.filter(r=>r.outcome==='erase').length,archiveCount=eligibleRows.length-eraseCount,stockRows=eligibleRows.filter(r=>r.stock?.positions>0),results=new Map((review.result||[]).map(r=>[r.id,r])),pending=review.status==='PENDING'; %>
+<div class="page-head"><div><h1><%= pending?'Delete selected products?':'Product removal results' %></h1><p><%= pending?'Review every selected product before confirming. Nothing has been removed.':review.status==='CANCELLED'?'This review was cancelled. Nothing was removed by it.':'The approved results are listed below. Open a progress link for any background removal.' %></p></div></div>
+<% if(locals.error){ %><div class="notice notice--warn" role="alert"><%= error %></div><% } %>
+<section class="card card-body" data-bulk-removal-review>
+ <% if(review.status==='COMPLETED'){ %><p><strong><%= (review.result||[]).filter(r=>r.outcome==='erased').length %> permanently deleted; <%= (review.result||[]).filter(r=>r.outcome==='archived').length %> archived; <%= (review.result||[]).filter(r=>r.outcome==='running').length %> in progress; <%= (review.result||[]).filter(r=>r.outcome==='kept').length %> kept.</strong></p><% }else if(review.status==='CANCELLED'){ %><p>All <%= rows.length %> selected products were kept by this cancelled review.</p><% }else{ %><p><strong><%= rows.length %> products selected.</strong> <%= eraseCount %> unused products can be permanently deleted; <%= archiveCount %> products can be archived with history kept. <%= rows.length-eligibleRows.length %> will be kept.</p><% } %>
+ <p>This applies to each whole product and all its variants. Products needed by open orders, transfers or other listed work stay untouched.</p>
+ <div class="table-wrap"><table class="table table--stack"><thead><tr><th>Product</th><th>Result</th><th>Stock correction</th><th>History or reason kept</th></tr></thead><tbody>
+ <% rows.forEach(function(r){ const result=results.get(r.id),kept=!allowed(r); %><tr>
+  <td><% if(result?.outcome==='erased'){ %><%= r.name %><% }else{ %><a href="/inventory/<%= encodeURIComponent(r.id) %>"><%= r.name %></a><% } %><br><small><%= r.variants %> variants</small></td>
+  <td><% if(review.status==='CANCELLED'){ %>Kept (cancelled)<% }else if(result){ %><%= result.outcome==='erased'?'Permanently deleted':result.outcome==='archived'?'Archived':result.outcome==='running'?'Removal in progress':'Kept' %><% }else{ %><%= kept?'Keep':r.outcome==='erase'?'Permanently delete':'Archive' %><% } %><% if(result?.outcome==='running'||r.removal){ %><br><a href="/delete/product/<%= encodeURIComponent(r.id) %>">View removal progress</a><% } %></td>
+  <td><% if(!kept&&r.stock?.positions){ %><%= helpers.qty(r.stock.units) %> units · <%= helpers.money(r.stock.valueMinor,review.payload.currency) %><br><small><%= review.status==='CANCELLED'?'Not applied; review cancelled.':pending?'Will be written off as a recorded stock correction.':result?.outcome==='running'?'Recorded correction is in progress.':'Recorded stock correction.' %></small><% }else{ %>None<% } %></td>
+  <td><%= result?.reason||r.blockers.join(' ')||(r.removal?'Existing removal retained.':r.outcome==='archived'?'Already archived; history retained.':r.history.length?'History retained: '+r.history.join(', '):'No protecting business history; permanent deletion cannot be undone.') %></td>
+ </tr><% }); %></tbody></table></div>
+ <p>Existing orders, invoices, payments and stock history are retained. Restoring an archived product does not restore stock written off by deletion.</p>
+ <% if(pending){ %>
+  <% if(!eligibleRows.length){ %><p class="notice notice--warn">None of these products can be removed. Resolve the listed work or return to Stock to choose other products.</p><% } %>
+  <form method="post" action="/inventory/bulk/reviews/<%= review.id %>/approve">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="integrityHash" value="<%= review.integrity_hash %>">
+   <% if(eraseCount){ %><p><label><input type="checkbox" name="confirmErase" value="yes" required> I understand that the <%= eraseCount %> listed unused products will be permanently deleted and cannot be restored.</label></p><% } %>
+   <% if(stockRows.length){ %><p><label><input type="checkbox" name="confirmStockRemoval" value="yes" required> I approve the listed remaining stock being written off as recorded stock corrections.</label></p><% } %>
+   <button class="btn btn--danger" type="submit" <%= !eligibleRows.length?'disabled':'' %>>Delete <%= eligibleRows.length %> eligible products</button>
+  </form>
+  <form method="post" action="/inventory/bulk/reviews/<%= review.id %>/cancel"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn" type="submit">Cancel and keep products</button></form>
+ <% } %>
+ <p><a href="/inventory/table">Back to Stock</a> · <a href="/inventory/table?archived=only">Archived products</a></p>
+</section>

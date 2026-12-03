@@ -43,7 +43,7 @@
     maxlength="2000" aria-label="Ask StockChief" placeholder="<%= prompt %>"><%= prefill %></textarea>
   <div class="rm-composer__foot">
   <% if (!locals.hideAttachment) { %><label class="rm-composer__attach" title="<%= locals.postgresAsk ? 'Attach an inventory table (CSV, Excel, PDF or image)' : 'Attach a file or a photo of a document' %>">
-      <input type="file" name="file" accept="<%= locals.postgresAsk ? helpers.importSourceFormats.accept : '.csv,.tsv,.xlsx,.xls,.txt,.pdf,.docx,image/*' %>" data-operator-attachment>
+      <input type="file" name="file" data-device-file-picker data-operator-attachment>
       <%- helpers.icon('paperclip', { size: 16 }) %><span>Attach</span>
     </label><% } %>
     <% if (locals.chatComposer) { %><button class="rm-composer__voice" type="button" data-voice-input hidden aria-pressed="false" title="Speak and the words are typed as you talk"><%- helpers.icon('chat', { size: 16 }) %><span>Speak</span></button><button class="rm-composer__voice" type="button" data-voice-note data-voice-note-ready="<%= locals.voiceNotes ? '1' : '0' %>" hidden aria-pressed="false" title="Record a voice note in any language; StockChief reads it into the box"><%- helpers.icon('mic', { size: 16 }) %><span>Voice note</span></button><span class="rm-composer__voice-status" data-voice-status role="status" aria-live="polite" hidden></span><% } %>

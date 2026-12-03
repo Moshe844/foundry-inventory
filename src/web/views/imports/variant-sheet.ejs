@@ -80,7 +80,7 @@
 <% if(screen.allowed&&!screen.stop){ %><section class="card card-body"><h2>Upload a variant spreadsheet</h2>
 <form method="post" action="/imports/variants" enctype="multipart/form-data">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-<p><label>Original spreadsheet <input type="file" required name="file" accept=".xlsx,.xlsm,.xlsb,.xls,.ods,.csv,.tsv,.txt"></label></p>
+<p><label>Original spreadsheet <input type="file" required name="file" data-device-file-picker></label></p>
 <% if(screen.canAuto){ %><input type="hidden" name="authorized" value="yes">
 <p><label><input type="checkbox" name="automatic" value="yes"> I authorize importing the exact catalogue variants from this original when every match is proven.</label></p><% } %>
 <button class="btn btn-primary">Read variant spreadsheet</button>
