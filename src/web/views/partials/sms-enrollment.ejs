@@ -3,5 +3,5 @@
   <p class="hint" id="sms-program-disclosure">StockChief sends a requested phone-verification code and optional operational account alerts you enable. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to cancel. Support: <a href="mailto:support@stockchiefhq.com">support@stockchiefhq.com</a>.</p>
   <label><input type="checkbox" name="smsConsent" value="yes" required <%= preview?'disabled':'' %>> I agree to receive StockChief verification codes and optional operational account alerts at this number.</label>
   <p class="hint">SMS consent is optional and is not a condition of purchasing StockChief. Read the <a href="/terms#sms">SMS terms</a>, <a href="/privacy#sms">Privacy notice</a> and <a href="/sms">enrollment guide</a>.</p>
-  <p><button type="<%= preview?'button':'submit' %>" class="btn btn--primary" <%= preview?'disabled':'' %>>Send a code</button></p>
+  <p><% if(preview){ %><span class="btn btn--primary" aria-disabled="true">Send a code — preview only</span><% }else{ %><button type="submit" class="btn btn--primary">Send a code</button><% } %></p>
 </div>

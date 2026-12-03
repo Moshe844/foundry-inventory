@@ -18,7 +18,7 @@ test('actual enrollment and public preview share unchecked consent and disclosur
  }
  assert.doesNotMatch(actual,/<input[^>]* disabled/);assert.match(actual,/<button type="submit"/);
  assert.match(preview,/<input[^>]*name="phone"[^>]* disabled/);assert.match(preview,/<input[^>]*name="smsConsent"[^>]* disabled/);
- assert.match(preview,/<button type="button"[^>]* disabled/);
+ assert.match(preview,/<span[^>]*aria-disabled="true">Send a code — preview only<\/span>/);assert.doesNotMatch(preview,/<button/);
 });
 
 test('carrier proof and SMS policies are public without activating a sender',{timeout:180000},async t=>{
