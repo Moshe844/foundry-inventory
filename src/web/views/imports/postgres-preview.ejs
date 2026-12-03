@@ -21,6 +21,7 @@
   </div>
   <div class="ox-head__actions" <% if(activity.active){ %>data-import-progress="<%= activity.href %>/progress"<% } %>><span data-import-status class="badge badge--<%= activity?.verified?'ok':'muted' %>"><%= activity?.label||helpers.columnLabel(plan.status.toLowerCase()) %></span></div>
 </div>
+<% if(locals.capacityReview){ %><%- include('_capacity-review',{capacityReview}) %><% } %>
 <% if(locals.receivingOffer){ %><section class="card" id="receiving-form"><div class="card-body">
   <h2>Receive this delivery against its purchase order</h2>
   <% if(!receivingOffer.allowed){ %>
