@@ -22,10 +22,13 @@ function isoDay(value) {
   return String(value).slice(0, 10);
 }
 
-function shortDay(value) {
-  const day = isoDay(value);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+function shortDay(value, timeZone = 'UTC') {
+  if (!value) return '';
+  const calendar = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(calendar ? `${value}T00:00:00Z` : value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric',
+    timeZone: calendar ? 'UTC' : require('../lib/business-time').zone(timeZone) || 'UTC' });
 }
 
 function initials(name) {

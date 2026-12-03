@@ -277,7 +277,7 @@ function createPostgresCommerceRouter(database,options={}){
     if(!collection.customer){const buyView=require('../buy-view'),everything=[];
       for(let offset=0;offset<5000;offset+=200){const batch=await collection.list(database,req.ctx.workspaceId,null,{limit:200,offset});everything.push(...batch);if(batch.length<200)break;}
       const list=await buyView.supplierReturnsList(database,req.ctx.workspaceId,everything,req.query),paged=pagination.slice(req,list.rows);list.rows=paged.rows;
-      return res.page('buy/returns',{title:collection.title,nav:collection.nav,list,pager:paged.pager,shortDate:buyView.shortDay,canStart:permissions.can(req.user,permissions.AUTHORIZE_SUPPLIER_RETURN),ownSectionTabs:true,suppressBack:true,screenGuide:null});}
+      return res.page('buy/returns',{title:collection.title,nav:collection.nav,list,pager:paged.pager,shortDate:value=>buyView.shortDay(value,req.businessTimeZone||req.account?.time_zone||'UTC'),canStart:permissions.can(req.user,permissions.AUTHORIZE_SUPPLIER_RETURN),ownSectionTabs:true,suppressBack:true,screenGuide:null});}
     const found=await collection.list(database,req.ctx.workspaceId,null,{limit:paging.limit,offset:paging.offset}),paged=pagination.fromWindow(req,found,paging);
     const records=paged.rows.map(row=>({id:row.id,number:row.return_number,status:row.status,
       party:collection.customer?row.customer_name:row.supplier_name,createdAt:row.created_at,
@@ -364,7 +364,7 @@ function createPostgresCommerceRouter(database,options={}){
     const view=await buyView.supplierView(database,req.ctx.workspaceId,supplier,orderRows,purchasingPermissions(req),dateToday(req));
     // Job 211: this supplier's delivery habits.
     const habits=await require('../../autopilot/partner-habits').panel(database,req.ctx,'supplier',supplier.id);
-    return res.page('buy/supplier',{title:supplier.name,nav:'purchasing',supplier,items,view,habits,shortDate:buyView.shortDay,pane:['orders','bills'].includes(req.query.tab)?req.query.tab:'products',
+    return res.page('buy/supplier',{title:supplier.name,nav:'purchasing',supplier,items,view,habits,shortDate:value=>buyView.shortDay(value,req.businessTimeZone||req.account?.time_zone||'UTC'),pane:['orders','bills'].includes(req.query.tab)?req.query.tab:'products',
       ownSectionTabs:true,suppressBack:true,screenGuide:null,
       orders:orderRows.filter((row)=>row.supplier_id===supplier.id).slice(0,10).map(purchaseOrderForView),
       mailboxConnections:mailboxRows.rows,senderRules:senderRows.rows,reliability:null,priceHistory:priceRows.rows,
@@ -570,7 +570,7 @@ function createPostgresCommerceRouter(database,options={}){
     const paged=require('../presentation/pagination').slice(req,matched.length?matched:all);
     return res.page('buy/receive-list',{title:'Receive',nav:'purchasing',orders:paged.rows,pager:paged.pager,
       supplierName,noMatch:Boolean(supplierName)&&matched.length===0,permissions:purchasingPermissions(req),screenGuide:null,
-      today:dateToday(req),shortDate:buyView.shortDay,initials:buyView.initials,ownSectionTabs:true,suppressBack:true});
+      today:dateToday(req),shortDate:value=>buyView.shortDay(value,req.businessTimeZone||req.account?.time_zone||'UTC'),initials:buyView.initials,ownSectionTabs:true,suppressBack:true});
   }));
   router.get('/purchasing/setup',requirePermission(permissions.VIEW_PURCHASING,'see purchasing'),asyncRoute(async(req,res)=>{
     const [rows,supplierRows]=await Promise.all([planning.position(database,req.ctx.workspaceId,{afterSkuId:req.query.after||null,limitSkus:250}),commerce.suppliers(database,req.ctx.workspaceId)]);
@@ -738,7 +738,7 @@ function createPostgresCommerceRouter(database,options={}){
       can.supplierDeliveryChases=deliveryPlan.usesAgentTerms(deliveryState)&&deliveryPlan.permits(deliveryState.plan,30,'draft');
       can.withdrawSupplierAvailability=true;
     }
-    const view=await buyView.purchaseOrderView(database,req.ctx.workspaceId,page,can,dateToday(req));
+    const view=await buyView.purchaseOrderView(database,req.ctx.workspaceId,page,can,dateToday(req),req.businessTimeZone||req.account?.time_zone||'UTC');
     const shipDates=linkResponses.some(reply=>reply.ship_date)?await require('../../purchasing/agent-supplier-ship-promises')
       .recorded(database,req.ctx.workspaceId,req.params.id):[];
     const portalInvoiceReviews=can.matchSupplierFiles&&linkResponses.some(reply=>reply.kind==='invoice')?
@@ -748,7 +748,7 @@ function createPostgresCommerceRouter(database,options={}){
     const inboundFreight=req.user.role==='owner'?await require('../../purchasing/inbound-freight-arrivals').forOrder(database,req.ctx.workspaceId,req.params.id):[];
     return res.page('buy/order',{inboundFreight,title:`${page.order.poNumber} · ${page.order.supplierName}`,nav:'purchasing',room:false,
       screenGuide:null,story:null,evidenceTrace:null,order:page.order,receipts:page.receipts,events:page.events,
-      charges:page.charges,documentTotalMinor:null,view,shortDate:buyView.shortDay,returnBadge:buyView.returnBadge,
+      charges:page.charges,documentTotalMinor:null,view,shortDate:value=>buyView.shortDay(value,req.businessTimeZone||req.account?.time_zone||'UTC'),returnBadge:buyView.returnBadge,
       permissions:can,dualApproval,linkResponses,shipDates,portalInvoiceReviews,communications:page.communications,supplierDocuments:page.supplierDocuments,
       supplierBills:page.supplierBills,billSummary:page.billSummary,supplierReturns,ownSectionTabs:true,suppressBack:true,
       postgresPlacement:true,today:dateToday(req),returnFormKey:newId('supplier-return-form')});
@@ -862,7 +862,7 @@ function createPostgresCommerceRouter(database,options={}){
         await creditPolicy.accountState(database,req.ctx.workspaceId):null;
       const canApplyTrackedCredit=Boolean(creditState&&creditPolicy.usesAgentTerms(creditState)&&creditPolicy.permits(creditState.plan,105,'draft'));
       return res.page('buy/return',{title:supplierReturn.return_number,nav:'purchasing',supplierReturn,today:dateToday(req),formKey:newId('supplier-return-step'),
-        badge:buyView.returnBadge(supplierReturn.status),steps:buyView.supplierReturnSteps(supplierReturn),shortDate:buyView.shortDay,
+        badge:buyView.returnBadge(supplierReturn.status),steps:buyView.supplierReturnSteps(supplierReturn,req.businessTimeZone||req.account?.time_zone||'UTC'),shortDate:value=>buyView.shortDay(value,req.businessTimeZone||req.account?.time_zone||'UTC'),
         canApplyTrackedCredit,canReviewCreditPlans:req.user.role==='owner',ownSectionTabs:true,suppressBack:true,screenGuide:null});
     }));
 
@@ -1506,7 +1506,9 @@ function createPostgresCommerceRouter(database,options={}){
           return res.redirect(303,`/returns/${req.params.id}`);}
       }else result=await returns.refundCustomerReturn(database,req.ctx,req.params.id,{destination:'AR',
         refundDate:req.body.refundDate||dateToday(req),idempotencyKey:key(req,'customer-return-refund')});
-      req.flash('success',`Refund recorded for ${(result.amountMinor/100).toFixed(2)} ${result.destination}. Inventory did not move again.`);
+      req.flash('success',Number(result.amountMinor)===0&&result.destination==='AR'
+        ?'Return closed. The credit note was already applied; no cash refund was sent. Inventory did not move again.'
+        :`${result.destination==='AR'?'Customer credit':'Refund'} recorded for ${(result.amountMinor/100).toFixed(2)}. Inventory did not move again.`);
       return res.redirect(303,`/returns/${req.params.id}`);
     }));
 

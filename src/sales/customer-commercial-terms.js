@@ -85,7 +85,7 @@ function dueFrom(terms,issueDate){
 }
 
 function describe(terms,currency){
-  if(!terms)return 'Payment due when invoiced';
+  if(!terms)return 'Default: net 30 days (no saved customer terms)';
   if(terms.kind==='BEFORE_FULFILMENT')return 'Payment before fulfillment';
   if(terms.kind==='DEPOSIT'){
     const amount=terms.deposit_minor==null?terms.deposit_percent+'% deposit':money.format(terms.deposit_minor,terms.deposit_currency||currency)+' deposit';
