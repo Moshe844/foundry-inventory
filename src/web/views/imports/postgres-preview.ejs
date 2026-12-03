@@ -246,6 +246,7 @@
         <ul class="ox-cols__list"><% (columnReview.columns||[]).filter(function(c){return c.field&&!unclearIndexes.includes(c.index);}).forEach(function(c){ %><li><span class="ox-cols__from" dir="auto"><%= c.name %></span><span class="ox-cols__arrow" aria-hidden="true">→</span><b><%= (fieldOptions.find(function(f){return f.id===c.field;})||{}).label||c.field %></b></li><% }) %></ul>
         <button class="btn btn--primary" type="submit"><%= unclearColumns.length?'Save these answers':'These columns are right' %></button>
       </form>
+      <% if(editable){ %><p><a class="btn btn--ghost" href="/imports/<%= plan.id %>?columns=edit#column-mapping">Change column mapping</a></p><% } %>
     </div>
   </section>
 <% } %>
@@ -374,7 +375,7 @@
   <div class="card-head"><h2 id="import-columns-title">How your columns were read</h2></div>
   <% const internalColumns=[sourceTransforms.provenanceIndex,sourceTransforms.problemsIndex],shownColumns=mappingRows.filter(function(row){return !internalColumns.includes(row.index);}),sheetPrefix=(/^(.+? · )/.exec(shownColumns[0]?.column||'')||[])[1],dropPrefix=Boolean(sheetPrefix)&&shownColumns.every(function(row){return row.column.startsWith(sheetPrefix);}); %>
   <div class="card-body"><ul class="ox-cols__list"><% shownColumns.forEach(function(row){ const variant=(sourceTransforms.variantColumns||[]).find(function(column){return column.index===row.index;}),meaning=row.field?(fieldOptions.find(function(field){return field.id===row.field;})||{}).label:variant?'Variant: '+((sourceTransforms.axisNames||{})[row.index]||variant.name):null; %><li class="<%= meaning?'':'is-extra' %>"><span class="ox-cols__from" dir="auto" title="<%= row.column %>"><%= dropPrefix?row.column.slice(sheetPrefix.length):row.column %></span><span class="ox-cols__arrow" aria-hidden="true">→</span><b><%= meaning||'Kept as an extra detail' %></b><% if((row.samples||[]).length){ %><small dir="auto"><%= row.samples.join(' · ') %></small><% } %></li><% }) %></ul>
-  <% if(editable){ %><details id="column-mapping" class="ox-more"><summary>Something wrong? Change how a column was read</summary>
+  <% if(editable){ %><details id="column-mapping" class="ox-more" <%= locals.editColumnMapping?'open':'' %>><summary>Something wrong? Change how a column was read</summary>
     <div class="card-body"><p>This form changes column meanings, source locations and invalid quantities. It does not answer separate tracking or image-review questions. No stock changes.</p><% if(needsTrackingAnswer){ %><p><strong>Tracking is still unanswered.</strong> <a href="#import-tracking-question">Confirm tracking choices above</a> to resolve that step.</p><% } %>
       <form method="post" action="/imports/<%= plan.id %>/revise" class="stack-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
