@@ -40,7 +40,7 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
   WHERE b.workspace_id=$1 AND b.location_id=sites.location_id AND b.sku_id=ANY(sites.sku_ids) OFFSET 0) stock`;
  const lowPositions=whole?`SELECT ${positionColumns('coalesce(stock.on_hand,0)')}
  FROM reorder_policies p
- LEFT JOIN (${localStock}) stock ON stock.sku_id=p.sku_id AND stock.location_id=p.location_id
+ LEFT JOIN local_stock stock ON stock.sku_id=p.sku_id AND stock.location_id=p.location_id
  WHERE p.workspace_id=$1 AND p.reorder_point IS NOT NULL AND p.location_id=ANY(${activeSites})
  AND coalesce(stock.on_hand,0)<=p.reorder_point
  UNION ALL
@@ -63,7 +63,7 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
  ${stockScope}
  AND EXISTS(SELECT 1 FROM eligible_policies WHERE location_id IS NULL)
  ),stock_totals AS MATERIALIZED(${totals}),
- ${whole?'':`local_stock AS MATERIALIZED(${localStock}),`}
+ local_stock AS MATERIALIZED(${localStock}),
  low_positions AS MATERIALIZED(${lowPositions})
  ${skuIdsOnly?'SELECT DISTINCT sku_id FROM low_positions':`SELECT i.id AS record_id,s.code AS sku,concat_ws(' — ',i.name,nullif(s.variant_label,'')) AS product,coalesce(l.name,'Whole business') AS location,
  p.on_hand,p.reorder_point::numeric AS reorder_point,p.target_stock::numeric AS target_stock
