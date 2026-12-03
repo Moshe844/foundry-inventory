@@ -18,6 +18,9 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
   WHERE b.workspace_id=$1 AND EXISTS(SELECT 1 FROM locations WHERE workspace_id=$1 AND is_active<>1)
   AND b.location_id=ANY(ARRAY(SELECT id FROM locations WHERE workspace_id=$1 AND is_active<>1)) GROUP BY b.sku_id) inactive ON inactive.sku_id=total.sku_id
  WHERE EXISTS(SELECT 1 FROM eligible_policies WHERE location_id IS NULL)`;
+ // Warehouse arrays are membership sets. A full-inventory read need not sort every
+ // policy SKU before the bounded stock lookup. Retain the established join shape
+ // and scoped-query SQL; cold catalogues require one stock batch per warehouse.
  return `WITH ${selected}eligible_policies AS MATERIALIZED(
  SELECT ${skuIdsOnly?'':'p.workspace_id,'}p.sku_id,p.location_id,p.reorder_point${skuIdsOnly?'':',p.target_stock'} FROM ${policySource}
  WHERE p.workspace_id=$1 AND p.reorder_point IS NOT NULL
@@ -30,7 +33,7 @@ function source({scopeItems=false,skuIdsOnly=false,probeItems=false}={}){
  ),stock_totals AS MATERIALIZED(${totals}),
  local_stock AS MATERIALIZED(
  SELECT stock.sku_id,stock.location_id,stock.on_hand
- FROM(SELECT location_id,array_agg(sku_id ORDER BY sku_id) AS sku_ids FROM eligible_policies
+ FROM(SELECT location_id,array_agg(sku_id${scopeItems?' ORDER BY sku_id':''}) AS sku_ids FROM eligible_policies
   WHERE location_id IS NOT NULL GROUP BY location_id) sites
  CROSS JOIN LATERAL(SELECT b.sku_id,b.location_id,b.on_hand FROM balances b
   WHERE b.workspace_id=$1 AND b.location_id=sites.location_id AND b.sku_id=ANY(sites.sku_ids) OFFSET 0) stock),

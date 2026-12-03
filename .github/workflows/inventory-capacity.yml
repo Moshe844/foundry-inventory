@@ -337,7 +337,7 @@ jobs:
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'variants' }}
         run: |
           set -euo pipefail
-          node --test tests/postgres/report-card-shared-totals.test.js 2>&1 | tee output/inventory-ci/shared-report-totals.log
+          node --test tests/postgres/report-card-shared-totals.test.js tests/postgres/report-card-pages-large.test.js 2>&1 | tee output/inventory-ci/shared-report-totals.log
       - name: Generic variant grids, list filters and count approvals
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'variants' }}
         run: |
