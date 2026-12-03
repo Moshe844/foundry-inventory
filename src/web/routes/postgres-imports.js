@@ -234,7 +234,8 @@ function createPostgresImportsRouter(database,{provider=null}={}){
     const [runJob,importProgress,trackingQuestion,previewRevision,receivingReceipt]=await Promise.all([importJob(database,req.ctx.workspaceId,plan.id),progress.get(database,req.ctx.workspaceId,plan.id),
       require('../../imports/tracking-review').read(database,req.ctx.workspaceId,plan),require('../../imports/postgres-preview-revisions').latest(database,req.ctx.workspaceId,plan.id),
       database.query("SELECT result FROM stockchief_runtime.business_operations WHERE workspace_id=$1 AND kind='purchase_order.receive' AND idempotency_key=$2 AND status='COMPLETED'",[req.ctx.workspaceId,'receiving-document:'+plan.sourceHash]).then(r=>r.rows[0]?.result||null)]);
-    const approvalReview=require('../../imports/approval-review').review(plan,{trackingQuestion,previewRevision,duplicatePlans,receivingReceipt,
+    const capacityReview=await require('../../imports/postgres-capacity-review').review(database,req.ctx.workspaceId,plan,{updating:previewRevision?.active});
+    const approvalReview=require('../../imports/approval-review').review(plan,{trackingQuestion,previewRevision,duplicatePlans,receivingReceipt,capacityReview,
       missingLocationRows:missingLocation.rows.length>0,missingAccountingSetup:missingAccounting.rows.length>0,
       needsNumberAnswer:plan.fieldMappings.quantity===undefined&&!plan.transformations.confirmCatalogOnly&&mappingRows.some(row=>(plan.transformations.unmappedNumericColumns||[]).includes(row.column))});
     if(receivingReceipt)return res.page('imports/receiving-source',{title:'Recorded delivery document',nav:'purchasing',plan,rows,page,pageSize:PAGE_SIZE,receivingReceipt,
@@ -259,7 +260,7 @@ function createPostgresImportsRouter(database,{provider=null}={}){
       missingLocationRows:missingLocation.rows.length>0,
       missingLocationCount:savedSummary&&Number.isSafeInteger(savedSummary.missingLocationRows)?savedSummary.missingLocationRows:null,
       missingAccountingSetup:missingAccounting.rows.length>0,
-      locationKinds:require('../../domain/constants').LOCATION_KINDS,runJob,importProgress,trackingQuestion,previewRevision,reviewError,approvalReview,receivingOffer,
+      locationKinds:require('../../domain/constants').LOCATION_KINDS,runJob,importProgress,trackingQuestion,previewRevision,reviewError,approvalReview,receivingOffer,capacityReview,
     });
   }
   router.get('/imports/:id',asyncRoute((req,res)=>renderPreview(req,res)));

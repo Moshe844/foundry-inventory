@@ -1,0 +1,12 @@
+<section class="card section" id="import-capacity" aria-labelledby="import-capacity-title">
+ <div class="card-head"><h2 id="import-capacity-title">Will this file fit your plan?</h2><span class="badge badge--<%= capacityReview.state==='ready'?'ok':capacityReview.state==='blocked'?'danger':'muted' %>"><%= capacityReview.state==='ready'?'Fits current allowance':capacityReview.state==='blocked'?'Capacity exceeded':'Check pending' %></span></div>
+ <div class="card-body">
+ <% if(capacityReview.state==='unavailable'){ %><p role="alert"><%= capacityReview.reason %></p><p><a href="/imports/<%= plan.id %>#import-capacity">Refresh capacity check</a> · <a href="/imports/<%= plan.id %>?columns=edit#column-mapping">Recheck column mapping</a></p><% }else{ %>
+  <p>Rows are entries in your file. A product can have several SKU variants. This preview would create <strong><%= capacityReview.newProducts.toLocaleString('en-US') %> products</strong> and <strong><%= capacityReview.newSkus.toLocaleString('en-US') %> SKUs</strong>.</p>
+  <div class="table-scroll"><table class="table"><thead><tr><th>Capacity</th><th>After this import</th><th>Plan limit</th><th>Result</th></tr></thead><tbody>
+  <% capacityReview.checks.forEach(function(row){ %><tr data-capacity-meter="<%= row.meter %>" data-capacity-status="<%= row.blocked?'blocked':'fits' %>" class="<%= row.blocked?'is-warn-row':'' %>"><th scope="row"><%= row.label %><p class="hint"><%= row.perFile?row.additional.toLocaleString('en-US')+' source rows':row.current.toLocaleString('en-US')+' in your account + '+row.additional.toLocaleString('en-US')+' new' %></p></th><td><%= row.projected.toLocaleString('en-US') %></td><td><%= row.limit===null?'Unlimited':row.limit.toLocaleString('en-US') %></td><td><strong><%= row.blocked?'Exceeds allowance':'Fits' %></strong></td></tr><% }) %>
+  </tbody></table></div>
+  <% if(capacityReview.state==='blocked'){ %><p role="alert"><strong>This file cannot be approved under the current allowance.</strong> Your source and preview are saved. Review the column mapping if these product groups are not what you intended, or review the account allowance.</p><p><a href="/imports/<%= plan.id %>?columns=edit#column-mapping">Review product mapping</a> · <a href="/usage">Review account allowance</a></p><% } %>
+ <% } %>
+ </div>
+</section>

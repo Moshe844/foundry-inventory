@@ -33,6 +33,14 @@ function planRequirements(plan){
 function review(plan,evidence={}){
  const t=plan.transformations||{},requirements=planRequirements(evidence.receivingReceipt?{...plan,transformations:{...t,agentJob:43,receivingOrderId:evidence.receivingReceipt.purchaseOrderId}}:plan),extra=[];
  const add=(code,title,detail,href,action)=>extra.push({code,title,detail,href,action});
+ if(evidence.capacityReview?.state==='blocked')for(const row of evidence.capacityReview.checks.filter(row=>row.blocked)){
+  const number=value=>Number(value).toLocaleString('en-US');
+  add('capacity-'+row.meter,row.label+' exceed the current allowance',
+   row.perFile?`This file has ${number(row.additional)} rows; the current per-file allowance is ${number(row.limit)}.`:
+    `This import would add ${number(row.additional)} ${row.label.toLowerCase()} to ${number(row.current)} already in your account: ${number(row.projected)} in total, above the ${number(row.limit)} allowance.`,
+   '/usage','Review account allowance');
+ }
+ if(evidence.capacityReview?.state==='unavailable')add('capacity-check','Check the import capacity',evidence.capacityReview.reason,'#import-capacity','Review capacity check');
  if(evidence.previewRevision?.active)add('updating','Wait for the saved preview update','StockChief is recalculating your choices. You can leave and return; review the finished result before approval.','#preview-update','See preview progress');
  if(evidence.duplicatePlans?.length)add('duplicate','This file was already imported','The same completed source cannot be applied twice.','/imports/'+evidence.duplicatePlans[0].id,'See the completed import');
  if(evidence.missingAccountingSetup)add('accounting','Set up Money for the inventory value','Set the accounting currency and opening date once for this inventory.','#import-money-setup','Set up Money');
@@ -51,6 +59,7 @@ function review(plan,evidence={}){
   needsTrackingAnswer:evidence.trackingQuestion?.state==='needs_input',needsImageAnswer:requirements.some(r=>r.code==='image'),
   needsIdentity:requirements.some(r=>r.code==='identity'),needsColumns:requirements.some(r=>r.code==='columns'),needsStockIntent:requirements.some(r=>r.code==='stock-intent'),needsWorksheetScope:requirements.some(r=>r.code==='worksheets'),
   needsNumberAnswer:Boolean(evidence.needsNumberAnswer),needsLocation:Boolean(evidence.missingLocationRows),needsAccounting:Boolean(evidence.missingAccountingSetup),
+  needsCapacity:Boolean(evidence.capacityReview&&evidence.capacityReview.state!=='ready'),
   needsPartialAnswer:plan.recordsInvalid>0&&!t.allowPartialImport};
 }
 module.exports={planRequirements,review};
