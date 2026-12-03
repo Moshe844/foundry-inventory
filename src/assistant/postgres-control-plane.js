@@ -376,7 +376,8 @@ async function synthesizeReads(provider,message,executed,{completedActions=[],ca
       additionalReads:[],reason:null}}];
   }
   try{
-    const context={question:message,evidence,verifiedStatusFacts,
+    const businessClock=require('./postgres-answer-preferences').evidenceClock(evidence,preferences);
+    const context={question:message,evidence,verifiedStatusFacts,businessClock,
       completedActions,recentChanges,
       availableActions:humanActionGuidance(relevantActions(catalogue,message)),
       availableReads:registry.list('read').map((entry)=>({name:entry.name,description:entry.description}))};
@@ -393,7 +394,7 @@ async function synthesizeReads(provider,message,executed,{completedActions=[],ca
     if(answer?.supported&&provider.verifyComplete){
       for(let attempt=0;attempt<2;attempt++){
         const fit=(await provider.verifyComplete({system:ANSWER_FIT_SYSTEM,
-            prompt:JSON.stringify({question:message,evidence,verifiedStatusFacts,answer:answer.answer,
+            prompt:JSON.stringify({question:message,evidence,verifiedStatusFacts,businessClock,answer:answer.answer,
               usedSteps:answer.usedSteps,completedActions}),schema:ANSWER_FIT_SCHEMA,
             schemaName:'stockchief_capability_answer_fit',maxOutputTokens:500})).data;
         if(fit?.grounded===true&&fit.reason==='')break;

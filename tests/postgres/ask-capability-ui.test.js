@@ -16,6 +16,54 @@ function csrf(html){return /name="_csrf" value="([^"]+)"/.exec(html)?.[1];}
 function step(capability,args={}){return {capability,arguments:Object.entries(args).map(([name,value])=>({name,value:String(value)})),
   dependsOn:[],continuesPending:false};}
 
+test('a compound stock question obtains valuation after a counts-only plan, while simple counts stay direct',
+  {timeout:120000},async(context)=>{
+    const cluster=await startCluster();
+    const database=openPostgres(cluster.connectionString,{applicationName:'stockchief-summary-read-repair'});
+    await migratePostgres(database);
+    const schemas=[];
+    const question='How many units do we have in total, and what is their recorded stock value? Use the saved records and show the evidence.';
+    const provider={name:'anthropic',model:PRICED_MODEL,async complete(input){
+      schemas.push(input.schemaName);
+      if(input.schemaName==='stockchief_capability_plan')return {data:{steps:[step('read.inventory_summary')],
+        clarifyingQuestion:''},usage:pricedUsage()};
+      assert.equal(input.schemaName,'stockchief_capability_answer');
+      const payload=JSON.parse(input.prompt),evidence=payload.evidence;
+      assert.equal(payload.question,question);
+      assert.equal(evidence[0].rows[0].onHand,5);
+      if(evidence.length===1)return {data:{answer:'The count alone does not establish book value.',
+        supported:false,usedSteps:[],additionalReads:['read.inventory_valuation']},usage:pricedUsage()};
+      assert.equal(evidence[1].capability,'read.inventory_valuation');
+      assert.equal(evidence[1].rows[0].inventoryBookCostMinor,875);
+      return {data:{answer:'You have 5 units on hand with a recorded stock value of $8.75.',
+        supported:true,usedSteps:[0,1],additionalReads:[]},usage:pricedUsage()};
+    }};
+    const app=createPostgresApp({database,env:'test',sessionSecret:'summary-repair-secret',aiProvider:provider});
+    context.after(async()=>{await app.locals.sessionStore.close();await database.close();cluster.stop();});
+    const agent=request.agent(app),registration=await agent.get('/register');
+    await agent.post('/register').type('form').send({_csrf:csrf(registration.text),name:'Owner',
+      businessName:'Summary Repair',email:'summary-repair@example.test',password:'password-for-testing'});
+    await require('../helpers/postgres-model-fixture').fundAllWorkspaces(database);
+    const owner=(await database.query(`SELECT w.id AS workspace_id,u.id AS actor_id FROM workspaces w
+      JOIN users u ON u.workspace_id=w.id WHERE w.name='Summary Repair'`)).rows[0];
+    const ctx={workspaceId:owner.workspace_id,actorId:owner.actor_id};
+    const place=await locations.createLocation(database,ctx,{name:'Synthetic store',kind:'warehouse'});
+    const item=await catalog.createItem(database,ctx,{name:'Synthetic stock',trackingMode:'quantity',purchaseCost:'1.75'});
+    await database.transaction(client=>require('../../src/accounting/postgres-stock-receipt').receiveInTransaction(client,ctx,
+      {skuId:item.skuIds[0],locationId:place.id,quantity:5,idempotencyKey:'summary-repair-opening',reference:'SYNTHETIC'}));
+    const page=await agent.get('/ask');
+    await agent.post('/ask').type('form').send({_csrf:csrf(page.text),message:'How many units do we have in total?'});
+    assert.match((await agent.get('/ask')).text,/5 units on hand/);
+    assert.deepEqual(schemas,[],'a simple unit count must not require a model');
+    const sent=await agent.post('/ask').type('form').send({_csrf:csrf(page.text),message:question});
+    assert.equal(sent.status,303);
+    const rendered=(await agent.get('/ask')).text;
+    assert.ok(rendered.includes('5 units on hand with a recorded stock value of $8.75'),
+      'the visible answer must include both requested measurements');
+    assert.deepEqual(schemas,['stockchief_capability_plan','stockchief_capability_answer','stockchief_capability_answer']);
+    assert.equal(Number((await database.query('SELECT sum(on_hand) AS units FROM balances WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].units),5);
+  });
+
 test('Ask re-reads a registered source when the first read cannot answer the owner',
   {timeout:120000},async(context)=>{
     const cluster=await startCluster();

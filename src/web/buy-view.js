@@ -211,10 +211,10 @@ const EVENT_WORDS = { created: 'Draft created', approved: 'Approved', ordered: '
   received: 'Delivery received', cancelled: 'Cancelled', draft_reference_revised: 'Reference changed', priced: 'Prices added',
   inbound_freight_date_updated: 'Expected date moved with its shipment', inbound_freight_date_undone: 'Shipment date change undone' };
 
-function dateTime(value) {
+function dateTime(value, timeZone = 'UTC') {
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return '';
-  return at.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return at.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
 }
 
 /*
@@ -222,25 +222,26 @@ function dateTime(value) {
  * next step, and the money in four numbers. Everything is read from the page
  * data the route already builds.
  */
-async function purchaseOrderView(database, workspaceId, page, can, today = isoDay(new Date())) {
+async function purchaseOrderView(database, workspaceId, page, can, today = isoDay(new Date()), timeZone = 'UTC') {
+  const day = value => shortDay(value, timeZone);
   const { order, receipts, supplierBills, billSummary, supplier } = page;
   const skuIds = order.lines.map((line) => line.sku_id).filter(Boolean);
   const stockRows = skuIds.length ? (await database.query(`SELECT sku_id,COALESCE(SUM(on_hand),0)::numeric AS on_hand FROM balances
     WHERE workspace_id=$1 AND sku_id=ANY($2::text[]) GROUP BY sku_id`, [workspaceId, skuIds])).rows : [];
   const stock = new Map(stockRows.map((row) => [row.sku_id, Number(row.on_hand)]));
   const events = [...page.events].reverse();
-  const at = (type) => { const hit = events.find((event) => event.event === type); return hit ? shortDay(hit.created_at) : null; };
+  const at = (type) => { const hit = events.find((event) => event.event === type); return hit ? day(hit.created_at) : null; };
   const status = order.status;
   const draft = ['DRAFT', 'AWAITING_APPROVAL'].includes(status);
   const cancelled = status === 'CANCELLED';
   const billed = billSummary.approvedTotalMinor;
   const openBills = supplierBills.filter((bill) => ['OPEN', 'PARTIALLY_PAID'].includes(bill.status));
   const unbilled = order.lines.some((line) => line.quantityUnbilledUnits > 0);
-  const lastReceipt = receipts.length ? shortDay(receipts[receipts.length - 1].receivedAt) : null;
+  const lastReceipt = receipts.length ? day(receipts[receipts.length - 1].receivedAt) : null;
   const orderTotalMinor = Math.round(Number(order.subtotal || 0) * 100);
 
   const steps = [
-    { key: 'draft', label: 'Draft', note: shortDay(order.createdAt) || 'Started', done: true },
+    { key: 'draft', label: 'Draft', note: day(order.createdAt) || 'Started', done: true },
     { key: 'approve', label: 'Approve', note: at('approved') || (draft ? 'You' : '—'), done: !draft },
     { key: 'sent', label: 'Sent', note: at('ordered') || at('placed') || 'to supplier', done: ['ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(status) },
     { key: 'received', label: 'Received', note: `${order.receivedUnits} / ${order.orderedUnits}${lastReceipt && order.receivedUnits ? ' · ' + lastReceipt : ''}`, done: order.orderedUnits > 0 && order.outstandingUnits === 0 },
@@ -269,7 +270,7 @@ async function purchaseOrderView(database, workspaceId, page, can, today = isoDa
     supplier: supplier ? { id: supplier.id, name: supplier.name, initials: initials(supplier.name), contactName: supplier.contact_name, email: supplier.email,
       phone: supplier.phone, leadDays: supplier.default_lead_time_days, terms: supplier.payment_terms } : { name: order.supplierName, initials: initials(order.supplierName) },
     history: events.map((event) => ({ text: EVENT_WORDS[event.event] || String(event.event).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()),
-      when: dateTime(event.created_at), done: true })),
+      when: dateTime(event.created_at, timeZone), done: true })),
     late: Boolean(order.expectedDate && order.expectedDate < today && order.outstandingUnits > 0 && !draft && !cancelled),
   };
 }
@@ -429,10 +430,10 @@ async function supplierReturnsList(database, workspaceId, rows, query = {}) {
   return { tab, q, counts, rows: shown, sources: sources.rows.map((row) => ({ id: row.id, number: row.po_number, supplierName: row.supplier_name, received: Number(row.received) })) };
 }
 
-function supplierReturnSteps(r) {
+function supplierReturnSteps(r, timeZone = 'UTC') {
   const order = ['REQUESTED', 'AUTHORIZED', 'AWAITING_CREDIT', 'RECONCILED'];
   const at = r.status === 'CREDIT_MISMATCH' ? 3 : order.indexOf(r.status);
-  const day = (value) => (value ? shortDay(value) : '');
+  const day = (value) => (value ? shortDay(value, timeZone) : '');
   return [
     { label: 'Requested', note: day(r.created_at), done: at >= 0 },
     { label: 'Approved', note: day(r.authorized_at) || (at < 1 ? 'by supplier' : ''), done: at >= 1 },

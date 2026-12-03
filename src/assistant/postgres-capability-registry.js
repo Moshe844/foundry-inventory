@@ -369,7 +369,9 @@ for(const [view,description] of Object.entries(READS))add(`read.${view}`,descrip
       'Use a supported period from the supplied schema; order, payment and posting dates are distinct.',
       ...(['inventory_positions','inventory_valuation','inventory_cost_movements','purchase_costs','prices'].includes(view)
       ?{search:'Optional literal name or code filter. Omit it to inspect all records and resolve spelling, pluralization, or location comparisons. Empty filtered results are not proof that an entity is absent.'}:{})},
-    answerMode:['general_knowledge','business_analysis','inventory_summary'].includes(view)?'executor':'evidence'});
+    // Summaries contain counts, not every measurement in a compound question.
+    // Evidence synthesis can request valuation; simple counts stay direct.
+    answerMode:['general_knowledge','business_analysis'].includes(view)?'executor':'evidence'});
 add('read.custody','Read the latest 100 rental and consignment agreement headers. Pass an exact recordReference to read that agreement and 50 product lines, following extent.nextOffset with offset. Read booking capacity, expected-return dependencies and bounded recurring billing terms and invoices on the exact agreement. Due dates never prove a physical return.',['recordReference','offset'],'read',permissions.VIEW,'none',(_service,db,ctx,_text,args)=>require('../custody/ask-contracts').read(db,ctx,args),async(_service,_db,_ctx,result)=>Boolean(result&&Array.isArray(result.rows)),{view:'custody',recordKind:'custody_agreement',answerMode:'evidence',commercialCapability:'inventory.core'});
 add('read.unit_conversion','Convert an exact product quantity from a measured unit or a saved supplier pack into its stocking unit. Report any stock precision conflict.',
   ['sku','unitQuantity','fromUnit','supplier'],'read',permissions.VIEW,'none',
