@@ -84,8 +84,9 @@ test('real Chromium previews, approves, imports and reconciles PostgreSQL invent
     await page.reload();
     assert.equal((await imports.get(database,identity.workspace_id,supplierPlanId)).transformations.dataset,undefined,
       'Viewing a legacy preview must not mutate its interpretation or approval');
-    await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Approve and import 2 rows'}).click()]);
-    assert.match(await page.locator('main').innerText(),/preview changed|supplier directory.*classify/i);
+    assert.match(await page.locator('#import-capacity').innerText(),/Recheck the saved column mapping before approving this older preview/);
+    assert.equal(await page.locator('form[action$="/approve"],form[action$="/approve-and-run"]').count(),0);
+    await assert.rejects(imports.approve(database,{workspaceId:identity.workspace_id,actorId:identity.actor_id},supplierPlanId,'legacy-inventory-preview'),/supplier directory.*classify/i);
     assert.equal((await imports.get(database,identity.workspace_id,supplierPlanId)).approvalStatus,'AWAITING_APPROVAL');
     if(!await page.locator('#column-mapping select').first().isVisible()) await page.getByText('Something wrong? Change how a column was read').click();
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save column mapping and recheck rows'}).click()]);
