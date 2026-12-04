@@ -1,6 +1,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),grouping=require('../../src/imports/product-grouping');
 const parsed=(code,name='One family',extra={})=>({code,name,unitLabel:'unit',trackingMode:'quantity',variants:[],description:null,sourceFacts:{Category:'QA'},...extra});
+test('flat-source grouping does not add questions to image, document or workbook-contract review',()=>{
+ const available=require('../../src/imports/postgres-capacity-review').groupingAvailable,base={fieldMappings:{code:0,name:1},transformations:{}};
+ for(const sourceKind of ['csv','xlsx','paste'])assert.equal(available({...base,sourceKind}),true);
+ for(const sourceKind of ['image','pdf'])assert.equal(available({...base,sourceKind}),false);
+ for(const transformations of [{workbook:{version:1}},{visualSource:true},{handwriting:{purpose:'inventory'}},{variantColumns:[{index:2}]}])assert.equal(available({...base,transformations}),false);
+ assert.equal(available({...base,fieldMappings:{...base.fieldMappings,variant1:2}}),false);
+});
 test('explicit product grouping keeps SKU identity, saved parents and real option variants intact',()=>{
  grouping.validate(undefined,{});grouping.validate('sku',{});grouping.validate('name',{name:0,code:1});
  for(const mode of [null,'auto','product'])assert.throws(()=>grouping.validate(mode,{name:0,code:1}));

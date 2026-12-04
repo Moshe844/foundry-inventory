@@ -4,6 +4,11 @@ const entitlements=require('../commercial/entitlements');
 const identities=require('./postgres-execution-identities');
 const fields=require('./fields'),{codeKey}=require('../domain/catalog-identity');
 const caches=new WeakMap(),MAX_ENTRIES=128,TTL_MS=300000;
+function groupingAvailable(plan){
+ const m=plan.fieldMappings||{},t=plan.transformations||{};
+ return m.name!==undefined&&m.code!==undefined&&!t.workbook&&!t.visualSource&&!t.handwriting&&
+  !['image','pdf'].includes(plan.sourceKind)&&!t.variantColumns?.length&&!fields.VARIANT_FIELDS.some(f=>m[f]!==undefined);
+}
 
 // Only the frozen source counts are cached. Current account usage, grants and
 // plan limits are read on every review, and approval retains its own checks.
@@ -18,7 +23,7 @@ async function sourceCounts(database,workspaceId,plan){
    WHERE workspace_id=$1 AND id=$2 AND integrity_hash=$3`,[workspaceId,plan.id,plan.integrityHash])).rows[0];
   if(saved?.execution_identity_hash!==plan.integrityHash)return null;
   const counts=await identities.counts(client,{workspaceId},plan),m=plan.fieldMappings,t=plan.transformations||{};
-  const available=m.name!==undefined&&m.code!==undefined&&!t.variantColumns?.length&&!fields.VARIANT_FIELDS.some(f=>m[f]!==undefined);
+  const available=groupingAvailable(plan);
   const grouping={available,mode:t.productGrouping||null,choiceRequired:false,productsIfNamed:null};
   // The prospective count is exact only for a complete, all-new flat source
   // without separate tracking/unit definitions. Other sources can still make
@@ -61,4 +66,4 @@ async function review(database,workspaceId,plan,{updating=false}={}){
  }
  return {state:checks.some(row=>row.blocked)?'blocked':'ready',checks,newProducts:Number(counts.products),newSkus:Number(counts.skus),grouping:counts.grouping};
 }
-module.exports={review,check};
+module.exports={review,check,groupingAvailable};
