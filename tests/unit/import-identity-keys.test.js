@@ -34,3 +34,4 @@ test('writing identities without the import-wide keyer is refused',async()=>{
  const {insertPage}=require('../../src/imports/postgres-execution-identities');
  await assert.rejects(insertPage({query:async()=>({rows:[]})},{workspaceId:'w'},{id:'p'},[],{productKey:()=>'',variantKey:()=>''}),TypeError);
 });
+

@@ -48,7 +48,7 @@ async function main(){
   approvedTimingOverageMs:approvedOverageMs,acceptedStockTargetMs:60000+approvedOverageMs,
   stockWithinAcceptedTarget:acceptedStockTime(copy.stockImportMs,approvedOverageMs),
   sameMachine:true,exactSameSources:true,integrityPassed:true,hostedCertification:false,diagnosticsEnabled:process.env.STOCKCHIEF_COPY_DIAGNOSTICS==='1',
-  ...(process.env.STOCKCHIEF_COPY_REFERENCE==='1'?{referenceCommit:'6f578146aefd1d6746eb25560ea264ef116af580',referenceFiles:['src/domain/exact-quantity.js','src/imports/postgres-service.js']}:{} )};
+  ...(process.env.STOCKCHIEF_COPY_REFERENCE==='1'?{referenceCommit:'6f578146aefd1d6746eb25560ea264ef116af580',referenceFiles:['src/domain/exact-quantity.js','src/imports/postgres-service.js','src/imports/postgres-execution-identities.js']}:{} )};
  fs.writeFileSync(path.join(directory,'comparison.json'),JSON.stringify(result,null,2)+'\n');
  console.log('COPY_COMPARISON '+JSON.stringify(result));
  if(process.env.STOCKCHIEF_COPY_REQUIRE_60S==='1'&&!result.stockWithinAcceptedTarget)throw new Error('The 150,000-row COPY workload took '+copy.stockImportMs+' ms; the accepted '+result.acceptedStockTargetMs+' ms budget (60,000 ms target plus '+approvedOverageMs+' ms approved tolerance) is not met.');

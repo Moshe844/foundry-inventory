@@ -27,6 +27,8 @@ test('preview identity keys follow the source across batches, survive revision a
  assert.deepEqual(order.slice(0,400),[...order.slice(0,400)].sort(),'keys rise with the file, so the identity indexes fill in order');
  plan=await imports.revise(db,ctx,plan.id,{expectedHash:plan.integrityHash,importMode:'add'});
  assert.deepEqual(await identities(),before,'a revision computes the same keys and rewrites nothing');
+ // A missing execution cache must restage the entire import with one keyer.
+ await db.query('UPDATE import_plans SET execution_identity_hash=NULL WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,plan.id]);
  await imports.approve(db,ctx,plan.id,plan.integrityHash);const result=await imports.execute(db,ctx,plan.id);assert(result.verified);
  assert.equal(result.itemsCreated,400);assert.equal(result.skusCreated,1201);
  const firstProduct=(await db.query(`SELECT count(*)::int skus,count(DISTINCT s.item_id)::int products FROM skus s WHERE s.workspace_id=$1 AND s.code LIKE 'KEY-0-%'`,[ctx.workspaceId])).rows[0];
@@ -34,3 +36,18 @@ test('preview identity keys follow the source across batches, survive revision a
  const crossingProducts=(await db.query(`SELECT count(DISTINCT s.item_id)::int products FROM skus s WHERE s.workspace_id=$1 AND s.code LIKE 'KEY-166-%'`,[ctx.workspaceId])).rows[0];
  assert.equal(crossingProducts.products,1);
 });
+
+test('legacy full-hash previews execute with frozen keys after deployment and replay without another stock effect',{timeout:180000},async t=>{
+ const f=await require('../helpers/postgres-shipping-fixture').fixture(t),{db,ctx}=f,imports=require('../../src/imports/postgres-service'),{hash}=require('../../src/imports/postgres-execution-identities');
+ const text='Product,SKU,Option1 Name,Option1 Value,Quantity,Unit cost\nLegacy cap,LEG-CAP-S,Size,S,1,2\nLegacy cap,LEG-CAP-M,Size,M,1,2\nLegacy hat,LEG-HAT-S,Size,S,1,2\nLegacy hat,LEG-HAT-M,Size,M,1,2';
+ const plan=await imports.analyse(db,ctx,{text,filename:'legacy-preview.csv',allowModel:false,importMode:'add',defaultLocationId:f.location.id});
+ const rows=(await db.query('SELECT id,parsed FROM import_rows WHERE workspace_id=$1 AND import_id=$2 ORDER BY row_number',[ctx.workspaceId,plan.id])).rows;
+ for(const row of rows){const p=typeof row.parsed==='string'?JSON.parse(row.parsed):row.parsed;assert(p.variants.length>0);const legacy=hash(`variants:${p.name.toLowerCase()}:${p.trackingMode}`);await db.query('UPDATE import_execution_identities SET product_key=$3 WHERE workspace_id=$1 AND row_id=$2',[ctx.workspaceId,row.id,legacy]);}
+ const before=(await db.query('SELECT product_key FROM import_execution_identities WHERE workspace_id=$1 AND import_id=$2',[ctx.workspaceId,plan.id])).rows;
+ assert(before.every(row=>/^[0-9a-f]{64}$/.test(row.product_key)));assert.equal(new Set(before.map(row=>row.product_key)).size,2);
+ await imports.approve(db,ctx,plan.id,plan.integrityHash);const result=await imports.execute(db,ctx,plan.id);
+ assert.equal(result.verified,true);assert.equal(result.itemsCreated,2);assert.equal(result.skusCreated,4);assert.equal(result.units,4);
+ const totals=async()=>(await db.query("SELECT sum(b.on_hand)::int units,sum(c.total_cost_minor)::int cost FROM balances b JOIN skus s ON s.id=b.sku_id AND s.workspace_id=b.workspace_id JOIN accounting_inventory_cost_balances c ON c.workspace_id=b.workspace_id AND c.sku_id=b.sku_id AND c.location_id=b.location_id WHERE b.workspace_id=$1 AND s.code LIKE 'LEG-%'",[ctx.workspaceId])).rows[0];
+ assert.deepEqual(await totals(),{units:4,cost:800});assert.equal((await imports.execute(db,ctx,plan.id)).duplicate,true);assert.deepEqual(await totals(),{units:4,cost:800});
+});
+
