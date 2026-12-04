@@ -23,7 +23,7 @@ async function sourceCounts(database,workspaceId,plan){
   // The prospective count is exact only for a complete, all-new flat source
   // without separate tracking/unit definitions. Other sources can still make
   // an explicit choice, then use the canonical revalidated identities.
-  if(available&&!t.productGrouping&&Number(counts.updated)===0&&!plan.recordsInvalid&&
+  if(available&&!t.productGrouping&&Number(counts.updated)===0&&!plan.recordsInvalid&&plan.recordsValid===plan.recordsDetected&&
     ['unitLabel','serial','lotCode','serialTracked','lotTracked'].every(f=>m[f]===undefined)){
    const scratch=require('./validation-scratch').create(),names=scratch.map('name-count');let total=0,lastRow=0,lastId='';
    try{for(;;){const page=(await client.query(`SELECT id,row_number,raw::jsonb->>$3::int name FROM import_rows

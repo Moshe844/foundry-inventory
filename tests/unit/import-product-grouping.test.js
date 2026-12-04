@@ -11,6 +11,7 @@ test('explicit product grouping keeps SKU identity, saved parents and real optio
  assert.notEqual(grouping.key(a),grouping.key(parsed('OTHER','One family',{unitLabel:'box'})));
  assert.notEqual(grouping.key(a),grouping.key(parsed('OTHER','One family',{trackingMode:'serial'})));
  grouping.apply(parsed('SKU-1','Different family'),state,problems);assert.equal(problems.at(-1).code,'conflicting_product_group');
+ const missing=[];grouping.apply(parsed(null),{},missing);assert.equal(missing[0].code,'invalid_identity');
 });
 test('cross-page shared-detail checks use the bounded scratch store without losing conflicts',()=>{
  const scratch=require('../../src/imports/validation-scratch').create();

@@ -9,6 +9,7 @@ function validate(mode,mappings){
 function key(parsed){return JSON.stringify([codeKey(parsed.name),parsed.trackingMode,codeKey(parsed.unitLabel)]);}
 function apply(parsed,state,problems){
  if(parsed.existingSkuId||parsed.variants.length)return;
+ if(!parsed.code){problems.push({code:'invalid_identity',message:'Every row grouped by product name needs its exact SKU code. Supply the missing SKU before importing.'});return;}
  parsed.productGrouping='name';
  // These are product-level properties. Different SKU prices, barcodes and
  // stock locations remain separate; conflicting shared details need review.

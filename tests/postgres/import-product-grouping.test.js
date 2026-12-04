@@ -16,6 +16,9 @@ test('explicit flat-name grouping saves three products / nine exact SKUs and pre
  await browser.post('/imports/'+plan.id+'/approve-and-run').type('form').send({_csrf:f.csrf(page.text),integrityHash:plan.integrityHash}).expect(400);
  await assert.rejects(imports.revise(db,ctx,plan.id,{expectedHash:'stale',productGrouping:'name'}),/preview changed/);
  await assert.rejects(imports.revise(db,ctx,plan.id,{expectedHash:plan.integrityHash,productGrouping:'guess'}),/Choose how/);
+ const beforeChoice=plan.integrityHash;plan=await imports.revise(db,ctx,plan.id,{expectedHash:plan.integrityHash,productGrouping:'sku'});
+ assert.notEqual(plan.integrityHash,beforeChoice,'The explicit choice is part of the reviewed integrity hash');
+ const separate=await capacity.review(db,ctx.workspaceId,plan);assert.equal(separate.newProducts,9);assert.equal(separate.grouping.choiceRequired,false,'The choice cannot reuse the undecided cache');
  await browser.post('/imports/'+plan.id+'/revise').type('form').send({_csrf:f.csrf(page.text),integrityHash:plan.integrityHash,productGrouping:'name'}).expect(303);
  const originalHash=plan.integrityHash;plan=await imports.get(db,ctx.workspaceId,plan.id);assert.notEqual(plan.integrityHash,originalHash);
  assert.equal(plan.transformations.productGrouping,'name');assert.equal(plan.approvalStatus,'AWAITING_APPROVAL');

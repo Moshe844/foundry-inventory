@@ -371,6 +371,7 @@ function integrityStream(plan) {
   const metadata={sourceHash:plan.sourceHash,detectedType:plan.detectedType,fieldMappings:plan.fieldMappings,
     ...(plan.transformations?.allowPartialImport?{allowPartialImport:true}:{}),
     ...(plan.transformations?.importMode?{importMode:plan.transformations.importMode}:{}),
+    ...(plan.transformations?.productGrouping!==undefined?{productGrouping:plan.transformations.productGrouping}:{}),
     ...(plan.transformations?.workbook?{workbook:plan.transformations.workbook}:{}),
     ...(plan.transformations?.worksheetScope?{worksheetScope:plan.transformations.worksheetScope}:{}),
     ...(plan.transformations?.trackingReview?{trackingReview:plan.transformations.trackingReview}:{}),
