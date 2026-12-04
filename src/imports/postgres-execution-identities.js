@@ -21,20 +21,45 @@ function ordinaryStock(row){const p=row.parsed,created=!p.existingSkuId&&!p.exis
  &&lanePositive(p.quantity)&&Number.isSafeInteger(p.unitCostMinor)&&p.unitCostMinor>0
  &&(p.sellingPriceMinor===null||created)&&(!p.barcode||created)&&!p.supplierName&&!p.serial&&!p.catalogueUpdate
  &&(created||Object.keys(p.reorder||{}).length===0&&!p.sourceFacts?.Category));}
+// A product's key starts with the source row that first names it ('r' and the
+// zero-padded row number), followed by 16 hex characters of the product text's
+// SHA-256. Five of this table's indexes start with the product key. A whole
+// SHA-256 sent every new row to a random page of all five, and with a large
+// file each insert read and rewrote pages that had already left memory: a
+// 300,000-row preview spent about 100 s here, slower with every batch. Keys
+// that follow the file fill those indexes in order and are half as long.
+// Equal product text still gets one key, so grouping is unchanged; a row that
+// starts naming another product (an existing SKU, say) gets another key. The
+// hash also tells apart two products first named by one source row.
+// Every writer passes the same identity rows in source-row order (the preview,
+// a revision and stage all do), so all of them compute the same keys. One
+// keyer must therefore cover a whole import: a key from a later page alone
+// would split a product that spans pages. `store` is a Map, or a scratch map
+// for large sources.
+function keyer(store=new Map()){
+ let lastText=null,lastKey=null;
+ return {product(text,rowNumber){
+  if(text===lastText)return lastKey;
+  let key=store.get(text);
+  if(key===undefined){key='r'+String(Number(rowNumber)).padStart(12,'0')+'-'+hash(text).slice(0,16);store.set(text,key);}
+  lastText=text;lastKey=key;return key;
+ }};
+}
 async function stage(client,ctx,plan,deps,onProgress){
  const existing=(await client.query('SELECT execution_identity_hash FROM import_plans WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,plan.id])).rows[0];
  if(existing?.execution_identity_hash===plan.integrityHash)return;
  await client.query('DELETE FROM import_execution_identities WHERE workspace_id=$1 AND import_id=$2',[ctx.workspaceId,plan.id]);
- let count=0;
+ let count=0;const keys=deps.keys||keyer();
  for await(const page of rows.executionPages(client,ctx.workspaceId,plan.id,{includeImported:true})){
-  await insertPage(client,ctx,plan,page,deps);
+  await insertPage(client,ctx,plan,page,{...deps,keys});
   count+=page.length;await onProgress?.(count);
  }
  if(count!==plan.recordsValid)throw new ValidationError('The frozen approved row count changed.');
  await mark(client,ctx,plan);
 }
 async function insertPage(client,ctx,plan,page,deps,{replace=false}={}){
- const values=page.filter(r=>!r.status||['VALID','NEEDS_REVIEW','IMPORTED'].includes(r.status)).map(r=>({row_id:r.id,row_number:r.rowNumber,product_key:hash(deps.productKey(r.parsed)),variant_key:hash(deps.variantKey(r.parsed)),existing_sku_id:r.parsed.existingSkuId||null,existing_item_id:r.parsed.existingItemId||null,selling_price_minor:r.parsed.sellingPriceMinor??null,currency:r.parsed.currency||null,catalogue_update:r.parsed.catalogueUpdate||null,source_category:r.parsed.sourceFacts?.Category||'',parallel_stock:ordinaryStock(r)}));
+ if(!deps.keys)throw new TypeError('Execution identities need the import-wide product keyer.');
+ const values=page.filter(r=>!r.status||['VALID','NEEDS_REVIEW','IMPORTED'].includes(r.status)).map(r=>({row_id:r.id,row_number:r.rowNumber,product_key:deps.keys.product(deps.productKey(r.parsed),r.rowNumber),variant_key:hash(deps.variantKey(r.parsed)),existing_sku_id:r.parsed.existingSkuId||null,existing_item_id:r.parsed.existingItemId||null,selling_price_minor:r.parsed.sellingPriceMinor??null,currency:r.parsed.currency||null,catalogue_update:r.parsed.catalogueUpdate||null,source_category:r.parsed.sourceFacts?.Category||'',parallel_stock:ordinaryStock(r)}));
  if(replace){const valid=new Set(values.map(v=>v.row_id)),removed=page.filter(r=>!valid.has(r.id)).map(r=>r.id);
   if(removed.length)await client.query('DELETE FROM import_execution_identities WHERE workspace_id=$1 AND import_id=$2 AND row_id=ANY($3::text[])',[ctx.workspaceId,plan.id,removed]);}
  if(!values.length)return;
@@ -66,4 +91,4 @@ async function hydrate(client,ctx,plan,page,checkpoint){
   if(p.proposedLocationName){p.locationId=checkpoint.locations?.[p.proposedLocationName];if(!p.locationId)throw new ValidationError('A prepared source location is missing.');}}
  return page;
 }
-module.exports={stage,counts,hydrate,hash,insertPage,mark};
+module.exports={stage,counts,hydrate,hash,insertPage,mark,keyer};
