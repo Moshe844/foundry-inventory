@@ -344,19 +344,25 @@ function createPostgresImportsRouter(database,{provider=null}={}){
         confirmCatalogOnly:Object.hasOwn(req.body,'confirmCatalogOnly')?req.body.confirmCatalogOnly==='yes':undefined,
         confirmWorksheetScope:Object.hasOwn(req.body,'confirmWorksheetScope')?req.body.confirmWorksheetScope==='yes':undefined,
         importMode:Object.hasOwn(req.body,'importMode')?req.body.importMode:undefined,
+        productGrouping:Object.hasOwn(req.body,'productGrouping')?req.body.productGrouping:undefined,
         allowPartialImport:Object.hasOwn(req.body,'allowPartialImport')?req.body.allowPartialImport==='yes':undefined});
       req.flash('success',revision.queued?'Preview update saved. You can leave this page and return to its progress. No stock or value is being imported.':revision.plan.revisionUnchanged?'Those tracking choices are already in effect. No recalculation was needed. Missing serial or lot identifiers still need to be supplied before import.':'Preview corrected and recalculated. Review all rows again before approving.');
     }catch(error){if(!(error instanceof ValidationError))throw error;res.status(error.status||400);return renderPreview(req,res,{reviewError:error.message});}
     return res.redirect(303,`/imports/${req.params.id}`);
   }));
+  async function assertProductGrouping(req){
+    const plan=await imports.get(database,req.ctx.workspaceId,req.params.id);
+    const capacity=await require('../../imports/postgres-capacity-review').review(database,req.ctx.workspaceId,plan);
+    if(capacity?.grouping?.choiceRequired)throw new ValidationError('Choose how SKUs with the same product name are grouped, then review the recalculated preview before approving.');
+  }
   router.post('/imports/:id/approve-and-run',asyncRoute(async(req,res)=>{
-    try{const result=await imports.approveAndQueue(database,req.ctx,req.params.id,trimOrNull(req.body.integrityHash));
+    try{await assertProductGrouping(req);const result=await imports.approveAndQueue(database,req.ctx,req.params.id,trimOrNull(req.body.integrityHash));
       req.flash('success',result.created?'Approved and queued. You can leave this page and return to the saved progress.':'This approved import is already queued or completed.');
     }catch(error){if(!(error instanceof ValidationError))throw error;res.status(error.status||400);return renderPreview(req,res,{reviewError:error.message});}
     return res.redirect(303,'/imports/'+req.params.id);
   }));
   router.post('/imports/:id/approve',asyncRoute(async(req,res)=>{
-    try {await imports.approve(database,req.ctx,req.params.id,trimOrNull(req.body.integrityHash));
+    try {await assertProductGrouping(req);await imports.approve(database,req.ctx,req.params.id,trimOrNull(req.body.integrityHash));
       req.flash('success','Preview approved. Nothing has been created yet.');}
     catch(error){if(!(error instanceof ValidationError))throw error;res.status(error.status||400);return renderPreview(req,res,{reviewError:error.message});}
     return res.redirect(303,`/imports/${req.params.id}`);

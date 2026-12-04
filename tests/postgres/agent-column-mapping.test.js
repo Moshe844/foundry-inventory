@@ -34,7 +34,7 @@ test('import columns are mapped on their own on Growth and above, confirmed by a
   assert.equal(starter.transformations.columnReview.state,'confirm');
   assert.deepEqual(starter.fieldMappings,{name:0,code:1,unitCost:2});
   const blocked=await browser.get('/imports/'+starter.id).expect(200);
-  assert.match(blocked.text,/Are these columns read right\?/);assert.match(blocked.text,/On Starter you confirm the columns/);assert.match(blocked.text,/Approving the import also confirms them/);
+  assert.match(blocked.text,/Column meanings/);for(const index of [0,1,2])assert.match(blocked.text,new RegExp('name="column_'+index+'"'));assert.match(blocked.text,/Save column choices and recheck/);assert.match(blocked.text,/On Starter you confirm the columns/);assert.match(blocked.text,/approving the import also confirms them/);
   const correctionLink=blocked.text.match(/<a\b[^>]*>Change column mapping<\/a>/)?.[0];
   assert(correctionLink);assert(correctionLink.includes('href="/imports/'+starter.id+'?columns=edit#column-mapping"'));
   assert.doesNotMatch(blocked.text,/<details id="column-mapping"[^>]*\bopen\b/);
@@ -87,7 +87,7 @@ test('import columns are mapped on their own on Growth and above, confirmed by a
   assert.equal(await audits('Import columns confirmed'),3);
   const unknown=await read('Product,SKU,Unit cost,Buyer\nWidget,UNK-A,7.50,Dana\nGadget,UNK-B,3.00,Lee');
   const asking=await browser.get('/imports/'+unknown.id).expect(200);
-  assert.match(asking.text,/What do these columns hold\?/);assert.match(asking.text,/StockChief does not know what this column holds/);assert.match(asking.text,/name="column_3"/);
+  assert.match(asking.text,/Column meanings/);assert.match(asking.text,/StockChief does not know what this column holds/);assert.match(asking.text,/name="column_3"/);
   await browser.post('/imports/'+unknown.id+'/columns').type('form').send({_csrf:f.csrf(asking.text),integrityHash:unknown.integrityHash,column_3:'notes'}).expect(303);
   const answered=await imports.get(db,ctx.workspaceId,unknown.id);
   assert.equal(answered.fieldMappings.notes,3);assert.equal(answered.transformations.columnReview.state,'confirmed');

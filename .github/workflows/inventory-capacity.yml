@@ -80,7 +80,7 @@ jobs:
           mkdir -p output/inventory-ci
       - name: Reviewed product removal and device Excel uploads
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
-        run: node --test --test-concurrency=1 tests/unit/document-file-picker.test.js tests/unit/import-capacity-review.test.js tests/postgres/import-capacity-preview.test.js tests/postgres/bulk-product-removal.test.js tests/postgres/device-file-upload.test.js tests/postgres/adversarial-cleanup.test.js tests/postgres/agent-column-mapping.test.js
+        run: node --test --test-concurrency=1 tests/unit/document-file-picker.test.js tests/unit/import-capacity-review.test.js tests/unit/import-product-grouping.test.js tests/postgres/import-capacity-preview.test.js tests/postgres/import-product-grouping.test.js tests/postgres/bulk-product-removal.test.js tests/postgres/device-file-upload.test.js tests/postgres/adversarial-cleanup.test.js tests/postgres/agent-column-mapping.test.js
       - name: SMS enrollment consent, carrier proof and alert safety
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/sms-enrollment.test.js tests/postgres/agent-alert-channels.test.js tests/postgres/low-stock-warehouse-one-read.test.js

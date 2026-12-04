@@ -21,7 +21,7 @@
   </div>
   <div class="ox-head__actions" <% if(activity.active){ %>data-import-progress="<%= activity.href %>/progress"<% } %>><span data-import-status class="badge badge--<%= activity?.verified?'ok':'muted' %>"><%= activity?.label||helpers.columnLabel(plan.status.toLowerCase()) %></span></div>
 </div>
-<% if(locals.capacityReview){ %><%- include('_capacity-review',{capacityReview}) %><% } %>
+<% if(locals.capacityReview){ %><%- include('_product-grouping',{capacityReview}) %><%- include('_capacity-review',{capacityReview}) %><% } %>
 <% if(locals.receivingOffer){ %><section class="card" id="receiving-form"><div class="card-body">
   <h2>Receive this delivery against its purchase order</h2>
   <% if(!receivingOffer.allowed){ %>
@@ -239,13 +239,12 @@
   </section>
 <% } %>
 <% const columnReview=sourceTransforms.columnReview; if(!needsIdentity && columnReview && ['ask','confirm'].includes(columnReview.state)){ const unclearColumns=columnReview.unclear||[],unclearIndexes=unclearColumns.map(function(u){return u.index;}); %>
-  <section class="card section ox-question" id="import-columns-question" aria-labelledby="import-columns-question-title"><div class="card-head"><h2 id="import-columns-question-title"><%= unclearColumns.length?'What do these columns hold?':'Are these columns read right?' %></h2></div>
-    <div class="card-body"><p><%= columnReview.state==='ask'?'StockChief does not guess. Pick what each column holds, or keep it as a product detail. Nothing is imported until you answer.':unclearColumns.length?'StockChief does not know these columns, so it did not map the file on its own. Pick what each holds. If you approve without answering, they are kept as product details.':'StockChief proposes these meanings. '+(columnReview.reason||'')+' Approving the import also confirms them.' %></p>
+  <section class="card section ox-question" id="import-columns-question" aria-labelledby="import-columns-question-title"><div class="card-head"><h2 id="import-columns-question-title">Column meanings</h2></div>
+    <div class="card-body"><p>Change any column below, then save to recheck the preview. <%= columnReview.state==='ask'?'Resolve the uncertain columns before importing.':(columnReview.reason||'')+' If these meanings are correct, approving the import also confirms them.' %></p>
       <form method="post" action="/imports/<%= plan.id %>/columns" class="stack-form"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="integrityHash" value="<%= plan.integrityHash %>">
-        <% unclearColumns.forEach(function(column){ const shown=(mappingRows||[]).find(function(row){return row.index===column.index;})||{}; %><label class="field" data-column-question="<%= column.index %>"><span class="field-label" dir="auto">“<%= column.name %>”</span><span class="hint"><%= column.reason %><% if((shown.samples||[]).length){ %> Examples: <span dir="auto"><%= shown.samples.join(' · ') %></span><% } %></span>
+        <% (columnReview.columns||[]).forEach(function(column){ const shown=(mappingRows||[]).find(function(row){return row.index===column.index;})||{},uncertain=unclearColumns.find(function(c){return c.index===column.index;}); %><label class="field" data-column-question="<%= column.index %>"><span class="field-label" dir="auto">“<%= column.name %>”</span><span class="hint"><%= uncertain?.reason||'' %><% if((shown.samples||[]).length){ %> Examples: <span dir="auto"><%= shown.samples.join(' · ') %></span><% } %></span>
           <select class="select" name="column_<%= column.index %>"><option value="">Keep as a product detail</option><% fieldOptions.forEach(function(field){ %><option value="<%= field.id %>" <%= column.field===field.id?'selected':'' %>><%= field.label %></option><% }) %></select></label><% }) %>
-        <ul class="ox-cols__list"><% (columnReview.columns||[]).filter(function(c){return c.field&&!unclearIndexes.includes(c.index);}).forEach(function(c){ %><li><span class="ox-cols__from" dir="auto"><%= c.name %></span><span class="ox-cols__arrow" aria-hidden="true">→</span><b><%= (fieldOptions.find(function(f){return f.id===c.field;})||{}).label||c.field %></b></li><% }) %></ul>
-        <button class="btn btn--primary" type="submit"><%= unclearColumns.length?'Save these answers':'These columns are right' %></button>
+        <button class="btn btn--primary" type="submit">Save column choices and recheck</button>
       </form>
       <% if(editable){ %><p><a class="btn btn--ghost" href="/imports/<%= plan.id %>?columns=edit#column-mapping">Change column mapping</a></p><% } %>
     </div>

@@ -201,12 +201,16 @@ async function confirm(db,ctx,id,input={}){
     throw new ValidationError('The preview changed. Review the current columns before confirming them.');
   if(!review)throw new ValidationError('This preview has no column question.');
   const next={...plan.fieldMappings},indexes=new Set(plan.sourceColumns.map(c=>c.index));
-  for(const [raw,choice] of Object.entries(input.choices||{})){
+  const choices=Object.entries(input.choices||{});
+  for(const [raw,choice] of choices){
     const index=Number(raw),field=String(choice||'').trim();
     if(!indexes.has(index)||field&&!fields.FIELD_IDS.includes(field))throw new ValidationError('Choose a meaning listed for each column.');
     for(const [key,value] of Object.entries(next))if(value===index)delete next[key];
-    if(field){if(next[field]!==undefined)throw new ValidationError('Two columns cannot have the same meaning. Change the other column first.');next[field]=index;}
   }
+  // Clear all edited columns first, so exchanging two existing meanings is
+  // one valid revision rather than an intermediate duplicate-field error.
+  for(const [raw,choice] of choices){const index=Number(raw),field=String(choice||'').trim();
+    if(field){if(next[field]!==undefined)throw new ValidationError('Two columns cannot have the same meaning.');next[field]=index;}}
   if(next.name===undefined&&next.code===undefined)throw new ValidationError('Choose the column with product names or SKUs.');
   if(hash(next)!==hash(plan.fieldMappings))
     return require('./postgres-preview-revisions').queue(db,ctx,id,{expectedHash:plan.integrityHash,fieldMappings:next,confirmColumns:true});
