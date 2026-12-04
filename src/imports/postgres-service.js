@@ -326,7 +326,8 @@ function validateRows(sheet, mappings, proposal, context, input = {}) {
       parsed.countCostDeltaMinor=delta<0&&before.costed>0?-exactQuantity.ratioMinor(before.value,Math.abs(delta),before.costed):delta>0&&unitCostMinor!==null?exactQuantity.costMinor(delta,unitCostMinor):0;
     }
     const blocked=problems.some((entry)=>BLOCKING_IMPORT_PROBLEMS.has(entry.code));
-    const alreadyImported=context.importedSourceRows.has(stable([Number(row.sourceRow),row.cells]));
+    // A first upload of a file has no imported rows to match; skip writing every row's cells out as text for an empty set.
+    const alreadyImported=context.importedSourceRows.size>0&&context.importedSourceRows.has(stable([Number(row.sourceRow),row.cells]));
     if(alreadyImported)problems.push(problem('already_imported','This source row was imported before and will not be added again.'));
     if(role)parsed.documentEvidence=role;
     if(aggregate)problems.push(problem('document_trailer','This is a document total, charge or note without a separate product identity; it is retained as document evidence and excluded from stock.'));
@@ -645,7 +646,8 @@ async function analyseInner(database, ctx, input) {
     await client.query(`INSERT INTO import_source_snapshots(import_id,workspace_id,source_hash,source_content)
       VALUES($1,$2,$3,$4)`,[plan.id,ctx.workspaceId,sourceHash,bytes]);
     const executionIdentities=require('./postgres-execution-identities');
-    if(!streaming){await rowStore.insert(client,ctx.workspaceId,plan.id,validated.rows,at);await executionIdentities.insertPage(client,ctx,plan,validated.rows,{productKey,variantKey});await executionIdentities.mark(client,ctx,plan);await input.onProgress?.({stage:'saving',processedRows:validated.rows.length,totalRows:validated.rows.length});await input.beforeCommit?.(client,plan);return;}
+    const identityKeys=executionIdentities.keyer(scratch?scratch.map('execution-product-keys'):new Map());
+    if(!streaming){await rowStore.insert(client,ctx.workspaceId,plan.id,validated.rows,at);await executionIdentities.insertPage(client,ctx,plan,validated.rows,{productKey,variantKey,keys:identityKeys});await executionIdentities.mark(client,ctx,plan);await input.onProgress?.({stage:'saving',processedRows:validated.rows.length,totalRows:validated.rows.length});await input.beforeCommit?.(client,plan);return;}
     const hash=integrityStream(plan),summary={...validated.summary},conflicts=new Map(),analysisBatchSize=sheet.rows.length>=5000?2000:500;
     // The database saves one batch while this process checks the next. Taking turns
     // left each idle half the time: checking is about a third of a live preview.
@@ -676,7 +678,7 @@ async function analyseInner(database, ctx, input) {
       if(following.length)nextContext=contextFor(following);
       saving=serial(async()=>{
         await rowStore.insert(client,ctx.workspaceId,plan.id,batchRows,at);
-        await executionIdentities.insertPage(client,ctx,plan,batchRows,{productKey,variantKey});
+        await executionIdentities.insertPage(client,ctx,plan,batchRows,{productKey,variantKey,keys:identityKeys});
         await input.onProgress?.({stage:'saving',processedRows,totalRows:sheet.rows.length});
       });
       // Its failure is reported where it is awaited, never as an unhandled rejection.
@@ -933,6 +935,7 @@ async function revise(database,ctx,id,input={},options={}){
     }
     revised.transformations.variantBases=variantBases;
     const executionIdentities=require('./postgres-execution-identities'),sourceIdentity=require('./source-identity');
+    const identityKeys=executionIdentities.keyer(scratch?scratch.map('execution-product-keys'):new Map());
     const hash=integrityStream(revised),summary={total:0,valid:0,invalid:0,units:0,unvaluedUnits:0,valuedMinor:0,sourceCostWithoutStock:0,existingStockRows:0},conflicts=new Map(),trackingSummary=require('./tracking-review').tracker(fieldMappings);
     let lastRow=0,lastId='';
     for(;;){
@@ -953,7 +956,7 @@ async function revise(database,ctx,id,input={},options={}){
       for(const conflict of validated.conflicts)conflicts.set(conflict.text,(conflicts.get(conflict.text)||0)+conflict.count);
       await rowStore.revise(client,ctx.workspaceId,id,current,validated.rows);
       const savedIds=new Map(current.map(r=>[r.rowNumber,r.id]));
-      await executionIdentities.insertPage(client,ctx,revised,validated.rows.map(r=>({...r,id:savedIds.get(r.rowNumber)})),{productKey,variantKey},{replace:true});
+      await executionIdentities.insertPage(client,ctx,revised,validated.rows.map(r=>({...r,id:savedIds.get(r.rowNumber)})),{productKey,variantKey,keys:identityKeys},{replace:true});
       lastRow=current.at(-1).rowNumber;lastId=current.at(-1).id;
       await options.onProgress?.({processedRows:summary.total,totalRows:plan.recordsDetected,stage:'checking'});
     }
