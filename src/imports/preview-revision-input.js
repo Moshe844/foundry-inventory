@@ -9,7 +9,7 @@ function unchangedTracking(plan,input){
  if(['serial','lot'].some(mode=>(input.trackingReview[mode]||'source')!==(previous[mode]||'source')))return false;
  if(input.fieldMappings!==undefined&&stable(input.fieldMappings)!==stable(plan.fieldMappings))return false;
  if(input.defaultLocationId!==undefined&&(input.defaultLocationId||null)!==(plan.defaultLocationId||null))return false;
- for(const key of ['importMode','allowPartialImport','confirmCatalogOnly'])if(input[key]!==undefined&&input[key]!==plan.transformations[key])return false;
+ for(const key of ['importMode','allowPartialImport','confirmCatalogOnly','productGrouping'])if(input[key]!==undefined&&input[key]!==plan.transformations[key])return false;
  if(input.confirmImageReading||input.confirmWorksheetScope)return false;
  for(const key of ['quantityOverrides','codeOverrides','moneyOverrides','documentRowRoles'])if(Object.keys(input[key]||{}).length)return false;
  if(Object.entries(input.locationMappings||{}).some(([key,value])=>value!==plan.locationMappings[key]))return false;

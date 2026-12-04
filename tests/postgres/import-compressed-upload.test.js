@@ -15,12 +15,19 @@ const {createPostgresApp}=require('../../src/postgres-app');
 // exact original file.
 test('real Chromium compresses a large CSV upload, shows its progress and saves the exact original',{timeout:180000},async t=>{
   const cluster=await startCluster();
-  const database=openPostgres(cluster.connectionString,{applicationName:'stockchief-import-compressed-upload'});
+  let database,app,server,browser;
+  t.after(async()=>{
+    const failures=[];
+    for(const cleanup of [()=>browser?.close(),async()=>{if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}},()=>app?.locals.sessionStore.close(),()=>database?.close(),()=>cluster.stop()]){
+      try{await cleanup();}catch(error){failures.push(error);}
+    }
+    if(failures.length)throw new AggregateError(failures,'Upload fixture cleanup failed');
+  });
+  database=openPostgres(cluster.connectionString,{applicationName:'stockchief-import-compressed-upload'});
   await migratePostgres(database);
-  const app=createPostgresApp({database,env:'test',sessionSecret:'import-compressed-upload-secret'});
-  const server=await new Promise(resolve=>{const started=app.listen(0,'127.0.0.1',()=>resolve(started));});
-  const browser=await chromium.launch();
-  t.after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));await app.locals.sessionStore.close();await database.close();cluster.stop();});
+  app=createPostgresApp({database,env:'test',sessionSecret:'import-compressed-upload-secret'});
+  server=await new Promise(resolve=>{const started=app.listen(0,'127.0.0.1',()=>resolve(started));});
+  browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(20000);
   const base=`http://127.0.0.1:${server.address().port}`;
   await page.goto(`${base}/register`);
@@ -75,3 +82,4 @@ test('real Chromium compresses a large CSV upload, shows its progress and saves 
   assert.equal(new URL(page.url()).pathname,'/imports');
   assert.deepEqual(errors,[]);
 });
+

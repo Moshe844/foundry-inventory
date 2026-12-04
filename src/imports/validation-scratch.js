@@ -17,7 +17,7 @@ function create(){
   const put=db.prepare('INSERT INTO checks(scope,key,value) VALUES(?,?,?) ON CONFLICT(scope,key) DO UPDATE SET value=excluded.value');
   const entries=db.prepare('SELECT key,value FROM checks WHERE scope=? ORDER BY key');
   const map=scope=>({has:key=>Boolean(has.get(scope,key)),get:key=>{const row=find.get(scope,key);return row?JSON.parse(row.value):undefined;},set(key,value){put.run(scope,key,JSON.stringify(value));return this;},add(key){put.run(scope,key,'true');return this;},*[Symbol.iterator](){for(const row of entries.iterate(scope))yield [row.key,JSON.parse(row.value)];}});
-  return {map,state:{serials:map('serial'),prices:map('price'),positions:map('position'),reorders:map('reorder'),quantityTotal:0},close(){db.close();fs.rmSync(directory,{recursive:true,force:true});}};
+  return {map,state:{serials:map('serial'),prices:map('price'),positions:map('position'),reorders:map('reorder'),productGroups:map('product-group'),quantityTotal:0},close(){db.close();fs.rmSync(directory,{recursive:true,force:true});}};
  }catch(error){db?.close();fs.rmSync(directory,{recursive:true,force:true});throw error;}
 }
 module.exports={create};

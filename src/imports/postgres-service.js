@@ -25,10 +25,11 @@ const catalogIdentity=require('../domain/catalog-identity'),stockQuantity=requir
 const sourceIdentity=require('./source-identity'),sourceMoney=require('./source-money'),documentRowsService=require('./document-rows');
 const addExact=(a,b)=>exactQuantity.safeNumber(exactQuantity.add(a,b),{signed:true});
 
+const productGrouping=require('./product-grouping');
 const PLAN_TTL_MS = 24 * 60 * 60 * 1000;
 const BLOCKING_IMPORT_PROBLEMS=new Set(['archived_existing_code','conflicting_product_name','bad_quantity','negative_quantity','fractional_quantity','invalid_stock_date','duplicate_position','set_tracking_unsupported','uncertain_count_cost','tracking_mismatch','duplicate_serial','serial_exists','conflicting_price','invalid_identity','image_quantity_uncertain','bad_unit_cost','bad_selling_price',
  'accounting_not_ready','cost_currency_mismatch','cost_overflow','no_product','missing_product_name','stock_elsewhere','invalid_unit_label','unknown_location','no_location','document_role_uncertain','image_identity_uncertain','image_money_uncertain',
- 'missing_serial','serial_quantity','missing_lot','missing_tracking_identifier','invalid_tracking_flag','ambiguous_existing_code','workbook_unmatched_key','workbook_stock_mismatch','invalid_reorder_setting','oversize_source_fact','invalid_supplier']);
+ 'missing_serial','serial_quantity','missing_lot','missing_tracking_identifier','invalid_tracking_flag','ambiguous_existing_code','workbook_unmatched_key','workbook_stock_mismatch','invalid_reorder_setting','oversize_source_fact','invalid_supplier','conflicting_product_group']);
 
 // Fresh import data is not represented in committed per-workspace statistics.
 // Keep repeated key batches on parameterized plans, without caching results or
@@ -284,6 +285,7 @@ function validateRows(sheet, mappings, proposal, context, input = {}) {
     for(const field of ['category','subcategory','supplierName']){const value=trimOrNull(textCell(row,mappings[field]));if(value)sourceFacts[fields.FIELD_LABEL[field]]=value;}
     for(const column of detailColumns){const value=trimOrNull(textCell(row,column.index));if(value)sourceFacts[column.name]=value;}
     parsed.sourceFacts=sourceFacts;
+    if(input.productGrouping==='name')productGrouping.apply(parsed,state,problems);
     parsed.supplierName=trimOrNull(textCell(row,mappings.supplierName));
     if(parsed.supplierName){const matching=context.suppliers.filter(s=>s.name.toLowerCase()===parsed.supplierName.toLowerCase());
       if(matching.length>1||matching[0]&&matching[0].status!=='active')problems.push(problem('invalid_supplier','This supplier name is ambiguous or archived. Review its existing record before importing.'));}
@@ -369,6 +371,7 @@ function integrityStream(plan) {
   const metadata={sourceHash:plan.sourceHash,detectedType:plan.detectedType,fieldMappings:plan.fieldMappings,
     ...(plan.transformations?.allowPartialImport?{allowPartialImport:true}:{}),
     ...(plan.transformations?.importMode?{importMode:plan.transformations.importMode}:{}),
+    ...(plan.transformations?.productGrouping!==undefined?{productGrouping:plan.transformations.productGrouping}:{}),
     ...(plan.transformations?.workbook?{workbook:plan.transformations.workbook}:{}),
     ...(plan.transformations?.worksheetScope?{worksheetScope:plan.transformations.worksheetScope}:{}),
     ...(plan.transformations?.trackingReview?{trackingReview:plan.transformations.trackingReview}:{}),
@@ -544,6 +547,7 @@ async function analyseInner(database, ctx, input) {
       mappings:input.mappings || (reuse?template.mappings:json(prior?.field_mappings,null)),allowAdditionalMappings:!input.mappings&&Boolean(prior),detectedType:input.detectedType || (reuse?template.detectedType:prior?.detected_type),
       onBeforeAi:input.onBeforeAi,onUsage:input.onUsage});
   if(!analysisNotice&&proposal.aiError)analysisNotice={code:'interpretation_unavailable',message:proposal.aiError};
+  productGrouping.validate(input.productGrouping,proposal.mappings);
   // A model reading a whole workbook can leave out a column whose heading
   // already says what it is ("On Hand"). A confident heading match fills a
   // field it left empty, never one it chose or a person mapped.
@@ -594,7 +598,7 @@ async function analyseInner(database, ctx, input) {
     sheetIndex,sourceColumns:sheet.columns.map((column)=>({index:column.index,name:column.name})),
     fieldMappings:proposal.mappings,transformations:{...(analysisNotice?{analysisNotice}:{}),...(input.sourceContext?{sourceContext:String(input.sourceContext).slice(0,4000)}:{}),axisNames:proposal.axisNames,variantBases:proposal.variantBases,aiUsed:proposal.aiUsed,
       ...(template?{columnTemplate:{source:template.source,mappings:template.mappings,automatic:reuse}}:{}),
-      ...(columnReview?{columnReview}:{}),
+      ...(columnReview?{columnReview}:{}),...(input.productGrouping!==undefined?{productGrouping:input.productGrouping}:{}),
       ...(input.imageSource?{visualSource:true,imageReadingConfirmed:false,codeOverrides:{}}:{}),
       ...(handwriting?{handwriting:parsedWorkbook.handwriting}:{}),
       ...(workbook?{workbook:{version:1,contract:workbook.contract,coverage:workbook.coverage,sourceRows:workbook.sourceRows,
@@ -817,6 +821,8 @@ async function revise(database,ctx,id,input={},options={}){
     if(plan.transformations.workbook&&(fieldMappings.quantity!==plan.fieldMappings.quantity||fieldMappings.location!==plan.fieldMappings.location||!independentImagePages&&Object.keys(input.quantityOverrides||{}).length))
       throw new ValidationError('Correct quantities or location columns in the source workbook and prepare a new preview so the physical totals can be checked again.');
     const detectedType=fields.detectType(fieldMappings);
+    const grouping=input.productGrouping===undefined?plan.transformations.productGrouping:input.productGrouping;
+    productGrouping.validate(grouping,fieldMappings);
     if(detectedType==='unknown')throw new ValidationError('The selected columns do not identify products.');
     const allowedLocations=new Set([...plan.conflicts.map((entry)=>entry.text),...(plan.transformations.proposedLocations||[]).map(row=>row.source)]);
     const locationMappings={...plan.locationMappings};
@@ -906,7 +912,7 @@ async function revise(database,ctx,id,input={},options={}){
     const columnReview=require('./agent-column-mapping').afterChange(plan.transformations.columnReview,fieldMappings,{confirmed:input.confirmColumns===true,actorId:ctx.actorId});
     const worksheetScope=confirmWorksheetScope(plan,ctx,input);
     const revised={...plan,fieldMappings,detectedType,locationMappings,defaultLocationId,
-      transformations:{...plan.transformations,axisNames,quantityOverrides,documentRowRoles,
+      transformations:{...plan.transformations,axisNames,quantityOverrides,documentRowRoles,...(grouping!==undefined?{productGrouping:grouping}:{}),
         ...(worksheetScope?{worksheetScope}:{}),
         ...(visualSource(plan)?{codeOverrides,moneyOverrides,imageCellOverrides,imageReviewedRows:[...imageReviewedRows],imageReadingConfirmed,imageReadingConfirmedBy:imageReadingConfirmed?ctx.actorId:null}:{}),
         ...(trackingReview?{trackingReview}:{}),
@@ -940,7 +946,7 @@ async function revise(database,ctx,id,input={},options={}){
       batchContext.validationState=context.validationState;
       const validated=validateRows({columns:plan.sourceColumns,rows:sourceRows},fieldMappings,
         rowProposal,plannedLocations.withProposals(batchContext,proposedLocations),
-          {defaultLocationId,locationMappings,quantityOverrides,codeOverrides,moneyOverrides,imageCellOverrides,documentRowRoles,handwritingDelivery:plan.transformations.handwriting?.purpose==='delivery',imageSource:visualSource(plan),imageReadingConfirmed,imageReviewedRows,confirmCatalogOnly,importMode:revised.transformations.importMode});
+          {defaultLocationId,locationMappings,quantityOverrides,codeOverrides,moneyOverrides,imageCellOverrides,documentRowRoles,productGrouping:grouping,handwritingDelivery:plan.transformations.handwriting?.purpose==='delivery',imageSource:visualSource(plan),imageReadingConfirmed,imageReviewedRows,confirmCatalogOnly,importMode:revised.transformations.importMode});
       for(const row of validated.rows)hash.append(row);
       trackingSummary?.add(validated.rows);
       for(const key of Object.keys(summary))summary[key]=addExact(summary[key],validated.summary[key]);
@@ -1046,6 +1052,7 @@ async function approve(database, ctx, id, expectedHash) {
 
 function productKey(parsed) {
   if(parsed.existingSkuId)return `existing:${parsed.existingSkuId}`;
+  if(parsed.productGrouping==='name'&&!parsed.variants.length)return `named:${productGrouping.key(parsed)}`;
   if(parsed.variants.length)return `variants:${parsed.name.toLowerCase()}:${parsed.trackingMode}`;
   if(parsed.code)return `code:${parsed.code.toLowerCase()}`;
   return `name:${parsed.name.toLowerCase()}`;

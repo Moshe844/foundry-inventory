@@ -1,0 +1,20 @@
+<% const grouping=capacityReview.grouping; if(grouping?.available){ %>
+<section class="card section" id="import-product-grouping" aria-labelledby="import-product-grouping-title">
+ <div class="card-head"><h2 id="import-product-grouping-title">How should these SKUs form products?</h2></div>
+ <div class="card-body">
+  <% if(grouping.choiceRequired){ %><p><strong>This file has <%= grouping.productsIfNamed.toLocaleString('en-US') %> distinct product names and <%= capacityReview.newSkus.toLocaleString('en-US') %> new SKUs.</strong> Choose whether SKUs sharing a product name belong to the same product. The current preview keeps each SKU separate.</p>
+  <% }else{ %><p>Current choice: <strong><%= grouping.mode==='name'?'Group new SKUs by Product name':grouping.mode==='sku'?'Keep each SKU as a separate product':'Each SKU is a separate product unless you choose grouping' %></strong>.</p><% } %>
+  <p>Grouping keeps every SKU code, quantity, cost, barcode and selling price. New SKUs with the same name, tracking method and unit form one product. Existing SKUs keep their saved product. Shared descriptions and categories must agree.</p>
+  <form method="post" action="/imports/<%= plan.id %>/revise" class="stack-form">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="integrityHash" value="<%= plan.integrityHash %>">
+   <label class="field"><span class="field-label">Product grouping</span><select class="select" name="productGrouping" required>
+    <option value="" disabled <%= !grouping.mode?'selected':'' %>>Choose how to group these SKUs</option>
+    <option value="name" <%= grouping.mode==='name'?'selected':'' %>>Group new SKUs with matching Product name</option>
+    <option value="sku" <%= grouping.mode==='sku'?'selected':'' %>>Keep each SKU as a separate product</option>
+   </select></label>
+   <button type="submit" class="btn btn--primary">Save grouping and recheck preview</button>
+  </form>
+  <p class="hint">This recalculates the saved preview. No inventory changes until you approve the finished result.</p>
+ </div>
+</section>
+<% } %>
