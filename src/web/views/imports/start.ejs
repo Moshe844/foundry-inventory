@@ -35,6 +35,12 @@
     <%- include('document-picker') %>
     <label class="field"><span class="field-label">How to read this file</span><select class="input" name="readingMode" aria-label="How to read this file"><option value="standard">Spreadsheet, typed table or printed document</option><option value="handwritten-count" <%= locals.handwritingAllowed&&aiConfigured?'':'disabled' %>>Handwritten count sheet<%= locals.handwritingAllowed?'':' · Growth or higher' %></option><option value="handwritten-delivery" <%= locals.handwritingAllowed&&aiConfigured?'':'disabled' %>>Handwritten delivery note<%= locals.handwritingAllowed?'':' · Growth or higher' %></option></select></label>
     <% if(locals.handwritingAllowed&&aiConfigured){ %><p class="hint">Handwritten files use <%= locals.handwritingPageCredits %> AI credits and 1 document per complete reading. Review the saved original before confirming stock. Failed document readings refund their AI credits.</p><% }else if(!locals.handwritingAllowed){ %><p class="hint"><strong>Growth</strong> unlocks handwriting reading. <a class="btn" href="/billing">Upgrade</a></p><% }else{ %><p class="hint">Handwriting reading is not connected here yet. Contact support, or upload a typed table.</p><% } %>
+    <div class="import-meter import-upload" data-state="running" data-import-upload-progress hidden role="status" aria-live="polite">
+      <div class="import-meter__status"><span class="import-meter__indicator" aria-hidden="true"></span><strong data-import-upload-title>Uploading your file</strong><span class="import-upload__count" data-import-upload-count></span></div>
+      <div class="import-meter__track" data-import-upload-track><span></span></div>
+      <p class="import-upload__detail" data-import-upload-detail>Keep this page open until the upload finishes.</p>
+    </div>
+    <p class="notice notice--warn import-upload__error" data-import-upload-error hidden role="alert"></p>
     <button class="btn btn--primary" type="submit"><%- helpers.icon('import', { size: 15 }) %> Read the file</button>
   </form>
   <form class="card ox-imports__paste" method="post" action="/imports" data-busy>

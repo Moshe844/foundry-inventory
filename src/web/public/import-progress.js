@@ -40,6 +40,59 @@
    finally{running=false;if(button){button.disabled=false;button.textContent=label;}}
   },true);
  });
+ // A large spreadsheet can take minutes to upload on a slow connection. Text
+ // files are compressed in the browser first (product exports shrink about ten
+ // times; the server restores the exact original before checking or saving
+ // it), and the upload shows real progress instead of an endless spinner.
+ // Registered after the direct-upload handler, which stops this one for files
+ // it sends straight to storage.
+ document.querySelectorAll('[data-import-file-upload]').forEach(form=>{
+  const input=form.querySelector('input[type=file][name=file]'),button=form.querySelector('[type=submit]'),panel=form.querySelector('[data-import-upload-progress]');
+  if(!input||!button||!panel||typeof XMLHttpRequest!=='function'||typeof FormData!=='function')return;
+  const title=panel.querySelector('[data-import-upload-title]'),count=panel.querySelector('[data-import-upload-count]'),detail=panel.querySelector('[data-import-upload-detail]');
+  const track=panel.querySelector('[data-import-upload-track]'),fill=track?.firstElementChild,problem=form.querySelector('[data-import-upload-error]');
+  const size=value=>value>=1048576?(value/1048576).toFixed(1)+' MB':Math.max(1,Math.round(value/1024))+' KB';
+  const remaining=seconds=>seconds>=90?'about '+Math.round(seconds/60)+' min left':'about '+Math.max(1,Math.round(seconds))+' s left';
+  const meter=percent=>{if(!track||!fill)return;track.classList.toggle('is-indeterminate',percent===null);fill.style.width=(percent===null?32:percent)+'%';};
+  let running=false;
+  form.addEventListener('submit',async event=>{
+   const file=input.files?.[0];
+   if(event.defaultPrevented||!file)return;
+   event.preventDefault();event.stopImmediatePropagation();if(running)return;running=true;
+   const label=button.innerHTML,payload=new FormData(form);
+   button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Uploading…';
+   if(problem)problem.hidden=true;panel.hidden=false;count.textContent='';meter(null);
+   const fail=message=>{running=false;panel.hidden=true;button.disabled=false;button.removeAttribute('aria-busy');button.innerHTML=label;
+    if(problem){problem.textContent=message;problem.hidden=false;}};
+   let sent=file;
+   const compressFrom=Number(form.dataset.compressFrom||1048576);
+   if(file.size>=compressFrom&&/\.(csv|tsv|txt|json|xml|html?)$/i.test(file.name)&&typeof CompressionStream==='function'){
+    title.textContent='Preparing your file';detail.textContent='Compressing '+size(file.size)+' so it uploads faster. Nothing is changed in your file.';
+    try{const packed=await new Response(file.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+     if(packed.size<file.size*0.9){sent=new File([packed],file.name,{type:file.type||'application/octet-stream'});payload.set('file',sent,file.name);payload.set('fileEncoding','gzip');payload.set('fileBytes',String(file.size));}}
+    catch{sent=file;}
+   }
+   const compressed=sent!==file,started=performance.now(),request=new XMLHttpRequest();
+   title.textContent='Uploading your file';detail.textContent=compressed?'Sending '+size(sent.size)+' (compressed from '+size(file.size)+'). Keep this page open until the upload finishes.':'Keep this page open until the upload finishes.';
+   request.open('POST',form.action);request.setRequestHeader('Accept','application/json');request.setRequestHeader('X-Requested-With','XMLHttpRequest');
+   request.upload.addEventListener('progress',progress=>{
+    if(!progress.lengthComputable||!progress.total)return;
+    const percent=Math.min(100,Math.floor(progress.loaded/progress.total*100)),seconds=(performance.now()-started)/1000;
+    meter(percent);count.textContent=percent+'% · '+size(progress.loaded)+' of '+size(progress.total);
+    if(progress.loaded>=progress.total){title.textContent='Saving your file';meter(null);count.textContent='';detail.textContent='Upload complete. Opening the reading progress…';return;}
+    if(seconds>=3&&progress.loaded>0)detail.textContent=remaining((progress.total-progress.loaded)/(progress.loaded/seconds))+(compressed?' · compressed from '+size(file.size):'')+'. Keep this page open until the upload finishes.';
+   });
+   request.addEventListener('load',()=>{
+    let result=null;try{result=JSON.parse(request.responseText);}catch{}
+    if(request.status>=200&&request.status<300&&result?.location){const destination=new URL(result.location,location.origin);if(destination.origin===location.origin){location.assign(destination.href);return;}}
+    const message=result?.error?.message||result?.message;
+    fail(typeof message==='string'&&message.trim()?message:request.status===413?'This file is larger than the upload limit shown on this page.':request.status===401||request.status===403?'Your upload was not accepted. Reload this page, sign in if asked, and choose Read the file again.':'StockChief could not save this upload. Choose Read the file again.');
+   });
+   request.addEventListener('error',()=>fail('The upload was interrupted. Check your connection and choose Read the file again.'));
+   request.addEventListener('abort',()=>fail('The upload was stopped. Choose Read the file again.'));
+   request.send(payload);
+  },true);
+ });
  function nextStep(){
   const query=new URL(location.href).searchParams;if(query.has('page')||query.has('rows'))return;
   const active=document.querySelector('[data-preview-revision][data-revision-active="yes"]')||document.querySelector('[data-import-current-step] [data-import-detail]');
