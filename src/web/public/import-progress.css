@@ -32,3 +32,10 @@
 .import-activity__copy>small{color:var(--muted);font-size:12px;line-height:1.45;}
 .import-activity__row>a{flex-shrink:0;}
 @media(max-width:600px){.import-activity{padding:15px;}.import-activity__row{align-items:flex-start;flex-direction:column;gap:10px;}.import-activity__head{align-items:flex-start;}.import-activity__head>a{text-align:right;}}
+.import-upload{margin-top:0;}
+.import-upload[hidden]{display:none;}
+.import-upload .import-meter__track{margin:12px 0 10px;}
+.import-upload__count{margin-left:auto;font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink-2);}
+.import-upload__detail{margin:0;color:var(--muted);font-size:12.5px;line-height:1.5;}
+.import-upload__error{margin:0;}
+@media(max-width:600px){.import-upload__count{margin-left:20px;width:100%;}}

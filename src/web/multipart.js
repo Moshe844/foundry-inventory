@@ -185,4 +185,20 @@ function multipart({ limit = DEFAULT_LIMIT, maxFiles = MAX_FILES, memoryBudgetBy
   };
 }
 
-module.exports = { multipart, parseBody, boundaryOf, parseDisposition, DEFAULT_LIMIT, MAX_FILES };
+/**
+ * A route that expands an upload (a compressed text file restored to its
+ * original bytes) holds that extra memory until the response ends. It counts
+ * against the same budget as the parsed request, so concurrent large uploads
+ * still cannot exhaust the process.
+ */
+function admitExpanded(res, bytes, memoryBudgetBytes = Number(process.env.FOUNDRY_UPLOAD_MEMORY_BUDGET_BYTES)||DEFAULT_LIMIT) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return false;
+  if (reservedUploadBytes + bytes > memoryBudgetBytes) return false;
+  reservedUploadBytes += bytes;
+  let held = bytes;
+  const release = () => { reservedUploadBytes -= held; held = 0; };
+  res.once('finish', release); res.once('close', release);
+  return true;
+}
+
+module.exports = { multipart, admitExpanded, parseBody, boundaryOf, parseDisposition, DEFAULT_LIMIT, MAX_FILES };

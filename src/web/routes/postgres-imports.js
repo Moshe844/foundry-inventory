@@ -173,7 +173,8 @@ function createPostgresImportsRouter(database,{provider=null}={}){
     const files=(req.files || []).filter((entry)=>['file','files'].includes(entry.field));
     const pasted=trimOrNull(req.body.pasted);
     if(files.length>1)throw new ValidationError('Choose one business file at a time so each preview can be reconciled independently.');
-    const file=files[0] || null;
+    const file=await require('../../imports/compressed-upload').restore(files[0] || null,{encoding:trimOrNull(req.body.fileEncoding),
+      originalBytes:req.body.fileBytes,maxBytes:require('../../imports/source-formats').maxBytes,admit:bytes=>require('../multipart').admitExpanded(res,bytes)});
     if(!file && !pasted)throw new ValidationError('Choose a file, or paste your data.');
     const source=file?.buffer||Buffer.from(pasted,'utf8');const sourceHash=crypto.createHash('sha256').update(source).digest('hex');
     // File uploads are durable even when submitted by an older open browser
