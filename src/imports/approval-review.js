@@ -33,6 +33,7 @@ function planRequirements(plan){
 function review(plan,evidence={}){
  const t=plan.transformations||{},requirements=planRequirements(evidence.receivingReceipt?{...plan,transformations:{...t,agentJob:43,receivingOrderId:evidence.receivingReceipt.purchaseOrderId}}:plan),extra=[];
  const add=(code,title,detail,href,action)=>extra.push({code,title,detail,href,action});
+ if(evidence.capacityReview?.grouping?.choiceRequired)add('product-grouping','Choose how SKUs form products','Several SKUs share the same Product name. Choose whether they belong to one product before approving.','#import-product-grouping','Choose product grouping');
  if(evidence.capacityReview?.state==='blocked')for(const row of evidence.capacityReview.checks.filter(row=>row.blocked)){
   const number=value=>Number(value).toLocaleString('en-US');
   add('capacity-'+row.meter,row.label+' exceed the current allowance',
@@ -59,7 +60,7 @@ function review(plan,evidence={}){
   needsTrackingAnswer:evidence.trackingQuestion?.state==='needs_input',needsImageAnswer:requirements.some(r=>r.code==='image'),
   needsIdentity:requirements.some(r=>r.code==='identity'),needsColumns:requirements.some(r=>r.code==='columns'),needsStockIntent:requirements.some(r=>r.code==='stock-intent'),needsWorksheetScope:requirements.some(r=>r.code==='worksheets'),
   needsNumberAnswer:Boolean(evidence.needsNumberAnswer),needsLocation:Boolean(evidence.missingLocationRows),needsAccounting:Boolean(evidence.missingAccountingSetup),
-  needsCapacity:Boolean(evidence.capacityReview&&evidence.capacityReview.state!=='ready'),
+  needsProductGrouping:Boolean(evidence.capacityReview?.grouping?.choiceRequired),needsCapacity:Boolean(evidence.capacityReview&&evidence.capacityReview.state!=='ready'),
   needsPartialAnswer:plan.recordsInvalid>0&&!t.allowPartialImport};
 }
 module.exports={planRequirements,review};
