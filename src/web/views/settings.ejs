@@ -21,6 +21,7 @@
         <% if (isOwner) { %><button class="rm-btn rm-btn--sm" type="submit">Save</button><% } %>
       </form>
     </section>
+<% if(locals.industryProfile){ %><section class="rm-panel" id="industry"><div class="rm-panel__head"><h2>Business industry</h2></div><div style="padding:16px"><p><%= industryProfile.title %></p><%- include('components/industry-choice',{industryProfile,industryReturnTo:'/settings'}) %></div></section><% } %>
 <% if(locals.companyProfile){ %><%- include('settings/company-profile',{companyProfile,isOwner}) %><% } %>
 <% }else if(section==='team'){ const seats=entitlements.limits.find(m=>m.key==='members');const teamFull=seats&&!seats.unlimited&&seats.used>=seats.limit; %><section class="rm-panel" id="people">
       <div class="rm-panel__head">

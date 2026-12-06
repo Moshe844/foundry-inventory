@@ -92,7 +92,7 @@ jobs:
         run: node --test --test-concurrency=1 tests/postgres/business-workflows.test.js tests/postgres/square-webhooks.test.js
       - name: Standalone wholesale packs and public industry journeys
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
-        run: node --test --test-concurrency=1 tests/postgres/wholesale-launch.test.js tests/postgres/wholesale-positioning-ui.test.js
+        run: node --test --test-concurrency=1 tests/postgres/wholesale-launch.test.js tests/postgres/wholesale-positioning-ui.test.js tests/postgres/wholesale-industry-dashboard.test.js tests/postgres/wholesale-offer-trial.test.js
       - name: Complete Ask evidence and counts-only plan recovery
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/ask-capability-ui.test.js

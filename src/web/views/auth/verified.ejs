@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Secure payment · StockChief</title>
+  <title>Activate your plan · StockChief</title>
   <link rel="stylesheet" href="/commercial.css?v=auth-plan-choice">
 <link rel="stylesheet" href="/signup.css?v=<%= locals.assetVersion||'signup' %>"><link rel="stylesheet" href="/professional-system.css?v=<%= locals.assetVersion||'current' %>">
 </head>
 <body class="commercial-auth signup-auth">
   <main class="auth-centered">
     <a class="pub-brand" href="/"><span class="pub-brand__mark" aria-hidden="true"><%- include('../components/brand-symbol') %></span><span>StockChief</span></a>
-    <% const selected=plans.find(plan=>plan.id===selection.planId),annual=selection.interval==='annual'; %><div class="auth-centered__card"><% if(!locals.existingWorkspace){ %><%- include('../components/signup-progress',{step:3}) %><% } %>
+    <% const selected=plans.find(plan=>plan.id===selection.planId),annual=selection.interval==='annual'; %><div class="auth-centered__card"><% if(!locals.existingWorkspace){ %><%- include('../components/signup-progress',{step:3,activationLabel:locals.wholesaleTrial?.enabled?'Activate':'Payment'}) %><% } %>
       <span class="auth-mail auth-mail--ok">✓</span>
-      <h1><%= locals.existingWorkspace?'Activate your paid plan':'Continue to secure payment' %></h1>
-      <p><%= locals.existingWorkspace?'Review a paid plan for this account. Your existing inventories and records stay with this account.':'Your email is verified and your selected plan is ready. Enter your card securely to activate your business workspace.' %> Includes a 14-day money-back guarantee.</p>
+      <% const canTrial=locals.wholesaleTrial?.enabled&&!locals.existingWorkspace; %>
+      <h1><%= locals.existingWorkspace?'Activate your paid plan':canTrial?'Start your 14-day free trial':'Continue to secure payment' %></h1>
+      <p><%= locals.existingWorkspace?'Review a paid plan for this account. Your existing inventories and records stay with this account.':canTrial?'Your email is verified. Try your selected plan’s essential wholesale workflows with your own products. No card required and no automatic charge.':'Your email is verified and your selected plan is ready. Enter your card securely to activate your business workspace.' %><% if(!canTrial){ %> Includes a 14-day money-back guarantee.<% } %></p>
       <% if(flash&&flash.length){flash.forEach(function(message){ %>
         <div class="auth-message auth-message--<%= message.type %>" role="alert"><%= message.message %></div>
       <% });} %>
+      <% if(canTrial&&checkoutOpen){ %><form method="post" action="/complete-signup/trial" class="stack"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="planId" value="<%= selected.id %>"><p><strong><%= selected.public_name %> trial · 14 days</strong></p><p>Includes your selected plan’s SKU, user and warehouse limits and 500 AI credits total. Standard question: 20 credits; import mapping: 100. Trial credits expire without rollover. After 14 days, subscribe explicitly or keep read-only access and exports.</p><button class="pub-btn pub-btn--block" type="submit">Start 14-day free trial</button></form><details><summary>Subscribe now instead</summary><% } %>
       <% if(locals.subscriptionTestMode){ %><p class="auth-message" role="status">Test checkout: use a Stripe test card. No real payment is taken.</p><% } %><% if(checkoutOpen){ %><form method="post" action="/billing/checkout">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="promoCode" value="<%= selection.promoCode||'' %>">
@@ -42,6 +44,7 @@
         <p><%= chosen?'You selected '+chosen.public_name+' with '+(selection.interval==='annual'?'annual':'monthly')+' billing.':'No plan has been selected yet.' %></p>
         <div class="auth-message auth-message--warning" role="status"><%= locals.existingWorkspace?'Paid checkout is unavailable here. Your existing inventories and records remain available.':'Paid checkout is unavailable here. Your account is verified; no payment has been taken.' %></div>
       <% } %>
+      <% if(canTrial&&checkoutOpen){ %></details><% } %>
       <p class="auth-foot"><a href="/pricing?interval=<%= selection.interval||'monthly' %>#<%= selection.planId||'starter' %>">Compare plans</a></p>
       <% if(locals.existingWorkspace){ %><a href="/settings/billing">Back to Plan &amp; billing</a><% }else{ %><form method="post" action="/logout" class="auth-foot"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button class="pub-link" type="submit">Use a different account</button></form>

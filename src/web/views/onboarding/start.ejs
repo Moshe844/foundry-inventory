@@ -1,6 +1,7 @@
 <section class="inventory-setup setup--focused" aria-labelledby="setup-title">
   <header class="setup-header"><h1 id="setup-title">Add your inventory</h1><p>Start with the records you already use: a spreadsheet, product export, document or photo. StockChief prepares a preview and asks about unclear columns or values before you approve an import.</p></header>
   <p class="setup-first-goal"><strong>Your first result:</strong> check a product's quantity, location and recorded cost against your source. Then use those records for your first purchase order or customer order.</p>
+  <% if(locals.industryProfile){ %><section class="wholesale-setup" aria-label="Your business industry"><strong><%= industryProfile.key?industryProfile.title:'Make StockChief fit your business' %></strong><p><%= industryProfile.description %></p><%- include('../components/industry-choice',{industryProfile,industryReturnTo:'/onboarding'}) %></section><% } %>
   <ol class="setup-flow" aria-label="Bringing in your inventory"><li class="is-now" aria-current="step"><b>Upload</b></li><li><b>Read</b></li><li><b>Check</b></li><li><b>Import</b></li></ol>
   <% const setupActions={software:'Choose a platform',fresh:'Add my first item'}; %>
   <div class="setup-source-grid">

@@ -1,0 +1,10 @@
+<section class="wholesale-dashboard" data-industry="<%= industryProfile.key||'unselected' %>" aria-labelledby="wholesale-dashboard-title">
+ <div class="wholesale-dashboard__intro"><div><p class="rm-eyebrow"><%= workspace.name %></p>
+  <h2 id="wholesale-dashboard-title"><%= industryProfile.title %> dashboard</h2>
+  <p><%= industryProfile.description %></p></div>
+  <%- include('industry-choice',{industryProfile,industryReturnTo:'/'}) %>
+ </div>
+ <nav class="wholesale-dashboard__tasks" aria-label="Daily wholesale work">
+  <% for(const task of industryProfile.tasks){ %><a href="<%= task.href %>"><span aria-hidden="true"><%- helpers.icon(task.icon,{size:19}) %></span><strong><%= task.label %></strong><small><%= task.detail %></small></a><% } %>
+ </nav>
+</section>

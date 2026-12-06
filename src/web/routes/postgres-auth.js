@@ -233,7 +233,7 @@ function createPostgresAuthRouter(database,options={}) {
     return res.render('auth/verify-pending',{title:'Verify your email',csrfToken:res.locals.csrfToken,
       flash:res.locals.flash,account:req.account,origin:res.locals.origin});
   });
-  router.get('/complete-signup',async(req,res)=>{if(!req.account)return res.redirect('/login');if(req.user&&req.account.plan!=='commercial_pending'&&req.account.plan!=='trial'){const current=await require('../../commercial/entitlements').subscriptionFor(database,req.account.id);if(current?.stripe_subscription_id||current?.source==='SHOPIFY')return res.redirect('/billing');}
+  router.get('/complete-signup',async(req,res)=>{if(!req.account)return res.redirect('/login');if(req.user&&req.account.plan!=='commercial_pending'&&req.account.plan!=='trial'){const current=await require('../../commercial/entitlements').subscriptionFor(database,req.account.id);if(require('../../commercial/plan-navigation').managesStripe(current)||current?.source==='SHOPIFY')return res.redirect('/billing');}
     if(req.session.shopifyInstallReturn==='/integrations/shopify/connect')return res.redirect(req.account.email_verified_at?'/integrations/shopify/connect':'/verify-email/pending');
     const plans=await commercial.listPlans(database);
     const selection=pendingSelection(req.account,req.session.commercialSelection||req.session.checkoutSelection);
@@ -244,10 +244,10 @@ function createPostgresAuthRouter(database,options={}) {
     if(!req.account.email_verified_at)return res.redirect(303,'/verify-email/pending');
     return res.render('auth/verified',{
       title:'Activate your StockChief plan',csrfToken:res.locals.csrfToken,flash:res.locals.flash,origin:res.locals.origin,
-      selection,plans,existingWorkspace:Boolean(req.user),checkoutOpen:await checkoutAvailable()});});
+      selection,plans,existingWorkspace:Boolean(req.user),wholesaleTrial:require('../../commercial/self-service-trial').policy(plans.find(p=>p.id===selection.planId)),checkoutOpen:await checkoutAvailable()});});
   router.post('/complete-signup/trial',async(req,res,next)=>{try{
     if(!req.account)return res.redirect('/login');
-    const result=await require('../../commercial/context').run({database,scope:{accountId:req.account.id,workspaceId:null}},()=>require('../../commercial/self-service-trial').activate(database,req.account.id));
+    const result=await require('../../commercial/context').run({database,scope:{accountId:req.account.id,workspaceId:null}},()=>require('../../commercial/self-service-trial').activate(database,req.account.id,{planId:req.body.planId}));
     req.session.workspaceId=result.workspaceId;
     req.session.flash=[{type:'success',message:'Your trial inventory is ready. Choose where your records come from.'}];
     await sessionCall(req,'save');return res.redirect(303,'/onboarding');

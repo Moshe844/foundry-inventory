@@ -17,6 +17,7 @@ function operationLimit(operation){return configuredUsd(`STOCKCHIEF_AI_MAX_COST_
 function periodLimit(plan,configuration){return configuredUsd(`STOCKCHIEF_AI_PERIOD_COST_CAP_USD_${String(plan||'').toUpperCase()}`,
  configuration?.providerCostCeilingsMinor?.ai!==undefined?configuration.providerCostCeilingsMinor.ai/100:DEFAULTS.period[plan]);}
 async function periodBudget(database,scope,subscription){
+ if(subscription?.source==='WHOLESALE_TRIAL')return require('./offers/wholesale-launch-2026-12-06').trial.providerBudgetMinor;
  const plan=subscription?.plan_id||'starter',configuration=subscription?.plan_configuration;let amount=periodLimit(plan,configuration)*100;
  if(configuration?.offerId&&process.env[`STOCKCHIEF_AI_PERIOD_COST_CAP_USD_${plan.toUpperCase()}`]===undefined){const state=await entitlements.meterState(database,scope,'ai_work_credits',{subscription});
   amount+=Number(state.rollover?.units||0)*configuration.providerCostReserves.aiMinorPerCredit*(1+configuration.providerCostReserves.aiFailureFraction);}

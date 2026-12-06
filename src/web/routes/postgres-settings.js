@@ -97,9 +97,10 @@ async function settingsPage(database,req,res){const [counts,users,instructions,e
   const feed=feedRows.rows[0]||null;const problems=Object.entries(integrity.result||{}).filter(([key,value])=>key!=='ok'&&Number(value)>0)
     .map(([kind,value])=>({kind:kind.replaceAll('_',' '),detail:`${value} record${Number(value)===1?'':'s'} do not reconcile.`}));
   const companyProfile=!req.query.section||req.query.section==='general'?await require('../../operations/postgres-company-profile').get(database,req.ctx.workspaceId):null;
+  const industryProfile=companyProfile?require('../presentation/wholesale-dashboard').present(await require('../../operations/postgres-industry-profile').get(database,req.ctx.workspaceId)):null;
   const newFeedToken=req.session.newFeedToken||null;delete req.session.newFeedToken;
   return res.page('settings',{searchableSettingsSections:require('../presentation/search-pages').settingsSections,settingsSectionHashes:require('../presentation/navigation').settingsSectionHashes,title:'Settings',nav:'settings',room:true,postgresMode:true,settingsSection:['general','team','notifications','ai','data','advanced'].includes(req.query.section)?req.query.section:'general',users:users.rows,customRoles:req.query.section==='team'?await require('../../operations/postgres-team-access').list(database,req.ctx.workspaceId):[],teamWarehouses:req.query.section==='team'?(await database.query("SELECT id,name FROM locations WHERE workspace_id=$1 AND is_active=1 AND kind IN ('warehouse','store') AND parent_location_id IS NULL AND custody_agreement_id IS NULL ORDER BY name,id",[req.ctx.workspaceId])).rows:[],teamPermissionLabels:permissions.LABELS,teamMoney:require('../../domain/currency'),pendingInvitations:(await database.query("SELECT id,name,email,role,expires_at FROM workspace_invitations WHERE workspace_id=$1 AND status='PENDING' AND expires_at>now() ORDER BY created_at",[req.ctx.workspaceId])).rows,workspace:req.workspace,
-    companyProfile,integrity:{...integrity,ok:integrity.result?.ok,problems},eventFeed:{configured:Boolean(feed),connected:feed?.status==='connected',
+    companyProfile,industryProfile,integrity:{...integrity,ok:integrity.result?.ok,problems},eventFeed:{configured:Boolean(feed),connected:feed?.status==='connected',
       recentEvents:events.rows.map((event)=>({eventId:event.external_event_id,type:event.event_type,status:event.status,
         error:event.error_message,processedAt:event.processed_at}))},newFeedToken,learnedInstructions:instructions.rows.map(instructionFrom),
     stockGuards:[],emailAlerts,aiUsage:null,answerPreferences:await require('../../assistant/postgres-answer-preferences').read(database,req.ctx),recordAliases:permissions.can(req.user,permissions.ADMIN)?await require('../../assistant/postgres-record-aliases').list(database,req.ctx):[],aiCost:await require('../../commercial/ai-spending-limits').availability(database,req.ctx.workspaceId,req.ctx.actorId),commercialLimitsPooled:true,entitlements:{plan:{label:res.locals.commercial?.subscription?.plan_name||
@@ -211,6 +212,11 @@ function createPostgresSettingsRouter(database,options={}){const router=express.
     await require('../../operations/postgres-company-profile').save(database,req.ctx,req.body);
     req.flash('success','Company details saved. Invoice documents now use this name and address.');
     return res.redirect(303,'/settings?section=general#company');
+  }));
+  router.post('/settings/industry',requireOwner,asyncRoute(async(req,res)=>{
+    await require('../../operations/postgres-industry-profile').save(database,req.ctx,req.body);
+    req.flash('success','Industry saved. Your dashboard now uses this business profile.');
+    return res.redirect(303,['/','/onboarding'].includes(req.body.returnTo)?req.body.returnTo:'/settings?section=general#industry');
   }));
   router.post('/settings/people/:id/remove',requireOwner,asyncRoute(async(req,res)=>{await require('../../operations/postgres-team-access').remove(database,req.ctx,req.params.id,req.body);req.flash('success','Person removed from this inventory. Their access is revoked; their historical work is preserved.');return res.redirect(303,'/settings?section=team');}));
   router.post('/settings/team-roles',requireOwner,asyncRoute(async(req,res)=>{await require('../../operations/postgres-team-access').saveRole(database,req.ctx,req.body);req.flash('success','Role saved. Assigned team members now use these permissions.');return res.redirect(303,'/settings?section=team#team-authority');}));

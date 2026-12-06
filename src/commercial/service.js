@@ -129,15 +129,18 @@ async function subscriptionChangeQuote(database,accountId,input,options={}){
   const provider=options.provider||stripe;const current=await entitlements.subscriptionFor(database,accountId);
   if(!current?.stripe_subscription_id||!current.stripe_customer_id)throw new ValidationError(
     'This account does not have a Stripe subscription to change.');
-  const target=await getSelfServicePlan(database,input.planId);const currentPlan=await getPlan(database,current.plan_id);
+  const target=await getSelfServicePlan(database,input.planId);const currentPlan={...await getPlan(database,current.plan_id),
+    monthly_amount_minor:current.monthly_amount_minor,annual_amount_minor:current.annual_amount_minor,public_name:current.plan_name};
   const interval=assertInterval(input.interval);const priceId=planPriceId(target,interval);
   if(!priceId)throw new ValidationError('That plan and billing interval are not configured for checkout.');
-  if(target.id===current.plan_id&&interval===current.billing_interval)throw new ValidationError('That plan is already active.');
+  if(target.id===current.plan_id&&interval===current.billing_interval&&target.active_plan_version_id===current.plan_version_id)throw new ValidationError('That plan is already active.');
   const providerSubscription=await provider.retrieveSubscription(current.stripe_subscription_id,options.providerOptions||{});
   const item=providerSubscription.items?.data?.[0];if(!item?.id)throw new ValidationError(
     'Stripe did not return the subscription item required to change this plan.');
+  if(item.price?.id||item.plan?.id)currentPlan[current.billing_interval==='ANNUAL'?'stripe_annual_price_id':'stripe_monthly_price_id']=item.price?.id||item.plan?.id;
   const downgrade=Number(target.display_order)<Number(currentPlan.display_order)
-    ||target.id===current.plan_id&&current.billing_interval==='ANNUAL'&&interval==='MONTHLY';
+    ||target.id===current.plan_id&&(current.billing_interval==='ANNUAL'&&interval==='MONTHLY'
+      ||Number(target.monthly_amount_minor)<Number(current.monthly_amount_minor));
   const excess=downgrade?await control.resourceExcess(database,{accountId,workspaceId:null},target.id):{};
   const prorationDate=Math.floor(Date.now()/1000);let preview=null;
   // A downgrade starts at the paid-period boundary; there is no immediate
@@ -219,8 +222,9 @@ function statusFromStripe(subscription) {
 
 async function upsertSubscription(client, data, options={}) {
   const item=data.items?.data?.[0]||{};const priceId=item.price?.id||item.plan?.id||null;
-  const pricePlan=priceId?(await client.query(`SELECT id FROM commercial_plans
-    WHERE stripe_monthly_price_id=$1 OR stripe_annual_price_id=$1`,[priceId])).rows[0]:null;
+  const pricePlan=priceId?(await client.query(`SELECT plan_id AS id,plan_version_id FROM commercial_plan_price_bindings WHERE stripe_price_id=$1
+    UNION ALL SELECT id,NULL::text FROM commercial_plans WHERE (stripe_monthly_price_id=$1 OR stripe_annual_price_id=$1)
+      AND NOT EXISTS(SELECT 1 FROM commercial_plan_price_bindings WHERE stripe_price_id=$1)`,[priceId])).rows[0]:null;
   const requestedPlanId=pricePlan?.id;
   const accountId=data.metadata?.stockchief_account_id || data.accountId;
   if(!requestedPlanId||!accountId)return null;
@@ -246,9 +250,24 @@ async function upsertSubscription(client, data, options={}) {
   const deferPlan=Boolean(pending?.is_downgrade&&pending.effective_at&&eventPeriodStart<new Date(pending.effective_at));
   const planId=deferPlan?existing.plan_id:requestedPlanId;
   const attemptId=data.metadata?.stockchief_checkout_attempt_id;
-  const accepted=attemptId?(await client.query('SELECT plan_id,plan_version_id FROM commercial_checkout_attempts WHERE id=$1 AND account_id=$2',[attemptId,accountId])).rows[0]:null;
+  const accepted=attemptId?(await client.query('SELECT * FROM commercial_checkout_attempts WHERE id=$1 AND account_id=$2',[attemptId,accountId])).rows[0]:null;
   if(attemptId&&!accepted)throw new ValidationError('The subscription does not match its saved checkout terms.');
-  const versionId=deferPlan?existing.plan_version_id:pending?.target_plan_version_id||(accepted?.plan_id===planId?accepted.plan_version_id:null)||null;
+  if(accepted&&(accepted.plan_id!==requestedPlanId||pricePlan.plan_version_id?.startsWith('wholesale-launch-')&&accepted.plan_version_id!==pricePlan.plan_version_id))
+    throw new ValidationError('The Stripe price does not match the accepted plan version.');
+  if(existing?.source==='WHOLESALE_TRIAL'&&!(accepted?.status==='COMPLETED'&&accepted.paid_at&&accepted.paid_subscription_id===data.id)){
+    // A trial already has a workspace. Stripe ACTIVE alone must not unlock the
+    // paid allowance before the matching, positive paid Checkout receipt.
+    if(!accepted)throw new ValidationError('A trial conversion requires its saved checkout.');
+    if(['canceled','incomplete_expired'].includes(data.status)){
+      await client.query("UPDATE commercial_checkout_attempts SET status='EXPIRED',updated_at=now() WHERE id=$1 AND paid_at IS NULL",[accepted.id]);
+      return (await client.query(`UPDATE account_subscriptions SET stripe_subscription_id=NULL,
+       provider_state=provider_state-'pendingWholesaleSubscription',updated_at=now() WHERE account_id=$1 RETURNING *`,[accountId])).rows[0];
+    }
+    return (await client.query(`UPDATE account_subscriptions SET stripe_customer_id=$2,stripe_subscription_id=$3,
+      provider_state=provider_state||$4::jsonb,updated_at=now() WHERE account_id=$1 RETURNING *`,
+    [accountId,customerId,data.id,JSON.stringify({pendingWholesaleSubscription:data})])).rows[0];
+  }
+  const versionId=deferPlan?existing.plan_version_id:pending?.target_plan_version_id||(accepted?.plan_id===planId?accepted.plan_version_id:null)||pricePlan.plan_version_id||null;
   const plan=(await client.query('SELECT grace_days FROM commercial_plans WHERE id=$1',[planId])).rows[0];
   if(!plan)return null;
   const status=statusFromStripe(data);const now=new Date();
@@ -261,7 +280,7 @@ async function upsertSubscription(client, data, options={}) {
       $4,$5,$6,$7,to_timestamp($8),to_timestamp($9),to_timestamp($10),$11,$12,to_timestamp($13),
       'SELF_SERVICE',$14::jsonb,$15::timestamptz,now())
     ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id,status=EXCLUDED.status,source=EXCLUDED.source,
-      plan_version_id=CASE WHEN account_subscriptions.plan_id=EXCLUDED.plan_id
+      plan_version_id=CASE WHEN account_subscriptions.plan_id=EXCLUDED.plan_id AND $17::boolean=false
         THEN COALESCE(account_subscriptions.plan_version_id,EXCLUDED.plan_version_id) ELSE EXCLUDED.plan_version_id END,
       billing_interval=EXCLUDED.billing_interval,stripe_customer_id=EXCLUDED.stripe_customer_id,
       stripe_subscription_id=EXCLUDED.stripe_subscription_id,current_period_start=EXCLUDED.current_period_start,
@@ -276,8 +295,11 @@ async function upsertSubscription(client, data, options={}) {
     typeof data.customer==='string'?data.customer:data.customer?.id, data.id,
     periodStart || null,periodEnd || null,data.trial_end || null,graceEnds,
     data.cancel_at_period_end?1:0,data.canceled_at || null,JSON.stringify({stripeStatus:data.status,stripePlanId:requestedPlanId,
-      scheduledPlanId:deferPlan?requestedPlanId:null,scheduleId:typeof data.schedule==='string'?data.schedule:data.schedule?.id||null}),providerCreatedAt,versionId]);
+      scheduledPlanId:deferPlan?requestedPlanId:null,scheduleId:typeof data.schedule==='string'?data.schedule:data.schedule?.id||null}),providerCreatedAt,versionId,
+    existing?.source==='WHOLESALE_TRIAL'||Boolean(pending?.target_plan_version_id&&!deferPlan)
+      ||Boolean(accepted?.plan_version_id&&existing&&existing.stripe_subscription_id!==data.id)]);
   let saved={...result.rows[0],scheduledChange:deferPlan?pending:null};
+  if(existing?.source==='WHOLESALE_TRIAL')await client.query('UPDATE commercial_wholesale_trials SET converted_at=coalesce(converted_at,now()) WHERE account_id=$1',[accountId]);
   if(pending&&!deferPlan&&existing?.plan_id===saved.plan_id&&saved.plan_id===pending.to_plan_id&&saved.billing_interval===pending.request_quote?.interval){
     await client.query("UPDATE commercial_subscription_changes SET status='APPLIED',provider_reference=COALESCE(provider_reference,$2),updated_at=now() WHERE id=$1",[pending.id,data.id]);
   }
@@ -318,6 +340,11 @@ async function handleBillingEvent(database,event) {
         if(attempt&&(object.metadata?.stockchief_account_id!==attempt.account_id||object.metadata?.stockchief_plan_id!==attempt.plan_id||attempt.paid_subscription_id&&attempt.paid_subscription_id!==(typeof object.subscription==='string'?object.subscription:object.subscription?.id)))throw new ValidationError('This paid checkout does not match its saved account, plan or subscription.');
         if(attempt&&object.payment_status==='paid'&&Number(object.amount_total)>0)await client.query(`UPDATE commercial_checkout_attempts SET status='COMPLETED',paid_at=coalesce(paid_at,to_timestamp($2)),paid_provider_event_id=coalesce(paid_provider_event_id,$3),paid_subscription_id=coalesce(paid_subscription_id,$4),
           promo_status=CASE WHEN promo_status='RESERVED' THEN 'REDEEMED' ELSE promo_status END,updated_at=now() WHERE id=$1`,[attempt.id,event.created,event.id,typeof object.subscription==='string'?object.subscription:object.subscription?.id]);
+        if(attempt&&object.payment_status==='paid'&&Number(object.amount_total)>0){
+          const trial=(await client.query("SELECT * FROM account_subscriptions WHERE account_id=$1 AND source='WHOLESALE_TRIAL' FOR UPDATE",[attempt.account_id])).rows[0];
+          const pending=trial?.provider_state?.pendingWholesaleSubscription;
+          if(pending?.id===(typeof object.subscription==='string'?object.subscription:object.subscription?.id))subscription=await upsertSubscription(client,pending,{authoritative:true,providerCreatedAt:event.created?new Date(Number(event.created)*1000).toISOString():null});
+        }
       } else if(event.type==='checkout.session.expired'){
         const attempt=(await client.query(`SELECT * FROM commercial_checkout_attempts WHERE stripe_checkout_session_id=$1 FOR UPDATE`,[object.id])).rows[0];
         if(attempt){if(attempt.promo_code&&attempt.promo_status==='RESERVED')await client.query(`UPDATE commercial_promo_codes
@@ -344,7 +371,7 @@ async function handleBillingEvent(database,event) {
         const existing=(await client.query('SELECT * FROM account_subscriptions WHERE stripe_subscription_id=$1 FOR UPDATE',
           [invoiceSubscription||null])).rows[0];
         const invoiceCustomer=typeof object.customer==='string'?object.customer:object.customer?.id;
-        if(existing&&existing.stripe_customer_id===invoiceCustomer&&existing.status!=='CANCELLED'){
+        if(existing&&existing.stripe_customer_id===invoiceCustomer&&existing.status!=='CANCELLED'&&existing.source!=='WHOLESALE_TRIAL'){
           if(object.billing_reason==='subscription_update'){
             // A declined upgrade does not revoke the customer's already-paid tier.
             // Stripe's pending update and subsequent subscription webhook decide the upgrade.
@@ -367,7 +394,7 @@ async function handleBillingEvent(database,event) {
         const providerCreatedAt=event.created?new Date(Number(event.created)*1000).toISOString():null;
         await client.query(`UPDATE account_subscriptions SET status=CASE WHEN status='CANCELLED' THEN status ELSE 'ACTIVE' END,grace_ends_at=NULL,
           provider_state=provider_state||$2::jsonb,last_provider_event_created_at=COALESCE($3::timestamptz,last_provider_event_created_at),
-          updated_at=now() WHERE stripe_subscription_id=$1 AND stripe_customer_id=$4
+          updated_at=now() WHERE stripe_subscription_id=$1 AND stripe_customer_id=$4 AND source<>'WHOLESALE_TRIAL'
             AND (status<>'GRACE' OR provider_state->>'latestFailedInvoice'=$5)
             AND ($3::timestamptz IS NULL OR last_provider_event_created_at IS NULL
             OR last_provider_event_created_at<=$3::timestamptz)`,
