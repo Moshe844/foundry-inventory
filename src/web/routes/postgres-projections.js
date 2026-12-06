@@ -149,9 +149,10 @@ function createPostgresProjectionsRouter(database){
     const seesMoney=permissions.can(req.user,permissions.VIEW_ACCOUNTING);
     const sales=seesMoney?require('../../accounting/posted-sales').thisMonth(database,req.ctx.workspaceId):Promise.resolve(null);
     const home=presenters.home(database,req.ctx.workspaceId,req.ctx.actorId);
-    const [result,available,homeSales,homeSummary]=await Promise.all([home,
+    const [result,available,homeSales,homeSummary,industry]=await Promise.all([home,
       require('../../assistant/postgres-discovery').available(database,req.ctx),sales,
-      sales.then(current=>require('../../projections/postgres-home-summary').read(database,req.ctx.workspaceId,{seesMoney,sales:current,skuCount:home.then(result=>result.brief.stats.skuCount)}))]);
+      sales.then(current=>require('../../projections/postgres-home-summary').read(database,req.ctx.workspaceId,{seesMoney,sales:current,skuCount:home.then(result=>result.brief.stats.skuCount)})),
+      require('../../operations/postgres-industry-profile').get(database,req.ctx.workspaceId)]);
     const askSuggestions=[];
     const offer=(entry)=>{if(entry&&!askSuggestions.some((current)=>current.name===entry.name))askSuggestions.push(entry);};
     offer(available.find((entry)=>entry.name==='read.custom_report'));
@@ -164,7 +165,7 @@ function createPostgresProjectionsRouter(database){
       if(entry.kind!=='navigation'&&entry.name!=='read.capabilities')offer(entry);
     }
     res.locals.attentionCount=result.brief.needs.length;
-    return res.page('foundry/brief',{homeSales,homeSummary,title:'Home',nav:'home',room:true,suppressBack:true,postgresAsk:true,...result,
+    return res.page('foundry/brief',{industryProfile:require('../presentation/wholesale-dashboard').present(industry,{user:req.user}),homeSales,homeSummary,title:'Home',nav:'home',room:true,suppressBack:true,postgresAsk:true,...result,
       maintenanceProgress:await require('../../operations/postgres-maintenance-progress').read(database,req.ctx.workspaceId),
       askSuggestions:require('../presentation/action-destinations').home(askSuggestions),homeSuggestions:[...new Map(result.brief.needs.filter(item=>item.approval).map(item=>[item.approval.kind+':'+item.approval.proposalId,item])).values()],homeDecisions:require('../presentation/importance').mostImportantFirst(result.brief.needs.filter(item=>!item.approval)).slice(0,18),homeLevels:require('../presentation/importance').counts(result.brief.needs),
       stats:result.brief.stats,brief:{body:'',source:'deterministic',createdAt:null},activeMigration:null,

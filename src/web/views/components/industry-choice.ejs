@@ -1,0 +1,15 @@
+<% if(currentUser.role==='owner'){ %>
+<details class="wholesale-industry-choice" <%= industryProfile.key?'':'open' %>>
+ <summary><%= industryProfile.key?'Change industry':'Choose your industry' %></summary>
+ <form method="post" action="/settings/industry">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="revision" value="<%= industryProfile.revision %>">
+  <input type="hidden" name="returnTo" value="<%= industryReturnTo %>">
+  <label class="rm-field"><span id="business-industry-label">Business industry</span><select name="industryKey" aria-labelledby="business-industry-label" aria-describedby="business-industry-help" required>
+   <option value="" <%= industryProfile.key?'':'selected' %> disabled>Choose the closest fit</option>
+   <% for(const option of industryProfile.options){ %><option value="<%= option.key %>" <%= industryProfile.key===option.key?'selected':'' %>><%= option.label %></option><% } %>
+  </select><small id="business-industry-help">Personalize your dashboard and setup guidance. You can change this later.</small></label>
+  <button class="btn btn--secondary" type="submit">Save industry</button>
+ </form>
+</details>
+<% } %>

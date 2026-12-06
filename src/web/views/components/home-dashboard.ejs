@@ -25,6 +25,7 @@
       <% if(canOperate&&!paused&&!locals.maintenanceProgress?.active&&(!home.status.lastLookedAt||home.status.checkStale)){ %><form method="post" action="/autopilot/run"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="returnToHome" value="1"><button class="btn btn--sm" type="submit">Check now</button></form><% } %>
     </div>
   </header>
+  <% if(locals.industryProfile){ %><%- include('wholesale-dashboard',{industryProfile}) %><% } %>
   <%- include('../manager/coverage-warning',{inbox:home}) %>
   <% if(next){ %><aside class="hm-next"><div><h2><%= helpers.ownerCardText(next.title) %></h2><p><%= helpers.ownerCardText(next.recommendation||next.what) %></p></div><a class="btn btn--primary" href="<%= next.href %>"><%= next.action %></a></aside><% } %>
   <% if(locals.activeMigration){const migration=activeMigration; %><aside class="hm-next"><div><h2>Your source is saved; StockChief will not switch it live without your approved cutover.</h2><p><%= migration.filenames.join(', ') %> · <%= migration.preparedCount %> of <%= migration.operationalCount %> datasets prepared.<%= migration.liveRecords===0?' Nothing is live yet.':'' %></p></div><a class="btn" href="/onboarding/migrations/<%= migration.id %>/sources"><%= migration.remainingCount?'Continue source review':'Run final checks' %></a></aside><% } %>
