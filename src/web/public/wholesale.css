@@ -20,4 +20,4 @@ html:root body #wholesale-dashboard-title { margin:4px 0 8px; color:var(--wholes
 .wholesale-industry-choice button { justify-self:start; }
 .wholesale-setup .wholesale-industry-choice { margin-top:14px; }
 @media(max-width:1100px) { .wholesale-dashboard__tasks { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:640px) { .wholesale-dashboard,.wholesale-setup { padding:18px; } .wholesale-dashboard__intro { flex-direction:column; gap:16px; } .wholesale-industry-choice { width:100%; max-width:none; min-width:0; } .wholesale-dashboard__tasks { grid-template-columns:1fr; } }
+@media(max-width:640px) { .wholesale-dashboard,.wholesale-setup { padding:18px; } .wholesale-dashboard__intro { flex-direction:column; gap:16px; } .wholesale-industry-choice { width:100%; max-width:none; min-width:0; } .wholesale-dashboard__tasks { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .wholesale-dashboard__tasks a { padding:12px; gap:6px; } .wholesale-dashboard__tasks small { display:none; } }
