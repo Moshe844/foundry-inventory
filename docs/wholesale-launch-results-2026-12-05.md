@@ -1,6 +1,6 @@
 # StockChief wholesale launch results — December 5, 2026
 
-Status: **candidate under qualification, not a declaration of production readiness**.
+Status: **local launch qualification passed; production sign-off remains pending**. Candidate application source: `556ada9d032e5df239c4ad4a110d57f0aa9a0c10`, [draft PR #325](https://github.com/Moshe844/foundry-inventory/pull/325), based on the owner-confirmed December production release. Remote CI and the production-only audit remain separate gates.
 
 ## Completed implementation
 
@@ -25,7 +25,7 @@ All business records used for these tests are disposable local fixtures. Billing
 | Existing returns, transfers, warehouse and onboarding/browser contracts | 13 passed, 0 failed | `output/stockchief-wholesale-operations-ui-20261205.log` |
 | Existing import formats, compressed uploads, pagination, valuation and replenishment | 13 passed, 0 failed | `output/stockchief-wholesale-data-20261205.log` |
 | Existing unit and HTTP integration regression pack | Final: 3,351 passed, 0 failed, 1 existing skip (3,352 tests) | `output/stockchief-wholesale-regression-20261205.log`; `output/stockchief-wholesale-regression-final-20261205.log` |
-| Full customer click/navigation gate | Running | `output/stockchief-wholesale-navigation-20261205.log` |
+| Full customer click/navigation gate | Passed: 362 pages, 2,735 links clicked, 457 button/control checks, 0 forbidden non-GET actions | `output/stockchief-wholesale-navigation-20261205.log` |
 | Existing public-page/video/plan regression after section fix | 1 passed, 0 failed | `output/stockchief-wholesale-public-regression-fixed-20261205.log` |
 | 100,000-SKU report page budget | Passed, original two-second page assertions retained | `output/stockchief-wholesale-large-catalog-20261205.log` |
 | Locked dependency audit | 0 reported vulnerabilities at every severity | `output/stockchief-wholesale-dependency-audit-20261205.json` |
@@ -34,7 +34,7 @@ All business records used for these tests are disposable local fixtures. Billing
 
 Evidence paths above are relative to the original workspace root, not this isolated checkout. Initial failed setup attempts were retained: Windows sandbox restrictions prevented `initdb`, and a native binary download initially failed certificate verification. Disposable PostgreSQL execution permission and Windows' trusted certificate store resolved these without weakening application checks or TLS verification.
 
-An initial public-page regression caught a duplicate homepage section class; the original section contract was restored without weakening its test. Its focused rerun is recorded separately. The broad regression also caught CRLF conversion of a pinned CA bundle in the Windows checkout: committed SHA-256 `d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5` matches the existing expected hash. Restoring the committed bytes and enforcing LF in Git resolved all 3 certificate/connection tests (`output/stockchief-wholesale-ca-regression-20261205.log`), with certificate, pin and TLS checks preserved. Initial failed logs remain available.
+An initial public-page regression caught a duplicate homepage section class; the original section contract was restored without weakening its test. Its focused rerun passed and is recorded separately. The broad regression also caught CRLF conversion of a pinned CA bundle in the Windows checkout: committed SHA-256 `d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5` matches the existing expected hash. Restoring the committed bytes and enforcing LF in Git resolved all 3 certificate/connection tests (`output/stockchief-wholesale-ca-regression-20261205.log`), with certificate, pin and TLS checks preserved. Initial failed logs remain available.
 
 ## Production deployment status
 
@@ -55,7 +55,7 @@ New integrations, new industries as marketing campaigns, full accounting expansi
 
 ## Remaining launch gates and limitations
 
-1. Finish the full customer-navigation qualification and fix any demonstrated P0/P1 failures. The full customer click gate is a navigation check; transactional assertions in the business, warehouse and returns suites establish correctness separately.
+1. Complete the remote CI checks for the exact candidate. All local groups passed. The full customer click gate is a navigation check; transactional assertions in the business, warehouse and returns suites establish correctness separately.
 2. Review the six production dead jobs through authorized operational access. Establish their workspace, job kind, failure cause and business impact before classifying or safely recovering them. Do not blindly replay consequential work.
 3. Obtain fresh managed recovery/rollback evidence, exact-release deployed capacity and worker evidence, and the full operations certification report. The local successful restore is useful engineering evidence, but it is not a managed-production recovery rehearsal.
 4. Confirm live subscription/account management under the existing approved provider configuration. Simulated billing tests do not prove a live funded charge/refund, and new real charges are not needed merely to exercise local acceptance.
@@ -73,7 +73,8 @@ New integrations, new industries as marketing campaigns, full accounting expansi
 - [x] No reported dependency vulnerabilities
 - [x] Existing returns, transfers, onboarding and import/report/replenishment packs complete
 - [x] Corrected full unit and HTTP integration regression complete
-- [ ] Full customer navigation sweep complete
+- [x] Full customer navigation sweep complete (362 pages, 2,735 link clicks)
+- [ ] Remote CI checks complete for the exact candidate
 - [x] Final public-copy screenshots and regression rerun complete
 - [ ] Production dead jobs reviewed and impact resolved
 - [ ] Managed recovery, rollback, deployed load and worker certification current
@@ -82,4 +83,25 @@ New integrations, new industries as marketing campaigns, full accounting expansi
 
 ## Actions requiring owner involvement
 
-The existing AWS `stockchief` session is expired (confirmed by `sts get-caller-identity` outside the sandbox). Sign-in approval has been requested; `aws login` has not been run. Provide or restore authorized operational access to review production-only failures and existing certification evidence; participate in any required MFA/provider consent personally. Arrange the independent prospective-customer walkthrough and decide whether its evidence supports taking paying customers. Any paid recovery resource or real transaction should be separately scoped before execution. No new infrastructure, checkout change or optional integration is required by this code candidate.
+The existing AWS `stockchief` session is expired (confirmed by `sts get-caller-identity` outside the sandbox). The owner approved sign-in. The initial browser authorization expired; a fresh `aws login --profile stockchief --region us-east-2` is running and awaiting browser completion. Provide or restore authorized operational access to review production-only failures and existing certification evidence; participate in any required MFA/provider consent personally. Arrange the independent prospective-customer walkthrough and decide whether its evidence supports taking paying customers. Any paid recovery resource or real transaction should be separately scoped before execution. No new infrastructure, checkout change or optional integration is required by this code candidate.
+
+## Independent customer acceptance session
+
+Use a designated test inventory and its existing authorized test account. Give the operator these business tasks without teaching click paths; record completion time, confusion, errors and any help required. Provider billing in the automated evidence is simulated; this session does not require a charge, supplier email or postage purchase.
+
+| Business task | Expected business result |
+| --- | --- |
+| Import a small catalog using the operator’s usual spreadsheet format; review and approve it | Correct SKU identities and opening quantities; no changes before approval |
+| Packaging example: configure one supplier case as 24 individual cartons, costing $1.25 each; prepare and approve an order for 10 cases | 240 individual cartons ordered; $300 goods cost; placement remains a separate authorized action |
+| Record a physical delivery of 6 cases against that order | 144 on hand, 96 still incoming; recorded stock cost $180 |
+| Create a pickup sale for 30 individual cartons at $2 each and reserve it | 144 on hand, 30 reserved, 114 available |
+| Pick and fulfill 20 cartons, leaving the balance open | 124 on hand, 10 reserved, 114 available; fulfilled revenue $40, fulfilled cost $25 |
+| Cancel the unfulfilled remainder | 124 on hand, zero reserved, 124 available; the already fulfilled sale remains recorded |
+| Receive the final 4 cases | 220 on hand; recorded remaining stock cost $275 |
+| Ask how many cartons are available and inspect the movement/report evidence | Answer agrees with the records; unsupported history or missing costs are disclosed |
+| Print a product barcode label and use the actual warehouse scanner in a normal picking/count task | Label resolves to the correct SKU; rejected/mismatched scans make no stock change |
+| Repeat the operator’s normal return, transfer and physical-count task | Correct custody, availability, cost and audit records; no duplicate effect on resubmission |
+
+Hardware alternative: a box contains 100 fasteners costing $0.02 each. Order 5 boxes, receive 3, reserve 75 and fulfill 50. Expect 250 on hand, 25 reserved and 225 available, with $5 remaining recorded stock cost. Cancel the remainder and receive the final 2 boxes: 450 on hand, no reservations and $9 recorded stock cost. The initial receiving/reservation/fulfillment/cancellation arithmetic is covered by the new standalone acceptance tests; this human session validates actual operability and hardware use.
+
+The owner should record a pass/fail for each task and attach the operator’s wording for each difficulty. A coached demonstration or the implementer’s own success does not satisfy independent acceptance.

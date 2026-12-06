@@ -4,7 +4,7 @@
 
 Launch one flexible inventory product for small and midsize nonperishable B2B wholesalers and distributors. Packaging and hardware/industrial supply are initial marketing verticals, not technical eligibility restrictions. Preserve working features, integrations, data, prices and architecture. Do not add accounting, manufacturing, POS, commerce or speculative AI modules.
 
-Status: **audit and qualification in progress; not certified production-ready**.
+Status: **local qualification passed; remote CI and production acceptance pending**.
 
 ## Release baseline
 
@@ -73,3 +73,5 @@ Confirm a packaging or hardware prospect can complete an uncoached import-to-ful
 ## Qualification update
 
 The final unit and HTTP integration regression passed 3,351 tests with zero failures and one existing skip. Focused groups passed: core business/recovery 18; operations/browser 13; imports/reports/replenishment 13; new wholesale acceptance 5 initially; final public journey and existing public regression passed after the section-class fix; 100,000-SKU report performance passed its original two-second page limits. Dependency audit reported zero vulnerabilities. See the results document for exact logs, repaired initial failures, navigation status and production gates. No production-readiness declaration has been made.
+
+The full local customer-navigation gate also passed: 362 pages, 2,735 actual link clicks, 457 button/control checks and zero forbidden non-GET actions. Draft PR #325 holds the candidate; it is not merged or deployed. The owner approved the December baseline and AWS sign-in; browser authentication remains pending.
