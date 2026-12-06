@@ -1,5 +1,7 @@
 # Wholesale pricing proposal — December 6, 2026
 
+**Superseded.** The user approved $99/$249/$499, rather than the draft amounts below. The current decision, trial, cost limitations and publication instructions are in [the approved offer record](wholesale-approved-offer-2026-12-06.md). The earlier positive-margin conclusion below does not apply to the approved lower prices.
+
 Recommended offer for new subscriptions: one shared product for nonperishable B2B wholesalers, with packaging and hardware as initial marketing verticals. These are proposed terms, not live checkout prices.
 
 | | Starter | Growth | Scale |

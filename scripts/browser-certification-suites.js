@@ -3,7 +3,7 @@
 // Keep the acceptance coverage of the reference app on the database and routes
 // used by production. Provider fixtures exercise the real app boundary.
 const workflows = {
-  signupAndOnboarding: ['public-signup-plans', 'signup-product-ui', 'auth-http',
+  signupAndOnboarding: ['wholesale-offer-trial', 'public-signup-plans', 'signup-product-ui', 'auth-http',
     'new-account-first-day', 'onboarding-experience', 'onboarding-file-formats'],
   inventoryAndIsolation: ['settings-integrity', 'browser-ui', 'inventory-navigation-browser', 'workspaces-ui',
     'catalog-full-ui', 'inventory-engine', 'transfers-ui', 'existing-stock-costs-ui'],

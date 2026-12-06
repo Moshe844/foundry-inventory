@@ -19,8 +19,10 @@ const ACCESSIBLE = new Set(['ACTIVE','TRIALING','GRACE','COMP']);
 async function subscriptionFor(database, accountId) {
   if (!accountId) return null;
   const subscription = (await database.query(`SELECT subscription.*,access.disabled_at AS platform_access_disabled_at,version.plan_id AS version_plan_id,
-      plan.public_name AS plan_name,plan.outcome AS plan_outcome,
-      plan.grace_days,plan.currency,plan.monthly_amount_minor,plan.annual_amount_minor,version.configuration AS plan_configuration
+      COALESCE(version.configuration->>'publicName',CASE WHEN version.plan_id='pro' THEN 'Pro' ELSE plan.public_name END) AS plan_name,plan.outcome AS plan_outcome,
+      plan.grace_days,COALESCE(version.currency,plan.currency) AS currency,
+      COALESCE(version.monthly_amount_minor,plan.monthly_amount_minor) AS monthly_amount_minor,
+      COALESCE(version.annual_amount_minor,plan.annual_amount_minor) AS annual_amount_minor,version.configuration AS plan_configuration
       FROM account_subscriptions subscription JOIN commercial_plans plan ON plan.id=subscription.plan_id LEFT JOIN platform_account_access access ON access.account_id=subscription.account_id
       LEFT JOIN commercial_plan_versions version ON version.id=subscription.plan_version_id
       WHERE subscription.account_id=$1`, [accountId])).rows[0] || null;
@@ -34,6 +36,8 @@ function operationalAccess(subscription, now = new Date()) {
   if(subscription.platform_access_disabled_at)return {mode:'ACCESS_DISABLED',canOperate:false,canRead:false};
   if(subscription.refunded_at)return {mode:'REFUNDED_READ_ONLY',canOperate:false,canRead:true,deleteAfter:subscription.refund_deletion_at};
   if(subscription.source==='SELF_SERVICE_TRIAL')return {mode:'PAID_ACTIVATION_REQUIRED',canOperate:false,canRead:true};
+  if(subscription.source==='WHOLESALE_TRIAL'&&(!subscription.trial_ends_at||subscription.status!=='TRIALING'||new Date(subscription.trial_ends_at)<=now))
+    return {mode:'TRIAL_EXPIRED',canOperate:false,canRead:true};
   if(subscription.source==='SHOPIFY'&&subscription.status==='ACTIVE'&&(!subscription.current_period_end||new Date(subscription.current_period_end)<=now))
     return {mode:'SUSPENDED',canOperate:false,canRead:true};
   if(subscription.status==='GRACE'&&subscription.grace_ends_at&&new Date(subscription.grace_ends_at)<=now)
@@ -59,7 +63,9 @@ async function capabilitySnapshot(database,scope,keys,now){
  const found=(await database.query(`WITH base AS (
   SELECT ($2::text IS NULL OR EXISTS(SELECT 1 FROM workspaces WHERE id=$2 AND owner_account_id=$1)) AS scope_valid,
    subscription.*,access.disabled_at AS platform_access_disabled_at,version.plan_id AS version_plan_id,version.entitlements AS version_entitlements,version.configuration AS plan_configuration,
-   plan.public_name AS plan_name,plan.outcome AS plan_outcome,plan.grace_days,plan.currency,plan.monthly_amount_minor,plan.annual_amount_minor
+   COALESCE(version.configuration->>'publicName',CASE WHEN version.plan_id='pro' THEN 'Pro' ELSE plan.public_name END) AS plan_name,plan.outcome AS plan_outcome,plan.grace_days,
+   COALESCE(version.currency,plan.currency) AS currency,COALESCE(version.monthly_amount_minor,plan.monthly_amount_minor) AS monthly_amount_minor,
+   COALESCE(version.annual_amount_minor,plan.annual_amount_minor) AS annual_amount_minor
   FROM (SELECT 1) anchor LEFT JOIN account_subscriptions subscription ON subscription.account_id=$1
   LEFT JOIN platform_account_access access ON access.account_id=$1
   LEFT JOIN commercial_plans plan ON plan.id=subscription.plan_id
@@ -175,12 +181,14 @@ async function meterState(database, scope, meter, options = {}) {
   if (!subscription && !config.commercial.requirePaidWorkspace) return {meter,label:definition.label,definition,used:0,reserved:0,
     capacityUsed:0,included:null,hardLimit:null,remaining:null,overageUnits:0,overageAmountMinor:0,periodStart:null,periodEnd:null};
   if (!subscription) return {meter,used:0,included:0,hardLimit:0,remaining:0,overageUnits:0,overageAmountMinor:0};
-  const policy = subscription.plan_version_id
+  let policy = subscription.plan_version_id
     ?((await database.query(`SELECT entry AS policy FROM commercial_plan_versions version
       CROSS JOIN LATERAL jsonb_array_elements(version.meters) entry WHERE version.id=$1 AND entry->>'meter'=$2`,
     [subscription.plan_version_id,meter])).rows[0]?.policy||{})
     :((await database.query(`SELECT * FROM commercial_plan_meters WHERE plan_id=$1 AND meter=$2`,
     [subscription.plan_id,meter])).rows[0] || {});
+  const trialAi=subscription.source==='WHOLESALE_TRIAL'&&meter==='ai_work_credits';
+  if(trialAi)policy={...policy,included_units:500,hard_limit:500,rollover_months:0};
   const override = (await database.query(`SELECT * FROM commercial_entitlement_overrides
     WHERE (account_id=$1 OR workspace_id=$2) AND meter=$3 AND starts_at<=COALESCE($4::timestamptz,now())
       AND (ends_at IS NULL OR ends_at>COALESCE($4::timestamptz,now()))
@@ -233,6 +241,7 @@ async function meterState(database, scope, meter, options = {}) {
   const structural=new Set(catalog.METERS.filter(row=>['STRUCTURAL','PER_OPERATION'].includes(row[2])).map(row=>row[0]));
   let hardLimit = override&&structural.has(meter)?(override.limit_units===null?null:Number(override.limit_units)):
     policy.hard_limit === null || policy.hard_limit === undefined ? null : Number(policy.hard_limit);
+  if(trialAi){included=500;hardLimit=500;}
   if(structural.has(meter)&&hardLimit!==null&&!override){const extras=Number((await database.query(`SELECT coalesce(sum(CASE WHEN o.entitlements ? $2 THEN (o.entitlements->>$2)::bigint*o.quantity WHEN p.meter=$2 OR ($2='active_skus' AND p.meter='products' AND o.entitlements='{}'::jsonb) THEN o.units ELSE 0 END),0) units FROM commercial_capacity_orders o JOIN commercial_capacity_products p ON p.id=o.product_id WHERE o.account_id=$1 AND (o.workspace_id IS NULL OR o.workspace_id=$4 OR ($2='workspaces' AND o.product_id='agent-location-inventory')) AND (p.eligible_plans IS NULL OR $5=ANY(p.eligible_plans)) AND o.status='ACTIVE' AND o.paid_through>coalesce($3::timestamptz,now())`,[scope.accountId,meter,options.now||null,scope.workspaceId||null,subscription.plan_id])).rows[0].units);hardLimit+=extras;if(included!==null)included+=extras;}
   const overageMode=policy.overage_mode||'PAUSE';
   if(!structural.has(meter)&&hardLimit===null&&included!==null&&['PAUSE','PURCHASE'].includes(overageMode))hardLimit=included;

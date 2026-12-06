@@ -49,7 +49,7 @@ function capabilityName(capability){return ({
 
 function createPostgresCommercialRouter(database,options={}){const router=express.Router();router.use((req,res,next)=>{res.locals.trialPolicy=require('../../commercial/self-service-trial').policy();next();});const provider=options.billingProvider||billingProvider;
   router.get('/',asyncRoute(async(req,res,next)=>{if(req.account)return next();await commercial.track(database,{eventName:'landing_viewed',
-    anonymousId:req.sessionID,sourcePath:'/'});return renderPublic(req,res,'public/home',{title:'Inventory management for wholesalers',nav:'home',demo:require('../../commercial/product-demo').current(),groups:require('../presentation/public-integrations').groups(),
+    anonymousId:req.sessionID,sourcePath:'/'});return renderPublic(req,res,'public/home',{title:'Inventory management for wholesalers',nav:'home',wholesaleTrialAvailable:(await commercial.listPlans(database)).some(p=>p.configuration?.wholesaleOfferId),demo:require('../../commercial/product-demo').current(),groups:require('../presentation/public-integrations').groups(),
       description:'Intelligent inventory management for small and midsize B2B wholesalers and distributors, with packaging and hardware as our initial focus.'});}));
   for(const industry of require('../presentation/wholesale-industries').industries){
     router.get(industry.path,asyncRoute(async(req,res)=>renderPublic(req,res,'public/industry',{
@@ -70,18 +70,20 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
   router.get('/switching',asyncRoute(async(req,res)=>renderPublic(req,res,'public/switching',{
     title:'Switching to StockChief',nav:'switching',description:'Bring inventory records into StockChief through preview, clarification, matching and controlled approval.'})));
   router.get('/pricing',asyncRoute(async(req,res)=>{res.set('Cache-Control','no-store');const plans=await commercial.listPlans(database);await commercial.track(database,{eventName:'pricing_viewed',
-    anonymousId:req.sessionID,accountId:req.account?.id||null,sourcePath:'/pricing'});return renderPublic(req,res,'public/pricing',{
-    title:'Pricing',nav:'pricing',plans,offer:require('../../commercial/public-offer'),agentPlans:require('../../commercial/agent-plan-comparison').presentation(),agentComparison:require('../../commercial/agent-plan-comparison').comparison(),billingInterval:req.query.interval==='annual'?'annual':'monthly',offerPacks:[],capacityProducts:await require('../../commercial/capacity-addons').catalog(database,{agentOffer:true}),checkoutOpen:await release.isSubscriptionCheckoutOpen(database),
+    anonymousId:req.sessionID,accountId:req.account?.id||null,sourcePath:'/pricing'});return renderPublic(req,res,plans.some(p=>p.configuration?.wholesaleOfferId)?'public/wholesale-pricing':'public/pricing',{
+    title:'Pricing',nav:'pricing',plans,wholesaleOffer:require('../../commercial/offers/wholesale-launch-2026-12-06'),offer:require('../../commercial/public-offer'),agentPlans:require('../../commercial/agent-plan-comparison').presentation(),agentComparison:require('../../commercial/agent-plan-comparison').comparison(),billingInterval:req.query.interval==='annual'?'annual':'monthly',offerPacks:[],capacityProducts:await require('../../commercial/capacity-addons').catalog(database,{agentOffer:true}),checkoutOpen:await release.isSubscriptionCheckoutOpen(database),
     checkoutCancelled:req.query.checkout==='cancelled',planNavigation:require('../../commercial/plan-navigation'),planSelection:req.session.commercialSelection||null,
     currentSubscription:req.account?await entitlements.subscriptionFor(database,req.account.id):null});}));
   router.get('/pricing/plan/:plan',asyncRoute(async(req,res)=>{
     const plans=await commercial.listPlans(database),plan=plans.find(p=>p.id===req.params.plan);
+    if(plan?.configuration?.wholesaleOfferId)return res.redirect(302,'/pricing?interval='+(req.query.interval==='annual'?'annual':'monthly')+'#'+plan.id);
     if(!plan)throw new NotFoundError('That plan was not found. Compare the available plans.');
     res.set('Cache-Control','no-store');return renderPublic(req,res,'public/pricing-plan-page',{
       title:(plan.id==='enterprise'?'Custom':plan.public_name)+' plan details',nav:'pricing',plans,planId:plan.id,
       offer:require('../../commercial/public-offer'),agentPlans:require('../../commercial/agent-plan-comparison').presentation(),billingInterval:req.query.interval});
   }));
   router.get('/pricing/compare',asyncRoute(async(req,res)=>{
+    if((await commercial.listPlans(database)).some(p=>p.configuration?.wholesaleOfferId))return res.redirect(302,'/pricing');
     res.set('Cache-Control','no-store');return renderPublic(req,res,'public/pricing-comparison-page',{
       title:'Compare all plans',nav:'pricing',plans:await commercial.listPlans(database),offer:require('../../commercial/public-offer'),
       agentPlans:require('../../commercial/agent-plan-comparison').presentation(),billingInterval:req.query.interval});
@@ -169,7 +171,7 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
       summary.meters=summary.meters.map(m=>m.meter==='locations'?{...accountLocations,currentInventoryUsed:localLocations.used}:m);}
     return res.page('commercial/billing',{title:'Plan & billing',backTo:{href:'/settings',label:'Settings'},nav:'settings',room:true,searchableSettingsSections:require('../presentation/search-pages').settingsSections,summary,usageWarnings,invoices,aiCost:req.ctx?.workspaceId?await require('../../commercial/ai-spending-limits').availability(database,req.ctx.workspaceId,req.ctx.actorId):null,
       guarantee:await require('../../commercial/subscription-guarantee').quote(database,scope.accountId),
-      pendingChanges,upgradeOutcome,scheduleUnavailable,billingConfigured:config.commercial.configured,plans:await commercial.listPlans(database),
+      pendingChanges,upgradeOutcome,scheduleUnavailable,managedStripe:require('../../commercial/plan-navigation').managesStripe(summary.subscription),billingConfigured:config.commercial.configured,plans:await commercial.listPlans(database),
       capacityFocus:['ai','documents','inventory'].includes(req.query.add)?req.query.add:null,capacityPaymentPending:req.query.capacity==='pending',capacityProducts:await require('../../commercial/capacity-addons').catalog(database,{subscription:summary.subscription}),capacityOrders:await require('../../commercial/capacity-addons').list(database,scope.accountId),
       packs:addons.currentPacks(await addons.packs(database,scope)),topups:await addons.topups(database,scope),purchaseKey:newId('purchasekey'),
       purchases:(await database.query('SELECT * FROM commercial_usage_purchases WHERE account_id=$1 ORDER BY created_at DESC LIMIT 50',[scope.accountId])).rows,
@@ -203,7 +205,7 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
     const scope=commercialScope(req);const current=await entitlements.subscriptionFor(database,scope.accountId);
     const origin=options.publicOrigin==='request'?res.locals.origin:(options.publicOrigin||config.connections.publicOrigin||res.locals.origin);
     const interval=require('../../commercial/launch-interval').assertInterval(req.body.interval).toLowerCase();
-    if(current?.stripe_customer_id&&current?.stripe_subscription_id&&!current.refunded_at)return res.redirect(303,
+    if(require('../../commercial/plan-navigation').managesStripe(current)&&!current.refunded_at)return res.redirect(303,
       `/billing/change?plan=${encodeURIComponent(req.body.planId||'')}&interval=${interval}`);
     await commercial.getSelfServicePlan(database,req.body.planId);req.session.commercialSelection={planId:req.body.planId,interval,promoCode:String(req.body.promoCode||'').trim().toUpperCase()};delete req.session.checkoutSelection;await saveSession(req);
     const checkout=await commercial.beginCheckout(database,req.account,{planId:req.body.planId,interval:req.body.interval,

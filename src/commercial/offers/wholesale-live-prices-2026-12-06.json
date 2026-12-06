@@ -1,0 +1,14 @@
+{
+  "starter": {
+    "MONTHLY": "price_1Ujo8aIjKuQgOJD6xbuKHx4Y",
+    "ANNUAL": "price_1Ujo9rIjKuQgOJD6GaZq0jwW"
+  },
+  "growth": {
+    "MONTHLY": "price_1UjoAYIjKuQgOJD68ckt96OR",
+    "ANNUAL": "price_1UjoBsIjKuQgOJD6bNH2rOe3"
+  },
+  "pro": {
+    "MONTHLY": "price_1UjoC6IjKuQgOJD6qAMzrws8",
+    "ANNUAL": "price_1UjoCPIjKuQgOJD6BgMafH6K"
+  }
+}

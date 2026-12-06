@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const proposed=require('../src/commercial/offers/wholesale-proposal-2026-12-06');
+const proposed=require('../src/commercial/offers/wholesale-launch-2026-12-06');
 const approved=require('../src/commercial/offers/approved-2026-11-02');
 const economics=require('../src/commercial/approved-economics');
 const destination=path.resolve('data/wholesale-pricing-20261206');fs.mkdirSync(destination,{recursive:true});
@@ -17,8 +17,9 @@ for(const [planId,plan] of Object.entries(proposed.plans))for(const annual of [f
   contributionPercent:(revenueMinor-costMinor)/revenueMinor*100,
   qualification:'RESERVE_MODEL_NOT_MEASURED_FULL_COST_OR_MAXIMUM_CAPACITY_PROOF'});
 }
-if(scenarios.some(s=>s.contributionMinor<=0))throw Error('Proposed offer has a nonpositive reserve scenario.');
-fs.writeFileSync(path.join(destination,'cost-review.json'),JSON.stringify({offer:proposed,scenarios,
+const annualEnvelopes=Object.keys(proposed.plans).map(id=>require('../src/commercial/wholesale-economics').annualEnvelope(id));
+if(annualEnvelopes.some(s=>s.contributionAfterOneFullUsageTrialMinor<=0))throw Error('The approved annual offer has a nonpositive funded annual reserve model.');
+fs.writeFileSync(path.join(destination,'cost-review.json'),JSON.stringify({offer:proposed,scenarios,annualEnvelopes,
  limitations:['Cloud cost attribution is incomplete; these are reserve assumptions, not achieved margins.',
   'Support and infrastructure reserves are inherited from the approved model; validate against paid-pilot usage.',
   'Heavy one-off imports, assisted onboarding and maximum catalog capacity require separate qualification.',
@@ -28,4 +29,4 @@ const cards=Object.entries(proposed.plans).map(([id,p])=>`<article><h2>${p.name}
 fs.writeFileSync(path.join(destination,'pricing-preview.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StockChief wholesale pricing review</title><style>body{font:16px/1.6 system-ui;background:#f6f7fb;color:#202638;margin:0}main{max-width:1120px;margin:auto;padding:40px 24px}h1{font-size:42px;line-height:1.15;letter-spacing:-.04em}h2{font-size:23px}.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}article{background:white;border:1px solid #dce0e9;border-radius:16px;padding:28px}.price{font-size:40px;font-weight:700;line-height:1.2}small{font-size:15px;font-weight:400}ul{padding-left:20px}.notice{padding:14px 18px;background:#fff3d6;border-radius:10px}@media(max-width:700px){.plans{grid-template-columns:1fr}h1{font-size:32px}}</style><main><p>STOCKCHIEF · WHOLESALE INVENTORY</p><h1>One inventory system.<br>Room for your business to grow.</h1><p>For packaging, hardware and other nonperishable B2B wholesalers.</p><p class="notice">Review proposal. These prices are not live, and this page cannot start a subscription.</p><section class="plans">${cards}</section><h2>Every plan runs the daily wholesale workflow</h2><p>${proposed.includedCore.join(' · ')}.</p><h2>Clear billing</h2><p>${proposed.annualTerms} ${proposed.aiTerms} Stock quantities and manual sales/purchase orders have no additional proposed transaction fee. Existing subscribers retain their purchased terms.</p><p>Prices are USD before applicable tax. Postage and merchant processing fees remain payable to the connected provider. Optional integrations depend on actual availability.</p></main></html>`);
 console.log(JSON.stringify({status:proposed.status,preview:path.join(destination,'pricing-preview.html'),
  monthlyPrices:Object.values(proposed.plans).map(p=>({name:p.name,monthlyMinor:p.monthlyMinor,annualMinor:p.annualMinor})),
- scenarios:scenarios.length,worstContributionPercent:Math.min(...scenarios.map(s=>s.contributionPercent)),allReserveScenariosPositive:true},null,2));
+ scenarios:scenarios.length,worstContributionPercent:Math.min(...scenarios.map(s=>s.contributionPercent)),allReserveScenariosPositive:scenarios.every(s=>s.contributionMinor>0),annualEnvelopes},null,2));

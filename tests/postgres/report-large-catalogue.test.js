@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {performance}=require('node:perf_hooks');
 
-test('a 100,000-SKU report returns its first PostgreSQL page in under two seconds',
+test('a 250,000-SKU report returns its first PostgreSQL page in under two seconds',
   {timeout:180000},async t=>{
     const {db,ctx}=await require('../helpers/postgres-shipping-fixture').fixture(t);
     const now=new Date().toISOString();
@@ -14,10 +14,10 @@ test('a 100,000-SKU report returns its first PostgreSQL page in under two second
       await client.query("SET LOCAL session_replication_role='replica'");
       await client.query(`INSERT INTO items(id,workspace_id,name,tracking_mode,unit_label,created_at,updated_at)
         SELECT 'report-scale-item-'||n,$1,'Independent item '||lpad(n::text,6,'0'),
-          'quantity','unit',$2,$2 FROM generate_series(1,100000) AS n`,[ctx.workspaceId,now]);
+          'quantity','unit',$2,$2 FROM generate_series(1,250000) AS n`,[ctx.workspaceId,now]);
       await client.query(`INSERT INTO skus(id,workspace_id,item_id,code,position,created_at)
         SELECT 'report-scale-sku-'||n,$1,'report-scale-item-'||n,
-          'SCALE-'||lpad(n::text,6,'0'),0,$2 FROM generate_series(1,100000) AS n`,[ctx.workspaceId,now]);
+          'SCALE-'||lpad(n::text,6,'0'),0,$2 FROM generate_series(1,250000) AS n`,[ctx.workspaceId,now]);
     },{statementTimeoutMs:120000});
     await db.query('ANALYZE items');await db.query('ANALYZE skus');
     const actor=(await db.query(`SELECT u.role,u.permissions,a.email FROM users u
@@ -28,6 +28,7 @@ test('a 100,000-SKU report returns its first PostgreSQL page in under two second
     const start=performance.now();
     const result=await report.run(db,ctx,actor,spec,{limit:201});
     const elapsedMs=performance.now()-start;
+    t.diagnostic(JSON.stringify({skus:250000,firstPageMs:elapsedMs,environment:'disposable local PostgreSQL 17; not a managed multi-tenant saturation test'}));
     assert.equal(result.rows.length,200);assert.equal(result.hasMore,true);
     assert(elapsedMs<2000,`First report page took ${elapsedMs.toFixed(0)} ms`);
     const startNext=performance.now();

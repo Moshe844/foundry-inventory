@@ -81,7 +81,17 @@ async function apply(db,accountId,owner,remote,events,options={}){
    await c.query("UPDATE commercial_shopify_subscriptions SET status=CASE WHEN status='PENDING' THEN status ELSE 'CANCELLED' END,verified_at=now(),provider_state='null',updated_at=now() WHERE account_id=$1",[accountId]);return {active:false};
   }
   const plan=await require('./service').getSelfServicePlan(scoped(c),contract.planId);
-  const acceptedVersion=(current?.plan_id===plan.id?current.plan_version_id:null)||plan.active_plan_version_id;
+  let acceptedVersion=(current?.plan_id===plan.id?current.plan_version_id:null)||plan.active_plan_version_id;
+  // Direct wholesale pricing does not rewrite a provider-billed purchase. A
+  // verified legacy Shopify price must retain the matching historical terms.
+  if(plan.configuration?.wholesaleOfferId&&contract.amountMinor!==Number(plan.monthly_amount_minor)){
+   const legacy=(await c.query(`SELECT id FROM commercial_plan_versions WHERE plan_id=$1
+    AND configuration->>'wholesaleOfferId' IS NULL AND monthly_amount_minor=$2 AND currency='USD'
+    ORDER BY CASE WHEN id=$3 THEN 0 ELSE 1 END,version_number DESC LIMIT 1`,
+   [plan.id,provider.PRICES[plan.id],current?.plan_id===plan.id?current.plan_version_id:null])).rows[0];
+   if(!legacy)throw new ValidationError('The verified Shopify price has no matching purchased terms. Your existing subscription is preserved.');
+   acceptedVersion=legacy.id;
+  }
   if(!acceptedVersion)throw new ValidationError('The accepted StockChief plan version could not be verified.');
   if(Object.keys(await require('./control-service').resourceExcess(scoped(c),{accountId,workspaceId:null},plan.id,{planVersionId:acceptedVersion})).length)throw new ValidationError('Your existing inventory exceeds this Shopify plan. Choose a plan that covers your saved resources.');
   if(current?.refunded_at)throw new ValidationError('This refunded account is read-only during its retention period. Contact support before subscribing again.');
