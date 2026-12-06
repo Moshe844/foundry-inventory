@@ -2,3 +2,6 @@
 # repository bytes identical across Windows checkouts and Linux releases.
 scripts/environment-agent-demo/codex-container.js text eol=lf
 scripts/environment-agent-demo/codex-models.js text eol=lf
+
+# The pinned CA bundle must retain its reviewed bytes on Windows too.
+src/db/certificates/aws-rds-us-east-2.pem text eol=lf

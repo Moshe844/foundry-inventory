@@ -1,5 +1,14 @@
 # StockChief — the product brief
 
+**Launch scope, December 5, 2026:** StockChief serves small and midsize
+nonperishable B2B wholesalers and distributors. Packaging and hardware/industrial
+supply are our initial marketing verticals, not technical restrictions. Preserve
+the configurable engine, customer data and completed integrations. Prioritize
+shared wholesale workflows and standalone operation; defer optional modules and
+new integrations. See `wholesale-launch-audit-2026-12-05.md` for the release plan
+and evidence. This scope supersedes earlier broad-market or speculative expansion
+intentions below; existing working functionality is preserved.
+
 **Status.** This is reconstructed, not original. It was assembled from the code,
 its comments, the two readiness documents, and the working agreements of the
 sessions that built the product. Where it states a rule, that rule is enforced
@@ -42,9 +51,11 @@ the doctrine below is the product rather than a policy about it.
 This is the spine. Everything else follows from it, and it is enforced in code
 in at least these places:
 
-- **Imported costs are ignored.** A cost typed into a spreadsheet is not
-  evidence, and the accounting engine refuses amounts it cannot support.
-  (`src/imports/fields.js` — recognised as ignorable, with the reason beside it.)
+- **Imported costs require reviewed source evidence.** The PostgreSQL staged
+  import can preserve the costs in the customer’s file, show them for approval
+  and record them with opening stock. Quantities and costs must reconcile;
+  missing costs are not invented. (`src/imports/postgres-service.js`;
+  `tests/postgres/new-account-first-day.test.js`.)
 - **Demand is not guessed.** A product with no outbound history produces
   "StockChief cannot tell yet", never a reorder quantity.
   (`src/attention/query-service.js`, `src/purchasing/replenishment.js`.)

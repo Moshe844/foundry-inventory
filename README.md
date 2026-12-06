@@ -1,5 +1,7 @@
 # StockChief by Keeper
 
+**Launch focus:** small and midsize nonperishable B2B wholesalers and distributors, with packaging and hardware/industrial supply as the initial marketing verticals. One configurable product; industries are not technical restrictions. See [the wholesale launch audit](docs/wholesale-launch-audit-2026-12-05.md) for scope and acceptance evidence.
+
 **StockChief is a Keeper product.** It continuously manages the routine inventory,
 purchasing, supplier communication, Sales Order, and accounting work of an
 inventory-based business, while the owner supervises genuine exceptions.
@@ -10,8 +12,8 @@ variants, individually serialized units, and lots/batches — plus the
 combinations of them, without a second application and without generating a
 codebase per customer.
 
-One account can hold several completely separate inventories — a clothing
-business, an equipment company, a school's stockroom — each with its own items,
+One account can hold several completely separate inventories — a packaging
+distributor, a hardware wholesaler, an industrial supply business — each with its own items,
 locations, history, StockChief configuration and attention items. An **inventory
 workspace is not a location**: one workspace contains many.
 
@@ -119,7 +121,10 @@ you to name on the preview.
 
 ## Architecture
 
-Server-rendered Express application over SQLite.
+Server-rendered Express application. Production uses the asynchronous PostgreSQL
+web and worker entrypoints (`start:postgres-web`, `start:postgres-worker`).
+SQLite remains available for local development and compatibility tests; it is not
+the production database. See the wholesale launch audit for the verified release baseline.
 
 ```
 src/
