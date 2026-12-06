@@ -1,0 +1,27 @@
+<section class="page-hero">
+  <span class="pub-kicker"><%= industry.name %></span>
+  <h1><%= industry.heading %></h1>
+  <p><%= industry.introduction %></p>
+  <div class="pub-actions pub-actions--center"><a class="pub-btn" href="/pricing">Find your plan</a><a class="pub-btn pub-btn--secondary" href="/demo">See the product</a></div>
+</section>
+<section class="pub-section work-story">
+  <div class="pub-section__heading"><span class="pub-kicker">From purchasing to fulfillment</span><h2><%= industry.example %></h2><p>An example of the shared wholesale workflow, using individual items as the stocking unit. Record the actual pack size for each supplier and SKU.</p></div>
+  <div class="work-story__track"><% for (const [index, step] of industry.steps.entries()) { %>
+    <article><b><%= String(index + 1).padStart(2, '0') %></b><h3><%= step[0] %></h3><p><%= step[1] %></p></article>
+  <% } %></div>
+</section>
+<section class="pub-section capability-stage">
+  <div class="pub-section__heading"><span class="pub-kicker">Your daily operation</span><h2>One stock record, from receiving to returns.</h2><p>Use StockChief on its own. Start with a spreadsheet or enter products directly; external sales, shipping and accounting connections are optional.</p></div>
+  <div class="capability-grid">
+    <article class="capability-card"><h3>Know what you can promise</h3><p>Products and SKUs, warehouses and bins, stock reservations, partial fulfillment and traceable movements.</p></article>
+    <article class="capability-card"><h3>Keep quantities and costs together</h3><p>Purchase packs, partial receipts, returns, transfers, physical counts and inventory valuation from recorded cost evidence.</p></article>
+    <article class="capability-card"><h3>Review useful recommendations</h3><p>Ask about low stock, incoming supply and slow movers. Review supported draft actions before execution; missing business facts need your input.</p></article>
+  </div>
+</section>
+<section class="pub-section">
+  <div class="pub-section__heading"><span class="pub-kicker">Ask StockChief</span><h2>Start with the questions you ask every day.</h2><ul><% for (const question of industry.questions) { %><li><%= question %></li><% } %></ul><p>Answers depend on your recorded history, plan and permissions. Automatic actions are blocked for the first 14 days. After that, they require the authority and limits you approve.</p></div>
+</section>
+<section class="pub-final">
+  <span class="pub-kicker">A shared wholesale product</span><h2>Start with the records you already have.</h2><p>Built for small and midsize nonperishable B2B wholesalers and distributors, with packaging and hardware as our initial focus. Your product setup remains flexible.</p>
+  <div class="pub-actions pub-actions--center"><a class="pub-btn" href="/switching">How importing works</a><a class="pub-btn pub-btn--secondary" href="/pricing">Compare plans</a></div>
+</section>
