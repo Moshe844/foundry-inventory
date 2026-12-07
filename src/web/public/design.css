@@ -3749,10 +3749,16 @@ html:root body .rm-canvas .sc-product-more > div > a.rd-delete.sc-product-more__
 [data-count-lines] > p { margin: 0; padding: 10px 0; }
 .count-lines__empty { color: var(--muted); }
 @media (max-width: 640px) {
-  .count-filter { grid-template-columns: minmax(0, 1fr); }
+  .count-filter, .count-filter:has(> .live-search__submit) { grid-template-columns: minmax(0, 1fr); }
   .count-lines__head { display: none; }
-  .count-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .count-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .count-line__what { grid-column: 1 / -1; }
+  /* The table headings are hidden on phones, so each input needs its label. */
+  .count-line__qty > .visually-hidden, .count-line__cost > .visually-hidden {
+    position: static; display: block; width: auto; height: auto; min-height: 2.8em;
+    overflow: visible; clip: auto; clip-path: none; white-space: normal;
+    margin: 0 0 5px; color: var(--muted); font-size: var(--t-xs, 12px); line-height: 1.4;
+  }
 }
 
 /* Dialogs that sit directly in the page canvas: depth.css gives every canvas

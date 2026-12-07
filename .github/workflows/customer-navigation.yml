@@ -116,6 +116,9 @@ jobs:
       - name: Commercial lifecycle, public journeys and owner isolation
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/commercial-capacity.test.js tests/postgres/commercial-launch-provider-scope.test.js tests/postgres/commercial-platform.test.js tests/postgres/platform-owner-operations.test.js
+      - name: Phone count filters and customer interface regression
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/postgres/customer-defect-browser.test.js tests/postgres/wholesale-ui-acceptance.test.js
       - name: Private authentication persists before redirects
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: |

@@ -1348,8 +1348,10 @@ html:root body .ox-imports__add > form > button.btn { min-height:44px; align-ite
    clipped the last table column. Put the side cards under the main column
    (two across, not stretched) and give the product cell room. */
 @media (min-width: 820px) and (max-width: 1100px) {
-  .ox-2col { grid-template-columns: minmax(0, 1fr); }
-  .ox-2col__side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+  .ox-2col, .ox-form, div.ox-order { grid-template-columns: minmax(0, 1fr); }
+  .ox-order__side { grid-column: 1; grid-row: 2; }
+  .ox-side { position: static; }
+  .ox-2col__side, .ox-order__side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
   /* New order lines: the same stacked rows as on a phone — product on top,
      then quantity, price and total — instead of a five-column table. */
   .ox-lines thead { display: none; }

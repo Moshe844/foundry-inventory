@@ -20,6 +20,19 @@ test('customer pages stay readable and usable at phone and desktop widths, inclu
  await page.goto(origin+'/login');await page.getByLabel('Work email').fill(email);await page.locator('[name=password]').fill(password);await Promise.all([page.waitForURL(origin+'/'),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
  assert.equal(await page.title(),'Home · StockChief');const greeting=await page.locator('[data-local-greeting]').innerText();const hour=Number(new Intl.DateTimeFormat('en-US',{hour:'numeric',hourCycle:'h23',timeZone:'America/New_York'}).format(new Date()));assert.equal(greeting,hour<12?'Good morning':hour<18?'Good afternoon':'Good evening');
  await page.goto(origin+'/inventory/'+product.itemId);await page.locator('.sc-product-more > summary').click();assert.equal(await page.getByRole('button',{name:'Restore',exact:true}).count(),1);await page.getByRole('button',{name:'Restore',exact:true}).click();assert.equal(Number((await db.query('SELECT is_active FROM items WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,product.itemId])).rows[0].is_active),1);
+ // Live-search enhancement must not squeeze the phone's count filters into
+ // desktop columns. Each labelled control needs the full available row.
+ await page.setViewportSize({width:390,height:900});await page.goto(origin+'/warehouse/counts/new');
+ const countFilter=page.locator('form[action="/warehouse/counts/new"]');
+ await countFilter.locator('.live-search__submit').waitFor({state:'attached'});
+ if(process.env.STOCKCHIEF_PR331_UI_PROOF_DIR){const fs=require('node:fs'),path=require('node:path');fs.mkdirSync(process.env.STOCKCHIEF_PR331_UI_PROOF_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.STOCKCHIEF_PR331_UI_PROOF_DIR,'count-phone.png'),fullPage:true});}
+ const filterWidth=(await countFilter.boundingBox()).width;
+ const phoneFields=await countFilter.locator('.field').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {width:r.width,top:r.top,bottom:r.bottom};}));
+ assert.equal(phoneFields.length,3);for(const field of phoneFields)assert(field.width>=filterWidth-2,'Each phone count filter must have a full row: '+JSON.stringify({filterWidth,phoneFields}));
+ for(let i=1;i<phoneFields.length;i++)assert(phoneFields[i].top>=phoneFields[i-1].bottom,'Phone count filters must stack without overlap');
+ for(const selector of ['.count-line__qty > span','.count-line__cost > span']){const label=page.locator(selector).first(),box=await label.boundingBox();assert(box.width>=60&&box.height>=14,'Phone quantity and unit-cost labels must be readable');assert.equal(await label.evaluate(el=>getComputedStyle(el).clipPath),'none');}
+ assert(await countFilter.getByLabel('Find a product or SKU').isVisible());assert(await countFilter.getByLabel('Category',{exact:true}).isVisible());assert(await countFilter.locator('label:has(> span:text-is("Location")) > select[name=locationId]').isVisible());
+ await page.setViewportSize({width:1440,height:900});
  const sku=(await db.query('SELECT id FROM skus WHERE workspace_id=$1 AND item_id=$2',[ctx.workspaceId,product.itemId])).rows[0];await page.goto(origin+'/warehouse/labels/sku/'+sku.id);assert.equal(await page.locator('svg[data-barcode]').count(),1);
  await page.goto(origin+'/pricing/new');assert.match(await page.locator('h1').innerText(),/Change selling prices/);assert.equal(await page.getByRole('link',{name:'Set price',exact:true}).count(),1);
  for(const path of ['/autopilot','/inventory/new','/imports','/accounting/periods']){const r=await page.goto(origin+path);assert.equal(r.status(),200,path);}
