@@ -63,6 +63,7 @@ test('onboarding, billing and related wholesale screens work on desktop and phon
   for(const route of ['/','/settings?section=general','/usage','/inventory','/orders','/purchasing/orders','/reports']){
    const response=await page.goto(base+route);assert.equal(response.status(),200,route);await overflow();
    if(route==='/')assert.match(await page.locator('main').innerText(),/Hardware/);
+   if(route==='/purchasing/orders'){const action=await page.locator('[data-ox-new-po]').boundingBox();assert(action.x>=0&&action.x+action.width<=width,'New purchase order must remain fully visible');}
    const screen=({'/':'home','/settings?section=general':'settings','/usage':'usage','/inventory':'stock','/orders':'orders','/purchasing/orders':'purchasing','/reports':'reports'})[route];
    await page.screenshot({path:path.join(proof,screen+'-'+width+'.png'),animations:'disabled'});
   }

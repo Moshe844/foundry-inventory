@@ -42,6 +42,10 @@ main:has(> .ox), main:has(.ox[data-ox-page]) { background: #F4F6FB; }
 .ox-title { font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; margin: 0; color: var(--ox-text); }
 .ox-sub { margin: 4px 0 0; color: var(--ox-text-2); font-size: 14px; }
 .ox-head__actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+[data-ox-page="purchase-orders"] > .ox-head { flex-wrap: wrap; }
+[data-ox-page="purchase-orders"] > .ox-head > div:first-child { flex: 1 1 220px; min-width: 0; }
+[data-ox-page="purchase-orders"] > .ox-head .ox-head__actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+[data-ox-page="purchase-orders"] > .ox-head .ox-head__actions .ox-btn { max-width: 100%; }
 .ox-back { display: inline-block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
 
 /* Button */
