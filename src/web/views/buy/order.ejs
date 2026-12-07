@@ -163,7 +163,7 @@
         </section>
       <% } %>
       <% if(permissions.supplierDeliveryChases&&['ORDERED','PARTIALLY_RECEIVED'].includes(order.status)){ %>
-        <a class="ox-btn" href="/autopilot/supplier-delivery-chases?supplierId=<%= encodeURIComponent(order.supplier_id) %>">Authorize reminders for this supplier</a>
+        <a class="ox-btn ox-btn--secondary ox-btn--block" href="/autopilot/supplier-delivery-chases?supplierId=<%= encodeURIComponent(order.supplier_id) %>">Authorize reminders for this supplier</a>
       <% } %>
       <% for(const shipment of (locals.inboundFreight||[])){ const deposit=shipment.deposit; %>
         <section class="ox-card ox-card__b" data-inbound-freight><h2 class="ox-h2">Import shipment</h2>

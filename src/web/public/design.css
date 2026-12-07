@@ -1040,6 +1040,9 @@ h1 a:hover, h2 a:hover, h3 a:hover,
 
 .field, .rm-field {
   display: grid;
+  /* Beside a taller neighbour in a row, keep label, box and hint together at
+     the top; a stretched grid grew the input itself (Item code, 90px tall). */
+  align-content: start;
   gap: 5px;
   margin: 0 0 var(--s4);
   min-width: 0;
@@ -3692,3 +3695,77 @@ html:root body .rm-canvas .sc-bulkbar__more > div .btn { width: 100%; text-align
 html:root body .rm-canvas .sc-bulkbar__more > div .btn:hover { background: #F1F2F7; }
 .sc-bulkbar__clear { margin-left: auto; background: none; border: 0; color: #C9CBE4; font-size: 13px; cursor: pointer; text-decoration: underline; }
 @media (max-width: 760px) { .sc-bulkbar { bottom: 12px; width: calc(100vw - 24px); } .sc-bulkbar__clear { margin-left: 0; } }
+
+/* Order page: how the goods left. The plan is one quiet line; the three ways
+   are a row of choices; carrier and tracking show only for "Sent by carrier". */
+html:root body .handover { margin: 14px 0 16px; }
+html:root body .handover-change { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+html:root body .handover-change > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 14px; list-style: none; cursor: pointer; }
+html:root body .handover-change > summary::-webkit-details-marker { display: none; }
+html:root body .handover-change > summary::before, html:root body .handover-change > summary::after { content: none; }
+html:root body .handover-plan { flex: 1 1 260px; min-width: 0; font-size: 14px; color: var(--ink); }
+html:root body .handover-plan strong { font-weight: 600; }
+html:root body .handover-why { color: var(--muted); font-size: 13px; }
+html:root body .handover-toggle { font-size: 13px; font-weight: 500; color: var(--brand); white-space: nowrap; }
+html:root body .handover-change > summary:hover .handover-toggle { color: var(--brand-2); text-decoration: underline; }
+html:root body .handover-change[open] > summary { border-bottom: 1px solid var(--line-2); }
+html:root body .handover-change[open] .handover-toggle { color: var(--muted); }
+html:root body .handover-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 12px 14px 14px; border: 0; min-width: 0; }
+html:root body .handover-option { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; padding: 9px 12px 9px 36px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; min-width: 0; }
+html:root body .handover-option:hover { border-color: var(--line-3); background: var(--surface-2); }
+html:root body .handover-option input { position: absolute; left: 12px; top: 11px; margin: 0; accent-color: var(--brand); }
+html:root body .handover-option__name { font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+html:root body .handover-option__note { font-size: 12px; color: var(--muted); line-height: 1.35; }
+html:root body .handover-option:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); box-shadow: inset 0 0 0 1px var(--brand); }
+html:root body .handover-option:has(input:focus-visible) { outline: 2px solid var(--brand-lift); outline-offset: 2px; }
+html:root body .handover .ship-details { margin: 12px 0 0; }
+html:root body .handover:has(input[name="handover"]:checked:not([value="CARRIER"])) [data-carrier-only] { display: none; }
+
+/* Item page: destructive actions live at the foot of the ⋯ menu, apart from the rest. */
+html:root body .rm-canvas .sc-product-more > div > a.rd-delete.sc-product-more__danger,
+.sc-product-more > div > a.rd-delete.sc-product-more__danger { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line-2) !important; border-radius: 0 0 7px 7px; }
+
+/* Physical count entry: two quiet folds, one filter row, then a counting
+   table (product · counted · unit cost) instead of a stack of full-width boxes. */
+.count-fold__body { display: grid; gap: var(--s3); max-width: 640px; padding: 4px 16px 16px; }
+.count-fold__form { display: grid; gap: var(--s3); }
+.count-fold__form .field { margin: 0; }
+.count-filter { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; margin: var(--s5, 24px) 0 var(--s4); }
+.count-filter .field { margin: 0; }
+/* Live search hides the Search button (it stays for no-JS); drop its empty column so the row lines up. */
+.count-filter:has(> .live-search__submit) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.count-where { margin-bottom: var(--s3); }
+.count-filter :is(input, select), .count-where :is(input, select) { min-height: 40px; }
+.count-lines { margin: var(--s3) 0 var(--s4); padding: 0; overflow: hidden; }
+.count-lines__head, .count-line { display: grid; grid-template-columns: minmax(0, 1fr) 120px 190px; gap: var(--s3); align-items: center; padding: 10px 16px; }
+.count-line { padding-inline: 0; }
+.count-lines__head { font-size: var(--t-xs, 12px); font-weight: 600; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.count-line + .count-line, [data-count-lines] > p { border-top: 1px solid var(--line-2); }
+.count-line--note { grid-template-columns: minmax(0, 1fr) auto; }
+.count-line__what { min-width: 0; }
+.count-line__what a { font-weight: 600; overflow-wrap: anywhere; }
+.count-line__what small, .count-line--note > small { display: block; color: var(--muted); font-size: var(--t-xs, 12px); }
+.count-line__qty, .count-line__cost { margin: 0; }
+[data-count-lines] > p { margin: 0; padding: 10px 0; }
+.count-lines__empty { color: var(--muted); }
+@media (max-width: 640px) {
+  .count-filter, .count-filter:has(> .live-search__submit) { grid-template-columns: minmax(0, 1fr); }
+  .count-lines__head { display: none; }
+  .count-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .count-line__what { grid-column: 1 / -1; }
+  /* The table headings are hidden on phones, so each input needs its label. */
+  .count-line__qty > .visually-hidden, .count-line__cost > .visually-hidden {
+    position: static; display: block; width: auto; height: auto; min-height: 2.8em;
+    overflow: visible; clip: auto; clip-path: none; white-space: normal;
+    margin: 0 0 5px; color: var(--muted); font-size: var(--t-xs, 12px); line-height: 1.4;
+  }
+}
+
+/* Dialogs that sit directly in the page canvas: depth.css gives every canvas
+   child the centred-column side margins, which pinned Add a location to the
+   left edge on narrow screens. A dialog centres itself. */
+html:root body .rm-canvas > dialog.modal[open]:not(.sc-toolbar) { margin: auto !important; }
+/* depth.css outlines every secondary .btn with a ring at (0,6,2), which beat
+   its own borderless ⋯ menu rule; menu rows are rows, not buttons. */
+html:root body .rm-canvas .sc-product-more > div :is(.btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger)) { box-shadow: none; background: none; }
+html:root body .rm-canvas .sc-product-more > div :is(.btn:not(.btn--primary):not(.btn--ghost):not(.btn--danger)):hover { background: var(--surface-3); }
