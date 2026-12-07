@@ -50,5 +50,40 @@
 /* The global depth theme removes card borders and animates every panel. */
 html:root body .rm-canvas .sc-billing-layout .ox-plan-now{border-top:4px solid #5746e9!important}
 html:root body .rm-canvas .sc-billing-layout :is(.rm-panel,.ox-card){animation:none}
+/* Keep billing controls readable when the shared depth theme is present. */
+html:root body .rm-canvas .sc-billing-layout .sc-guarantee{padding:0;margin:0 0 20px;border:1px solid #dfe3ee!important;background:#f8f9fc;box-shadow:none}
+.sc-billing-layout .sc-guarantee>summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 22px;cursor:pointer;list-style:none}
+.sc-billing-layout .sc-guarantee>summary::-webkit-details-marker{display:none}
+.sc-billing-layout .sc-guarantee>summary strong{display:block;font-size:14px;font-weight:600;color:#25314a}
+.sc-billing-layout .sc-guarantee>summary small{display:block;margin-top:4px;font-size:12px;line-height:1.5;color:#667085}
+.sc-billing-layout .sc-guarantee__action{flex:none;color:#4f46e5;font-size:12px;font-weight:600}
+.sc-billing-layout .sc-guarantee__action::after{content:' +';margin-left:7px}
+.sc-billing-layout .sc-guarantee[open] .sc-guarantee__action::after{content:' −'}
+.sc-billing-layout .sc-guarantee__body{padding:16px 22px 20px;border-top:1px solid #e4e8f0;background:#fff}
+.sc-billing-layout .sc-guarantee__body form{display:grid;justify-items:start;gap:14px;margin:16px 0 0}
+.sc-billing-layout .sc-guarantee__body label{display:flex;align-items:flex-start;gap:9px;font-size:13px;line-height:1.6}
+.sc-billing-layout .sc-guarantee__body input[type=checkbox]{flex:none;margin-top:4px}
+.sc-billing-layout .ox-usage-grid{gap:1px;padding:0!important;background:#e7ebf3}
+.sc-billing-layout .ox-usage-grid>.notice{grid-column:1/-1;margin:0}
+.sc-billing-layout .ox-usage-card{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0;border:0!important;background:#fff}
+.sc-billing-layout .ox-usage-card h3{min-height:34px;margin:0;font-weight:500;line-height:1.5}
+.sc-billing-layout .ox-usage-card p{margin:0;font-size:12px;line-height:1.6;color:#667085}
+.sc-billing-layout .ox-usage-card__balance{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;min-height:36px}
+.sc-billing-layout .ox-usage-card__balance strong{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.sc-billing-layout .ox-usage-card__balance span{font-size:12px;color:#667085}
+.sc-billing-layout .ox-usage-card progress{appearance:none;-webkit-appearance:none;display:block;width:100%;height:6px;overflow:hidden;border:0;border-radius:999px;background:#e9edf5;color:#5b4be8}
+.sc-billing-layout .ox-usage-card progress::-webkit-progress-bar{border-radius:999px;background:#e9edf5}
+.sc-billing-layout .ox-usage-card progress::-webkit-progress-value{border-radius:999px;background:#5b4be8}
+.sc-billing-layout .ox-usage-card progress::-moz-progress-bar{border-radius:999px;background:#5b4be8}
+.sc-billing-layout .sc-billing-topup{margin-top:2px}
+.sc-billing-layout .sc-billing-topup>summary{padding:4px 0;color:#4f46e5;font-size:13px;font-weight:500;cursor:pointer}
+.sc-billing-layout .sc-billing-topup__options{display:grid;gap:8px;max-width:220px;margin-top:12px}
+.sc-billing-layout .sc-billing-topup__options form{margin:0}
+html:root body .rm-canvas .sc-billing-layout .sc-billing-topup .rm-btn{width:100%;min-height:38px;justify-content:center;padding:9px 12px;border:1px solid #d9deeb;border-radius:8px;background:#fff;color:#4037a5;box-shadow:none;font-size:13px;font-weight:500}
+html:root body .rm-canvas .sc-billing-layout .sc-billing-topup .rm-btn:hover{border-color:#b8b0ee;background:#f6f4ff;box-shadow:none;transform:none}
+.sc-billing-layout .sc-guarantee>summary:focus-visible,.sc-billing-layout .sc-billing-topup>summary:focus-visible{outline:2px solid #5847ef;outline-offset:3px}
+@media(max-width:700px){.sc-billing-layout .sc-guarantee>summary{align-items:flex-start;flex-direction:column;gap:10px;padding:16px}.sc-billing-layout .sc-guarantee__body{padding:16px}.sc-billing-layout .ox-usage-card h3{min-height:40px}.sc-billing-layout .ox-usage-card__balance strong{font-size:26px}.sc-billing-layout .sc-billing-topup__options{max-width:none}}
 @media(max-width:1050px){.sc-billing-layout .ox-plans__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-billing-layout .sc-capacity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.sc-billing-layout>.sc-settings-nav{gap:0;margin-bottom:20px}.sc-billing-layout>.sc-settings-nav a{padding:8px 10px;font-size:12px}.sc-billing-tabs{width:100%;gap:3px}.sc-billing-tabs a{flex:1 1 40%;text-align:center;padding:10px 8px;font-size:13px}.sc-billing-layout .ox-plan-now{padding:20px}.sc-billing-layout .ox-plan-now h3{font-size:25px}.sc-billing-layout .ox-usage-grid,.sc-billing-layout [data-plan-capacity] dl.sc-billing-limit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sc-billing-layout .ox-usage-card{padding:16px;border-right:1px solid #edf0f5}.sc-billing-layout .ox-usage-card:nth-child(3n){border-right:1px solid #edf0f5}.sc-billing-layout .ox-usage-card:nth-child(2n){border-right:0}.sc-billing-layout .sc-capacity-grid,.sc-billing-layout .ox-plans__grid{grid-template-columns:1fr}.sc-billing-layout .sc-capacity-body{padding:16px}.sc-billing-layout .ox-plan-now__actions{width:100%;gap:9px}.sc-billing-layout .ox-plan-now__actions form{flex:1}.sc-billing-layout .ox-plan-now__actions button{width:100%}.sc-billing-layout .rm-panel__head{padding:18px 16px}.sc-billing-layout .sc-guarantee{padding:16px}}
+
+@media(max-width:440px){.sc-billing-layout .ox-usage-grid{grid-template-columns:1fr}.sc-billing-layout .ox-usage-card h3{min-height:0}.sc-billing-layout .ox-usage-card{padding:18px}.sc-billing-layout .sc-billing-topup__options{grid-template-columns:1fr}}

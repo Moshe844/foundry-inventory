@@ -6,7 +6,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID
 const request=require('supertest'),fs=require('node:fs'),path=require('node:path');
 const offer=require('../../src/commercial/offers/wholesale-launch-2026-12-07');
 const csrf=html=>/name="_csrf" value="([^"]+)"/.exec(html)?.[1];
-test('approved wholesale prices preserve paid terms; 14-day trials, conversions and essential workflows are correct',{timeout:240000},async t=>{
+test('paid wholesale signup preserves existing trials, purchased terms, conversions and essential workflows',{timeout:240000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster({maxLocksPerTransaction:512}),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
  let app,server,browser;t.after(async()=>{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await app?.locals.sessionStore.close();await db.close();await cluster.stop();});
  await require('../../src/db/migrate-postgres').migratePostgres(db);
@@ -29,13 +29,26 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  assert.equal((await ent.subscriptionFor(db,old.accountId)).plan_version_id,oldVersion.id);
  assert.equal(Number((await ent.subscriptionFor(db,old.accountId)).monthly_amount_minor),99900);
  assert.equal((await db.query("SELECT count(*) n FROM commercial_plan_versions WHERE configuration->>'wholesaleOfferId'=$1",[offer.id])).rows[0].n,'3');
+ // Recreate an already-promised trial as historical data, never through a new-signup bypass.
+ async function existingTrial(accountId,planId){return db.transaction(async client=>{
+  const plan=await commercial.getSelfServicePlan(db,planId),dates=(await client.query("SELECT now() AS start,now()+interval '336 hours' AS finish")).rows[0];
+  await client.query("INSERT INTO account_subscriptions(id,account_id,plan_id,plan_version_id,status,billing_interval,source,current_period_start,current_period_end,trial_ends_at) VALUES($1,$2,$3,$4,'TRIALING','CUSTOM','WHOLESALE_TRIAL',$5,$6,$6)",[randomUUID(),accountId,planId,plan.active_plan_version_id,dates.start,dates.finish]);
+  const scoped={query:client.query.bind(client),transaction:fn=>fn(client)};
+  const workspace=await require('../../src/commercial/context').run({database:scoped,scope:{accountId,workspaceId:null}},()=>auth.provisionFirstWorkspace(scoped,accountId));
+  await client.query('INSERT INTO commercial_wholesale_trials(account_id,plan_id,plan_version_id,workspace_id,started_at,ends_at,initial_ai_credits) VALUES($1,$2,$3,$4,$5,$6,500)',[accountId,planId,plan.active_plan_version_id,workspace.workspaceId,dates.start,dates.finish]);
+  return workspace;
+ });}
+ assert.equal(trials.policy(await commercial.getPlan(db,'starter')).enabled,false);
+ assert.equal((await db.query("SELECT count(*) n FROM commercial_plans WHERE id IN ('starter','growth','pro') AND trial_days<>0")).rows[0].n,'0');
  const accounts=[];
  for(const [id,plan] of Object.entries(offer.plans))await t.test(plan.name+' includes the actual essential wholesale workflow',async()=>{
   const email=randomUUID()+'@example.test',password='Wholesale!'+randomUUID();
   const account=await auth.createPendingAccount(db,{name:'Wholesale owner',businessName:plan.name+' wholesale',email,password,planId:id});
   await assert.rejects(trials.activate(db,account.id,{planId:id}),/Verify your email/);
   await db.query('UPDATE accounts SET email_verified_at=now() WHERE id=$1',[account.id]);
-  const activated=await trials.activate(db,account.id,{planId:id}),scope={accountId:account.id,workspaceId:activated.workspaceId};
+  await assert.rejects(trials.activate(db,account.id,{planId:id}),/require payment/);
+  assert.equal((await db.query('SELECT count(*) n FROM account_subscriptions WHERE account_id=$1',[account.id])).rows[0].n,'0');
+  const activated=await existingTrial(account.id,id),scope={accountId:account.id,workspaceId:activated.workspaceId};
   assert.equal((await trials.activate(db,account.id,{planId:id})).workspaceId,scope.workspaceId);
   const sub=await ent.subscriptionFor(db,account.id);assert.equal(sub.source,'WHOLESALE_TRIAL');assert(ent.operationalAccess(sub).canOperate);
   assert.equal(new Date(sub.trial_ends_at)-new Date(sub.current_period_start),14*86400000);
@@ -69,6 +82,14 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
   assert.equal(ent.operationalAccess(sub,new Date(new Date(sub.trial_ends_at).getTime()+1)).canOperate,false);
   accounts.push({...account,email,password,scope,ctx,sub});
  });
+ const promised=JSON.stringify((await db.query('SELECT * FROM account_subscriptions ORDER BY account_id')).rows);
+ const promisedTrials=JSON.stringify((await db.query('SELECT * FROM commercial_wholesale_trials ORDER BY account_id')).rows);
+ await db.query("UPDATE commercial_plans SET trial_days=14 WHERE id IN ('starter','growth','pro')");
+ const signupMigration=fs.readFileSync(path.join(__dirname,'../../src/db/postgres-migrations/561-paid-wholesale-signup.sql'),'utf8');
+ await db.query(signupMigration);await db.query(signupMigration);
+ assert.equal((await db.query("SELECT count(*) n FROM commercial_plans WHERE id IN ('starter','growth','pro') AND trial_days<>0")).rows[0].n,'0');
+ assert.equal(JSON.stringify((await db.query('SELECT * FROM account_subscriptions ORDER BY account_id')).rows),promised);
+ assert.equal(JSON.stringify((await db.query('SELECT * FROM commercial_wholesale_trials ORDER BY account_id')).rows),promisedTrials);
  const a=accounts[0];
  const abandoned=await commercial.beginCheckout(db,a,{planId:'starter',interval:'monthly',origin:'https://stockchief.example'},{provider,testMode:true});
  const failedSubscription={id:'sub_abandoned',customer:'cus_convert',status:'incomplete',metadata:{stockchief_account_id:a.id,stockchief_checkout_attempt_id:abandoned.attemptId},items:{data:[{price:{id:prices.starter.MONTHLY,recurring:{interval:'month'}}}]}};
@@ -99,7 +120,7 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  await shopify.apply(db,shopAccount.id,shopOwner,remote,[]);
  const shopSub=await ent.subscriptionFor(db,shopAccount.id);assert.equal(shopSub.source,'SHOPIFY');assert.equal(Number(shopSub.monthly_amount_minor),19900);assert(!shopSub.plan_configuration.wholesaleOfferId);
  app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:randomUUID(),commercialOptions:{billingProvider:provider,testMode:true,loadInvoices:false,publicOrigin:'request'}});
- const http=request.agent(app);const pricing=await http.get('/pricing').expect(200);assert.match(pricing.text,/\$99/);assert.match(pricing.text,/\$249/);assert.match(pricing.text,/\$499/);assert.match(pricing.text,/500 AI credits total/);
+ const http=request.agent(app);const pricing=await http.get('/pricing').expect(200);assert.match(pricing.text,/\$99/);assert.match(pricing.text,/\$249/);assert.match(pricing.text,/\$499/);assert.match(pricing.text,/14-day money-back guarantee/);assert.doesNotMatch(pricing.text,/free trial|No card required/);
  await http.get('/pricing?interval=annual').expect(200).expect(/\$990/).expect(/\$2,490/).expect(/\$4,990/);
  const b=accounts[2],login=await http.get('/login');await http.post('/login').type('form').send({_csrf:csrf(login.text),email:b.email,password:b.password}).expect(302);
  await http.post('/complete-signup/trial').set('Accept','application/json').type('form').send({planId:'starter'}).expect(403);
@@ -148,11 +169,17 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  await db.query('UPDATE accounts SET email_verified_at=now() WHERE id=$1',[fresh.id]);
  await page.goto(base+'/login');await page.getByLabel('Work email').fill(freshEmail);await page.locator('[name=password]').fill(freshPassword);
  await Promise.all([page.waitForURL(/complete-signup/),page.getByRole('button',{name:'Sign in',exact:true}).click()]);
- assert(await page.getByRole('button',{name:'Start 14-day free trial',exact:true}).isVisible());
- await page.screenshot({path:path.join(folder,'trial-390.png'),fullPage:true,animations:'disabled'});
- await Promise.all([page.waitForURL(/onboarding/),page.getByRole('button',{name:'Start 14-day free trial',exact:true}).click()]);
- await page.waitForLoadState('networkidle');
- assert.equal((await db.query('SELECT count(*) n FROM workspaces WHERE owner_account_id=$1',[fresh.id])).rows[0].n,'1');
+ assert.equal(await page.getByRole('button',{name:'Start 14-day free trial',exact:true}).count(),0);
+ assert(await page.getByRole('button',{name:'Continue to secure checkout',exact:true}).isVisible());
+ assert.match(await page.locator('main').innerText(),/14-day money-back guarantee/);
+ const freshHttp=request.agent(app),freshLogin=await freshHttp.get('/login');await freshHttp.post('/login').type('form').send({_csrf:csrf(freshLogin.text),email:freshEmail,password:freshPassword}).expect(302);
+ const freshActivation=await freshHttp.get('/complete-signup').expect(200);
+ const rejected=await freshHttp.post('/complete-signup/trial').set('Accept','application/json').type('form').send({_csrf:csrf(freshActivation.text),planId:'starter'});
+ assert.equal(rejected.status,400);assert.match(rejected.text,/require payment/);
+ assert.equal((await db.query('SELECT count(*) n FROM workspaces WHERE owner_account_id=$1',[fresh.id])).rows[0].n,'0');
+ await freshHttp.post('/billing/checkout').type('form').send({_csrf:csrf(freshActivation.text),planId:'starter',interval:'monthly'}).expect(303).expect('Location',/^https:\/\/checkout\.example\.test\//);
+ assert.equal((await db.query('SELECT count(*) n FROM account_subscriptions WHERE account_id=$1',[fresh.id])).rows[0].n,'0','an unpaid Checkout cannot activate operational access');
+ await page.screenshot({path:path.join(folder,'paid-activation-390.png'),fullPage:true,animations:'disabled'});
  // Paid Checkout can also arrive before its subscription event.
  const g=accounts[1],second=await commercial.beginCheckout(db,g,{planId:'growth',interval:'annual',origin:'https://stockchief.example'},{provider,testMode:true});
  await commercial.handleBillingEvent(db,evt('evt_paid_first','checkout.session.completed',{id:second.sessionId,subscription:'sub_paid_first',payment_status:'paid',amount_total:249000,metadata:{stockchief_account_id:g.id,stockchief_plan_id:'growth'}}));

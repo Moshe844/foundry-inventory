@@ -1,5 +1,5 @@
 <% if(currentUser.role==='owner'){ %>
-<details class="wholesale-industry-choice" <%= industryProfile.key?'':'open' %>>
+<details class="wholesale-industry-choice" <%= industryProfile.key||locals.industryChoiceCollapsed?'':'open' %>>
  <summary><%= industryProfile.key?'Change industry':'Choose your industry' %></summary>
  <form method="post" action="/settings/industry">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">

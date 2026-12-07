@@ -49,7 +49,7 @@ function capabilityName(capability){return ({
 
 function createPostgresCommercialRouter(database,options={}){const router=express.Router();router.use((req,res,next)=>{res.locals.trialPolicy=require('../../commercial/self-service-trial').policy();next();});const provider=options.billingProvider||billingProvider;
   router.get('/',asyncRoute(async(req,res,next)=>{if(req.account)return next();await commercial.track(database,{eventName:'landing_viewed',
-    anonymousId:req.sessionID,sourcePath:'/'});return renderPublic(req,res,'public/home',{title:'Inventory management for wholesalers',nav:'home',wholesaleTrialAvailable:(await commercial.listPlans(database)).some(p=>p.configuration?.wholesaleOfferId),demo:require('../../commercial/product-demo').current(),groups:require('../presentation/public-integrations').groups(),
+    anonymousId:req.sessionID,sourcePath:'/'});return renderPublic(req,res,'public/home',{title:'Inventory management for wholesalers',nav:'home',demo:require('../../commercial/product-demo').current(),groups:require('../presentation/public-integrations').groups(),
       description:'Intelligent inventory management for small and midsize B2B wholesalers and distributors, with packaging and hardware as our initial focus.'});}));
   for(const industry of require('../presentation/wholesale-industries').industries){
     router.get(industry.path,asyncRoute(async(req,res)=>renderPublic(req,res,'public/industry',{

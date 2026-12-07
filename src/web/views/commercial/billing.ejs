@@ -67,10 +67,10 @@
 <% } %>
 </div>
 
-<% if(checkoutOpen||sub?.stripe_subscription_id){ %><section class="rm-panel sc-guarantee" data-billing-panel="overview"><h3>14-day money-back guarantee</h3>
+<% if(checkoutOpen||sub?.stripe_subscription_id){ %><details class="rm-panel sc-guarantee" data-billing-panel="overview" <%= locals.guarantee?.request?'open':'' %>><summary><span><strong>14-day money-back guarantee</strong><% if(locals.guarantee?.eligible&&!guarantee.request){ %><small>Refund requests accepted until <%= helpers.dateTime(guarantee.deadline) %></small><% } %></span><span class="sc-guarantee__action">Cancellation and refund options</span></summary><div class="sc-guarantee__body">
 <% if(locals.guarantee?.request){ const status=guarantee.request.status; %><p role="status"><strong><%= status==='REFUNDED'?'Stripe confirmed your refund.':status==='PENDING'?'Stripe is processing your refund.':status==='REVIEW'?'Your refund needs a billing check. StockChief will retry safely.':'Your cancellation and refund request is saved.' %></strong></p><p>Refresh this page to check progress. A confirmed refund returns to your original payment method; your bank may take several business days to show it. <a href="/support/request?topic=subscription-refund">Get refund help</a>.</p>
 <% }else if(locals.guarantee?.eligible){ %><p>You can cancel now and receive a full refund of your subscription payments. Request by <strong><%= helpers.dateTime(guarantee.deadline) %></strong>. After Stripe confirms the refund, your records stay read-only for 30 days so you can export them.</p><form method="post" action="/billing/refund" class="stack"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><label><input type="checkbox" name="confirm" value="refund" required> Cancel my subscription now and refund my subscription payments.</label><button class="rm-btn rm-btn--secondary" type="submit">Cancel and refund</button></form>
-<% }else{ %><p>Request a refund within 14 days of your first subscription payment. Cancelling renewal alone keeps access until the paid period ends and does not issue a refund. <a href="/support/request?topic=subscription-refund&amp;from=/settings/billing">Get refund help</a>.</p><% } %></section><% } %>
+<% }else{ %><p>Request a refund within 14 days of your first subscription payment. Cancelling renewal alone keeps access until the paid period ends and does not issue a refund. <a href="/support/request?topic=subscription-refund&amp;from=/settings/billing">Get refund help</a>.</p><% } %></div></details><% } %>
 <% if(showAiStatus){ %><%- include('../partials/ai-spending-status') %><% } %>
 <% const usageMeters=summary.meters.filter(m=>m.definition?.kind==='USAGE'&&m.definition.customerVisible),
    metered=usageMeters.filter(m=>m.remaining!==null),
@@ -95,18 +95,18 @@
         <% if(meter.remaining===null){ %>
           <p class="ox-usage-card__balance">Included under your accepted terms</p><p><%= number(meter.used) %> used this period</p>
         <% }else{ %>
-          <p class="ox-usage-card__balance"><strong><%= number(remaining) %></strong> <%= meter.meter==='ai_work_credits'?'available':'remaining' %></p>
+          <p class="ox-usage-card__balance"><strong><%= number(remaining) %></strong> <span><%= meter.meter==='ai_work_credits'?'available':'remaining' %></span></p>
           <% if(Number(meter.included)>0){ %><progress aria-label="<%= meter.label %> used" max="<%= meter.included %>" value="<%= Math.min(includedUsed,meter.included) %>"></progress><% } %>
           <p><%= number(includedUsed) %> of <%= number(meter.included) %> included used</p>
           <% if(meter.purchasedRemaining>0||meter.reserved>0){ %><p><% if(meter.purchasedRemaining>0){ %><%= number(meter.purchasedRemaining) %> purchased remaining<% } %><% if(meter.purchasedRemaining>0&&meter.reserved>0){ %> · <% } %><% if(meter.reserved>0){ %><%= number(meter.reserved) %> in progress<% } %></p><% } %>
           <% if(!sharedEnd&&meter.periodEnd){ %><small>Resets <%= helpers.dateTime(meter.periodEnd) %></small><% } %>
         <% } %>
-        <% if(availablePacks.length){ %><details><summary>Add more</summary>
+        <% if(availablePacks.length){ %><details class="sc-billing-topup"><summary>Add more</summary><div class="sc-billing-topup__options">
           <% for(const pack of availablePacks){ %><form method="post" action="/billing/buy-more">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="purchaseKey" value="<%= purchaseKey %>:<%= pack.id %>"><input type="hidden" name="packId" value="<%= pack.id %>">
-            <button data-pack="<%= pack.id %>" data-pack-amount-minor="<%= pack.amount_minor %>" class="rm-btn" <%= pack.purchasable?'':'disabled' %>>Buy <%= number(pack.units) %> — <%= money(pack.amount_minor,pack.currency) %></button>
+            <button data-pack="<%= pack.id %>" data-pack-amount-minor="<%= pack.amount_minor %>" class="rm-btn rm-btn--secondary" <%= pack.purchasable?'':'disabled' %>>Buy <%= number(pack.units) %> — <%= money(pack.amount_minor,pack.currency) %></button>
           </form><% } %>
-        </details><% } %>
+        </div></details><% } %>
         <% if(meter.rollover?.units){ %><p><%= number(meter.rollover.remaining) %> carried credits remaining · expires <%= helpers.dateTime(meter.rollover.expiresAt) %></p><% } %>
         <% if(meter.grants?.length){ %><details><summary>Purchased usage expiration</summary><% for(const grant of meter.grants){ %><p><%= number(grant.remaining) %> remaining · expires <%= helpers.dateTime(grant.expires_at) %><% if(Number(grant.dispute_hold_units)>0){ %> · <%= number(grant.dispute_hold_units) %> temporarily held while payment is disputed<% } %></p><% } %></details><% } %>
       </article>
