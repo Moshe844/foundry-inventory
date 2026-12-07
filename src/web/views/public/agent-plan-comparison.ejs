@@ -3,7 +3,18 @@
   <div class="pricing-summary-table" tabindex="0" role="region" aria-label="Plan limits. Scroll horizontally on small screens.">
     <table><caption class="sr-only">Included capacity by plan</caption><thead><tr><th scope="col">Included</th><% for(const plan of compared){const price=interval==='annual'?plan.annual_amount_minor:plan.monthly_amount_minor; %><th scope="col"><%= plan.name %><small><%= plan.sales_only||price==null?'Agreed pricing':'$'+format(Number(price)/100)+(interval==='annual'?'/year':'/month') %></small></th><% } %></tr></thead>
     <tbody><% for(const meter of ['products','active_skus','members','workspaces','locations','agent_documents','ai_work_credits']){const example=compared.flatMap(p=>p.allowances).find(a=>a.meter===meter);if(example){ %><tr><th scope="row"><%= allowanceLabel(example) %></th><% for(const plan of compared){const a=plan.allowances.find(a=>a.meter===meter); %><td><%= a?allowanceNumber(plan,a):'Agreed limit' %></td><% } %></tr><% }} %>
-    <tr><th scope="row">Repeat purchasing ceiling</th><td>You approve</td><td>$500 / order<br>$2,000 / week</td><td>$1,000 / order<br>$5,000 / week</td><td>Agreed limits</td></tr>
+    <% if(compared.some(plan=>plan.configuration?.wholesaleOfferId)){for(const [capability,label] of [
+      ['inventory.core','Products, pack conversions and stock history'],['inventory.counts','Physical inventory and cycle counts'],
+      ['purchasing.core','Purchase orders and partial receiving'],['sales_orders.core','Sales orders, reservations and fulfillment'],
+      ['returns.core','Customer and supplier returns'],['inventory.transfers','Warehouse transfers and adjustments'],
+      ['warehouse.advanced','Warehouse picking and barcode verification'],['accounting.reports','Inventory valuation and profitability reports'],
+      ['imports.spreadsheet','CSV and Excel imports/exports'],['operations.alerts','Low-stock alerts and replenishment views'],
+      ['ask.lookup','AI answers using your business records'],['ask.prepare_actions','AI drafts for your review'],
+      ['authority.advanced','Custom roles and purchase approval limits'],['reports.advanced','Advanced report comparisons and planning scenarios'],
+      ['planning.transfer_before_buy','Transfer-before-buy planning'],['automation.trusted_purchasing','Trusted repeat purchases for approved items and suppliers'],['automation.purchasing','Policy-based purchasing'],
+      ['automation.transfers','Policy-based stock transfers'],['identity.sso','Company SSO with a qualified OIDC provider']
+    ]){ %><tr data-compare-capability="<%= capability %>"><th scope="row"><%= label %></th><% for(const plan of compared){ %><td><%= offer.enabled(plan,capability)?'Included':capability==='automation.trusted_purchasing'&&offer.enabled(plan,'automation.purchasing')?'Within approved purchasing policies':'Not included' %></td><% } %></tr><% }} %>
+    <tr><th scope="row">Repeat purchasing ceiling</th><% for(const plan of compared){ %><td><% if(plan.id==='starter'){ %>You approve<% }else if(plan.id==='growth'){ %>$500 / order<br>$2,000 / week<% }else if(plan.id==='pro'){ %>$1,000 / order<br>$5,000 / week<% }else{ %>Agreed limits<% } %></td><% } %></tr>
     <tr><th scope="row">Without training</th><% for(const plan of compared){ %><td><a href="/pricing/plan/<%= plan.id %>?interval=<%= interval %>" data-open-plan="<%= plan.id %>" data-open-mode="alone">View duties</a></td><% } %></tr>
     <tr><th scope="row">Everything included</th><% for(const plan of compared){ %><td><a href="/pricing/plan/<%= plan.id %>?interval=<%= interval %>" data-open-plan="<%= plan.id %>">View <%= plan.name %></a></td><% } %></tr></tbody></table>
   </div>

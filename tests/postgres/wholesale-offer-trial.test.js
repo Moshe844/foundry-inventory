@@ -106,8 +106,42 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  const billing=await http.get('/settings/billing').expect(200);assert.match(billing.text,/data-wholesale-trial/);assert.match(billing.text,/No card is required/);
  server=await new Promise(r=>{const s=app.listen(0,'127.0.0.1',()=>r(s));});const base='http://127.0.0.1:'+server.address().port;
  browser=await require('playwright').chromium.launch({headless:true});const page=await browser.newPage({reducedMotion:'reduce'});
- const folder=path.resolve('data/wholesale-pricing-20261206');fs.mkdirSync(folder,{recursive:true});
- for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.goto(base+'/pricing');assert(await page.getByRole('heading',{name:'AI credits, explained'}).isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(folder,'pricing-'+width+'.png'),fullPage:true,animations:'disabled'});}
+ const folder=path.resolve(process.env.STOCKCHIEF_WHOLESALE_PRICING_PROOF_DIR||'data/wholesale-pricing-20261206');fs.mkdirSync(folder,{recursive:true});
+ const pricingErrors=[];page.on('pageerror',error=>pricingErrors.push(error.message));
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:1000});await page.goto(base+'/pricing');
+  assert(await page.getByRole('heading',{name:'AI credits, explained'}).isVisible());
+  assert.equal(await page.locator('.pro-pricing .plan-card').count(),3);
+  assert.deepEqual(await page.locator('[data-compare-capability="automation.trusted_purchasing"] td').allTextContents(),['Not included','Included','Within approved purchasing policies']);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:path.join(folder,'pricing-'+width+'.png'),fullPage:true,animations:'disabled'});
+  if(width===1440){await page.setViewportSize({width,height:1700});await page.screenshot({path:path.join(folder,'pricing-desktop-preview.png'),animations:'disabled'});await page.setViewportSize({width,height:1000});}
+  for(const [id,plan] of Object.entries(offer.plans)){
+   await page.locator('.plan-card[data-plan="'+id+'"] .plan-details-link').click();
+   const dialog=page.locator('[data-plan-dialog="'+id+'"]');
+   await dialog.locator('[data-plan-search]').waitFor({state:'visible'});
+   assert.equal(await dialog.locator('h2').innerText(),plan.name);
+   await dialog.locator('[data-plan-search]').fill('stock');
+   assert((await dialog.locator('[data-plan-count]').innerText()).match(/[1-9]\d* dut/));
+   await dialog.locator('.plan-dialog-tools>summary').filter({hasText:'All included business tools'}).click();
+   assert(await dialog.locator('[data-plan-feature="inventory.core"]').isVisible());
+   await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
+  }
+  await page.getByRole('link',{name:'Annual · pay for 10 months',exact:true}).click();
+  for(const [id,plan] of Object.entries(offer.plans)){
+   assert((await page.locator('.plan-card[data-plan="'+id+'"] .plan-price').innerText()).includes('$'+(plan.annualMinor/100).toLocaleString('en-US')));
+  }
+ }
+ await page.goto(base+'/pricing#compare-agent-plans');
+ const comparisonSearch=page.locator('[data-full-comparison] [data-comparison-search]');
+ await comparisonSearch.waitFor({state:'visible'});await comparisonSearch.fill('purchase');
+ assert.match(await page.locator('[data-full-comparison] [data-comparison-count]').innerText(),/[1-9]\d* duties across/);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const full=await http.get('/pricing/compare?interval=annual').expect(200);
+ assert.equal((full.text.match(/ data-agent-mode=/g)||[]).length,214*3);
+ assert.doesNotMatch(full.text,/data-agent-tier="enterprise"/);
+ assert.match(full.text,/>Scale<\/th>/);
+ assert.deepEqual(pricingErrors,[]);
  // Exercise the actual verified-signup form, CSRF boundary and session switch.
  const freshEmail=randomUUID()+'@example.test',freshPassword='Fresh!'+randomUUID();
  const fresh=await auth.createPendingAccount(db,{name:'Trial owner',businessName:'Trial Packaging Supply',email:freshEmail,password:freshPassword,planId:'starter'});
