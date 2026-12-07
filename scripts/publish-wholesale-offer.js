@@ -1,6 +1,6 @@
 'use strict';
 // Explicit release operation; ordinary server starts never create Stripe prices.
-const offer=require('../src/commercial/offers/wholesale-launch-2026-12-06');
+const offer=require('../src/commercial/offers/wholesale-launch-2026-12-07');
 const billing=require('../src/commercial/stripe-billing');
 async function preparePrices({provider=billing,providerOptions={}}={}){
  const prices={};
@@ -27,7 +27,8 @@ async function execute(database,{provider=billing,providerOptions={},prices:prep
  if(anchors.length!==3)throw Error('The existing live billing catalog cannot be verified.');
  for(const anchor of anchors){const price=await provider.retrievePrice(anchor.stripe_monthly_price_id,providerOptions);
   if(price.id!==anchor.stripe_monthly_price_id||price.livemode!==true||String(price.currency).toUpperCase()!=='USD'||Number(price.unit_amount)!==Number(anchor.monthly_amount_minor))throw Error('The billing connection does not match the existing live catalog.');}
- const prices=preparedPrices||require('../src/commercial/offers/wholesale-live-prices-2026-12-06.json');
+ const prices=preparedPrices;
+ if(!prices)throw Error('Pass independently verified December 7 price bindings with --prices-file. Existing Stripe prices cannot be reused for different purchased terms.');
  const result=await require('../src/commercial/publish-wholesale-offer').publish(database,{prices,provider,providerOptions,
   qualification:{offerId:offer.id,costReview:true,capacityReview:true,livePrices:true}});
  return {...result,prices};

@@ -17,7 +17,7 @@ function operationLimit(operation){return configuredUsd(`STOCKCHIEF_AI_MAX_COST_
 function periodLimit(plan,configuration){return configuredUsd(`STOCKCHIEF_AI_PERIOD_COST_CAP_USD_${String(plan||'').toUpperCase()}`,
  configuration?.providerCostCeilingsMinor?.ai!==undefined?configuration.providerCostCeilingsMinor.ai/100:DEFAULTS.period[plan]);}
 async function periodBudget(database,scope,subscription){
- if(subscription?.source==='WHOLESALE_TRIAL')return require('./offers/wholesale-launch-2026-12-06').trial.providerBudgetMinor;
+ if(subscription?.source==='WHOLESALE_TRIAL')return require('./offers/wholesale-launch-2026-12-07').trial.providerBudgetMinor;
  const plan=subscription?.plan_id||'starter',configuration=subscription?.plan_configuration;let amount=periodLimit(plan,configuration)*100;
  if(configuration?.offerId&&process.env[`STOCKCHIEF_AI_PERIOD_COST_CAP_USD_${plan.toUpperCase()}`]===undefined){const state=await entitlements.meterState(database,scope,'ai_work_credits',{subscription});
   amount+=Number(state.rollover?.units||0)*configuration.providerCostReserves.aiMinorPerCredit*(1+configuration.providerCostReserves.aiFailureFraction);}
@@ -336,7 +336,7 @@ async function status(database,workspaceId){
  const usage={accountMinor:Number(row.account),workspaceMinor:Number(row.workspace),...effectiveLimits,sharedTestAllowance,
   importRequestCapMinor:operationLimit('import_mapping')*100,periodEndsAt:bounds.end.toISOString()};
  const enforceCost=!creditsOnly()||Boolean(subscription?.plan_configuration?.offerId)||limits.ownerConfigured;
- return {...usage,creditsOnly:creditsOnly(),warning:enforceCost&&(usage.accountMinor>=usage.accountCapMinor*.8||usage.workspaceMinor>=usage.workspaceCapMinor*.8),
+ return {...usage,creditsOnly:creditsOnly(),wholesalePrepaid:Boolean(subscription?.plan_configuration?.wholesaleOfferId),warning:enforceCost&&(usage.accountMinor>=usage.accountCapMinor*.8||usage.workspaceMinor>=usage.workspaceCapMinor*.8),
   blocked:enforceCost&&(usage.accountMinor>=usage.accountCapMinor||usage.workspaceMinor>=usage.workspaceCapMinor)};
 }
 module.exports={reserve,reserveNative,reserveTranscription,useTranscriptionHold,release,settle,estimateMaximumMinor,promptByteAllowance,nativeInputTokenAllowance,operationLimit,periodLimit,DEFAULTS,status,creditsOnly};

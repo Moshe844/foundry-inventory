@@ -1,9 +1,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const proposed=require('../src/commercial/offers/wholesale-launch-2026-12-06');
+const proposed=require('../src/commercial/offers/wholesale-launch-2026-12-07');
 const approved=require('../src/commercial/offers/approved-2026-11-02');
 const economics=require('../src/commercial/approved-economics');
-const destination=path.resolve('data/wholesale-pricing-20261206');fs.mkdirSync(destination,{recursive:true});
+const destination=path.resolve('data/wholesale-pricing-20261207');fs.mkdirSync(destination,{recursive:true});
 const scenarios=[];
 for(const [planId,plan] of Object.entries(proposed.plans))for(const annual of [false,true])for(const mode of ['half','full','carry']){
  const fraction=mode==='half'?0.5:1,carry=mode==='carry';

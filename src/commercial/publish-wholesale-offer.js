@@ -1,5 +1,5 @@
 'use strict';
-const offer=require('./offers/wholesale-launch-2026-12-06');
+const offer=require('./offers/wholesale-launch-2026-12-07');
 const {ValidationError}=require('../domain/errors');
 const versionId=id=>offer.id+':'+id;
 async function bind(client,priceId,version,interval){
@@ -9,7 +9,7 @@ async function bind(client,priceId,version,interval){
   (stripe_price_id,plan_id,plan_version_id,billing_interval,amount_minor,currency) VALUES($1,$2,$3,$4,$5,$6)
   ON CONFLICT(stripe_price_id) DO UPDATE SET stripe_price_id=EXCLUDED.stripe_price_id RETURNING *`,
  [priceId,version.plan_id,version.id,interval,amount,version.currency])).rows[0];
- if(saved.plan_id!==version.plan_id||saved.billing_interval!==interval||Number(saved.amount_minor)!==amount||saved.currency!==version.currency)
+ if(saved.plan_id!==version.plan_id||saved.plan_version_id!==version.id||saved.billing_interval!==interval||Number(saved.amount_minor)!==amount||saved.currency!==version.currency)
   throw new ValidationError('This Stripe price is already bound to different purchased terms.');
 }
 // Called explicitly after the offer's regression and capacity checks. All six
@@ -83,7 +83,7 @@ async function publish(database,{prices,provider,providerOptions={},qualificatio
   }
   if(changed)await require('./control-service').audit(client,{subjectType:'commercial_offer',subjectId:offer.id,action:'published',
    afterState:{prices,monthlyMinor:[9900,24900,49900],annualMinor:[99000,249000,499000],trialDays:14,trialAiCredits:500},
-   reason:'User-approved December 6 wholesale launch terms; existing subscriptions and grants preserved.'});
+   reason:'December 7 prospective AI allowance reduction; prices, essential workflows, existing subscriptions and grants preserved.'});
   return {offerId:offer.id,status:'PUBLISHED',existingSubscriptionsMigrated:0};
  },{isolation:'SERIALIZABLE',retrySafe:true});
 }

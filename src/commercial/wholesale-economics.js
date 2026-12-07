@@ -1,5 +1,5 @@
 'use strict';
-const offer=require('./offers/wholesale-launch-2026-12-06'),previous=require('./approved-economics');
+const offer=require('./offers/wholesale-launch-2026-12-07'),previous=require('./approved-economics');
 function scenario(planId,{annual=false,fraction=1,carry=false}={}){
  const plan=offer.plans[planId],old=require('./offers/approved-2026-11-02').plans[planId];
  const base=previous.scenario(planId,{annual,fraction,carry}),factor=plan.limits.ai_work_credits/old.limits.ai_work_credits;

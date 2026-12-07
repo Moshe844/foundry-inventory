@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const envIndex=process.argv.indexOf('--env-file');if(envIndex>=0)process.loadEnvFile(process.argv[envIndex+1]);
-const config=require('../src/config'),offer=require('../src/commercial/offers/wholesale-launch-2026-12-06'),provider=require('../src/commercial/stripe-billing');
+const config=require('../src/config'),offer=require('../src/commercial/offers/wholesale-launch-2026-12-07'),provider=require('../src/commercial/stripe-billing');
 async function main(){
  if(!/^sk_test_/.test(config.commercial.stripeSecretKey||''))throw Error('This verification requires an existing Stripe TEST key; no live requests were made.');
  const account=await provider.__internal.call('/account',{method:'GET'});

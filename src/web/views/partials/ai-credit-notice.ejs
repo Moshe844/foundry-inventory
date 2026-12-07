@@ -1,7 +1,7 @@
 <link rel="stylesheet" href="/capacity-topups.css?v=<%= locals.assetVersion||'current' %>">
 <% if(locals.aiCost&&!aiCost.certificationPaused){
  const owner=locals.currentUser?.role==='owner', exhausted=aiCost.creditsBlocked;
- const addHref=aiCost.creditsOnly?'/settings/billing?add=ai#ai-credit-packs':'/usage#ai_work_credits';
+ const addHref=aiCost.creditsOnly&&!aiCost.wholesalePrepaid?'/settings/billing?add=ai#ai-credit-packs':'/usage#ai_work_credits';
 %>
 <aside class="notice notice--warn sc-credit-notice" role="status" data-ai-credit-notice="<%= exhausted?'exhausted':'low' %>" <%= aiCost.creditWarning||exhausted?'':'hidden' %>>
   <div><strong data-credit-notice-title><%= exhausted?'Your AI credits are used up':'Your AI credits are running low' %></strong>

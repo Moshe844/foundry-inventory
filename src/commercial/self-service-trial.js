@@ -1,6 +1,6 @@
 'use strict';
 const {ValidationError,AuthorizationError}=require('../domain/errors');
-const offer=require('./offers/wholesale-launch-2026-12-06'),{newId}=require('../lib/util');
+const offer=require('./offers/wholesale-launch-2026-12-07'),{newId}=require('../lib/util');
 // A published, qualified offer enables a bounded trial. Environment flags and
 // historical disabled SELF_SERVICE_TRIAL rows cannot grant free access.
 function policy(plan){const enabled=plan?.configuration?.wholesaleOfferId===offer.id;

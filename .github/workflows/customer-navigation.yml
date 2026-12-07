@@ -110,6 +110,9 @@ jobs:
             tests/postgres/agent-plan-v3.test.js tests/postgres/stripe-live-connect.test.js \
             tests/postgres/subscription-guarantee.test.js tests/postgres/shopify-public-install.test.js \
             tests/postgres/connection-synchronization.test.js 2>&1 | tee output/customer-navigation-ci/day-one-approvals.log
+      - name: Wholesale allowances, trials and funded prepaid AI
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/postgres/wholesale-offer-trial.test.js tests/postgres/wholesale-prepaid-ai.test.js
       - name: Private authentication persists before redirects
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: |
