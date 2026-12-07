@@ -110,9 +110,9 @@ jobs:
             tests/postgres/agent-plan-v3.test.js tests/postgres/stripe-live-connect.test.js \
             tests/postgres/subscription-guarantee.test.js tests/postgres/shopify-public-install.test.js \
             tests/postgres/connection-synchronization.test.js 2>&1 | tee output/customer-navigation-ci/day-one-approvals.log
-      - name: Wholesale allowances, trials and funded prepaid AI
+      - name: Wholesale paid signup, preserved trials, billing UI and prepaid AI
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
-        run: node --test --test-concurrency=1 tests/postgres/wholesale-offer-trial.test.js tests/postgres/wholesale-prepaid-ai.test.js
+        run: node --test --test-concurrency=1 tests/postgres/wholesale-offer-trial.test.js tests/postgres/wholesale-prepaid-ai.test.js tests/postgres/wholesale-onboarding-billing-ui.test.js
       - name: Commercial lifecycle, public journeys and owner isolation
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/commercial-capacity.test.js tests/postgres/commercial-launch-provider-scope.test.js tests/postgres/commercial-platform.test.js tests/postgres/platform-owner-operations.test.js

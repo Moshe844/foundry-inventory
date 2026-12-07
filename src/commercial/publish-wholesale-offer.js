@@ -75,14 +75,14 @@ async function publish(database,{prices,provider,providerOptions={},qualificatio
    const current={id:versionId(id),plan_id:id,currency:'USD',monthly_amount_minor:plan.monthlyMinor,annual_amount_minor:plan.annualMinor};
    await bind(client,prices[id].MONTHLY,current,'MONTHLY');await bind(client,prices[id].ANNUAL,current,'ANNUAL');
    await client.query(`UPDATE commercial_plans SET public_name=$2,monthly_amount_minor=$3,annual_amount_minor=$4,
-    stripe_monthly_price_id=$5,stripe_annual_price_id=$6,outcome=$7,audience='Nonperishable B2B wholesalers and distributors',trial_days=14,packaging_status='APPROVED',updated_at=now() WHERE id=$1`,
+    stripe_monthly_price_id=$5,stripe_annual_price_id=$6,outcome=$7,audience='Nonperishable B2B wholesalers and distributors',trial_days=0,packaging_status='APPROVED',updated_at=now() WHERE id=$1`,
    [id,plan.name,plan.monthlyMinor,plan.annualMinor,prices[id].MONTHLY,prices[id].ANNUAL,plan.outcome]);
    // Fallback for administrator controls; purchased subscriptions use snapshots.
    for(const m of meters)await client.query(`UPDATE commercial_plan_meters SET included_units=$3,hard_limit=$4 WHERE plan_id=$1 AND meter=$2`,[id,m.meter,m.included_units,m.hard_limit]);
    for(const capability of offer.essential)await client.query(`INSERT INTO commercial_plan_entitlements(plan_id,capability,enabled,configuration) VALUES($1,$2,1,'{}') ON CONFLICT(plan_id,capability) DO UPDATE SET enabled=1`,[id,capability]);
   }
   if(changed)await require('./control-service').audit(client,{subjectType:'commercial_offer',subjectId:offer.id,action:'published',
-   afterState:{prices,monthlyMinor:[9900,24900,49900],annualMinor:[99000,249000,499000],trialDays:14,trialAiCredits:500},
+   afterState:{prices,monthlyMinor:[9900,24900,49900],annualMinor:[99000,249000,499000],trialDays:0,guaranteeDays:14},
    reason:'December 7 prospective AI allowance reduction; prices, essential workflows, existing subscriptions and grants preserved.'});
   return {offerId:offer.id,status:'PUBLISHED',existingSubscriptionsMigrated:0};
  },{isolation:'SERIALIZABLE',retrySafe:true});

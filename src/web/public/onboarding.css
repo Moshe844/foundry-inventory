@@ -36,4 +36,23 @@
 .setup-first-result{margin:18px 0}
 .setup-first-result ol{display:grid;gap:14px;margin:0;padding:18px 22px 22px 42px;font-size:13px;line-height:1.7;color:#475467}
 .setup-first-result li{padding-left:3px}
+.setup--focused .setup-header{margin-bottom:20px}
+.setup--focused .setup-header .setup-eyebrow{font-size:12px;margin-bottom:7px}
+.setup--focused .setup-header p{max-width:760px;font-size:14px;line-height:1.65}
+.setup--focused .setup-drop{min-height:220px}
+.setup--focused .setup-industry{display:flex;align-items:flex-start;justify-content:space-between;gap:22px;margin:18px 0 12px;padding:18px 20px;border-radius:12px;background:#f8f9fc}
+.setup-industry>div{flex:1;min-width:0}
+.setup-industry>div>strong{font-size:14px;font-weight:600;color:#27334b}
+.setup-industry>div>p{margin-top:5px;font-size:12px;line-height:1.6;max-width:440px}
+.inventory-setup .setup-industry .wholesale-industry-choice{flex:0 1 360px;min-width:0;max-width:none;margin:0;background:#fff}
+.inventory-setup .setup-industry .wholesale-industry-choice>summary{padding:12px 14px;font-size:13px;color:#4f46e5}
+.inventory-setup .setup-industry .wholesale-industry-choice form{padding:14px;margin:0;gap:12px}
+.inventory-setup .setup-industry .wholesale-industry-choice select{margin-top:6px;border:1px solid #d9dfeb;border-radius:7px;padding:8px 10px;font:inherit;font-size:13px}
+.inventory-setup .setup-industry .wholesale-industry-choice button{min-height:36px;font-size:13px}
+.inventory-setup .setup-allowance{margin:0 0 14px;background:#fff}
+.inventory-setup .setup-allowance>summary{padding:14px 18px;font-size:13px}
+.setup-allowance__body{padding:18px}
+.setup-allowance__body .setup-plan-allowance{margin:0}
+.setup--focused .setup-footer{margin:14px 0}
+@media(max-width:650px){.setup--focused .setup-industry{flex-direction:column;gap:12px;padding:16px}.inventory-setup .setup-industry .wholesale-industry-choice{flex:auto;width:100%}.setup--focused .setup-header{margin-bottom:16px}.setup--focused .setup-drop{min-height:190px}.setup-allowance__body{padding:14px}}
 
