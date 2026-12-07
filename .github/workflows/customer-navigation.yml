@@ -113,6 +113,9 @@ jobs:
       - name: Wholesale allowances, trials and funded prepaid AI
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/wholesale-offer-trial.test.js tests/postgres/wholesale-prepaid-ai.test.js
+      - name: Commercial lifecycle, public journeys and owner isolation
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/postgres/commercial-capacity.test.js tests/postgres/commercial-launch-provider-scope.test.js tests/postgres/commercial-platform.test.js tests/postgres/platform-owner-operations.test.js
       - name: Private authentication persists before redirects
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: |
