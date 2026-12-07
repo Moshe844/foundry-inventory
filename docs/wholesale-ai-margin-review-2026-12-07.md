@@ -40,3 +40,5 @@ Migration 560 is additive. It snapshots Claude ceilings and verified standard sh
 5. Verify both deployed release identities, all three plan pages, monthly/annual terms, visible and purchasable pack bindings, zero dead/stale jobs and error logs. Retain the current release if verification fails.
 
 Local browser tests use real PostgreSQL and browser interactions with simulated provider payments. They do not prove a funded live customer purchase. A funded live checkout/refund requires the account owner's participation; it must be reported separately from test-mode and local payment evidence. No production readiness or perfect-operation claim follows from a test count alone.
+
+The bounded live Anthropic probe also passed against a disposable PostgreSQL business: 15 settled model calls cost 10.5818 US cents, with zero unresolved cost holds. It answered from the seeded seven-unit inventory and prepared stock receipt/purchase order drafts while leaving stock and placed purchase orders unchanged. The probe had a $1 provider cap. This small correctness probe is not a statistically representative cost forecast.

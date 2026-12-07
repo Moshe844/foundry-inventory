@@ -39,6 +39,9 @@ test('all wholesale tiers exhaust safely, buy prepaid AI, deduplicate payment an
   await assert.rejects(ent.reserveUsage(db,scope,{meter:'ai_work_credits',units:20,idempotencyKey:id+':too-much'}),/allowance|available|credits/i);
   const available=addons.currentPacks(await addons.packs(db,scope));assert.deepEqual(available.map(p=>p.id),packs);for(const p of available)await require('../../src/commercial/paid-model-budget').assertSafePack(db,p);assert(available.every(p=>p.purchasable));
   const pack=available[i];assert(Number(pack.provider_cost_budget_minor)<=Number(pack.amount_minor)*.30);
+  const options={testMode:true,provider};
+  assert.equal((await addons.runTopup(db,scope,'ai_work_credits',options)).triggered,false,'Automatic purchases default to off');
+  await assert.rejects(addons.saveTopup(db,scope,{enabled:true,category:'ai_work_credits',packId:pack.id,monthlyCapMinor:Number(pack.amount_minor),explicitConsent:false},options),/Explicit consent/);
   await page.goto(origin+'/pricing');assert(await page.getByRole('heading',{name:'Add AI credits when you need them',exact:true}).isVisible());
   assert.match(await page.locator('#prepaid-ai-heading').locator('..').locator('..').innerText(),/\$29 once/);
   await page.goto(origin+'/ask');await page.locator('[data-ai-credit-notice]').getByRole('link',{name:'Add more AI credits'}).click();
@@ -46,7 +49,7 @@ test('all wholesale tiers exhaust safely, buy prepaid AI, deduplicate payment an
   for(const width of [1440,390]){await page.setViewportSize({width,height:1000});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
   await Promise.all([page.waitForURL('https://checkout.example.test/**'),page.locator('[data-usage-pack="'+pack.id+'"]').click()]);
   assert.equal((await ent.meterState(db,scope,'ai_work_credits')).remaining,0,'A real browser checkout grants no unpaid credits');
-  const input={packId:pack.id,idempotencyKey:'buy:'+id,origin:'http://local'},options={testMode:true,provider};
+  const input={packId:pack.id,idempotencyKey:'buy:'+id,origin:'http://local'};
   const purchase=(await addons.beginPurchase(db,scope,input,options)).purchase;
   assert.equal((await ent.meterState(db,scope,'ai_work_credits')).remaining,0,'Checkout alone issues no credits');
   assert.equal((await addons.beginPurchase(db,scope,input,options)).purchase.id,purchase.id);
