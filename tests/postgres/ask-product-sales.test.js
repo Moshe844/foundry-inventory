@@ -71,11 +71,14 @@ test('Ask counts what a part-cancelled order shipped, per product, and keeps a f
     const {classify}=require('../../src/assistant/direct-business-reads');
     for(const question of ['How many CLAUDE-HW-100 bolts did we actually sell today, for how much revenue, and what was the gross profit on them?',
       'How many CLAUDE-HW-100 did we sell today?',
+      'What were sales of CLAUDE-HW-100 today?',
       'How many Claude Hex Bolt M6 x 20 (CLAUDE-HW-100) do we have on hand, how many are reserved, and what is that stock worth at cost?'])
       assert.equal(classify(question),null,question);
     assert.equal(classify('How many bolts do we have on hand?').kind,'stock');
     assert.equal(classify('How many salt and pepper shakers do we have?').search,'salt and pepper shakers');
     assert.equal(classify('Who owes me money, and how much?').kind,'balances');
+    assert.deepEqual(classify('What were sales today?'),{kind:'sales',period:'today'});
+    assert.deepEqual(classify('Show sales for this month'),{kind:'sales',period:'this_month'});
   });
 
   await t.test('a stock read carries on hand, reserved and value, and hides value without accounting access',async()=>{
