@@ -69,6 +69,7 @@ async function createCheckout(input, options = {}) {
       allow_promotion_codes:input.promotionCodeId?undefined:'true',
       'allowed_payment_method_types[0]':'card',
       payment_method_collection:'always',
+      'saved_payment_method_options[payment_method_save]':'enabled',
       billing_address_collection:'auto',
       'automatic_tax[enabled]':automaticTax?'true':undefined,
       ...promotion,
@@ -98,6 +99,11 @@ async function retrieveSchedule(id,options={}){return call(`/subscription_schedu
 
 async function createAddonCheckout(input,options={}){return call('/checkout/sessions',{...options,
  idempotencyKey:`stockchief-addon:${input.purchaseId}`,values:{mode:'payment',customer:input.customerId,
+ // Subscription cards are saved as "limited". Let the billing owner select
+ // that same customer's card for this purchase; Checkout still confirms payment.
+ 'saved_payment_method_options[allow_redisplay_filters][0]':'always',
+ 'saved_payment_method_options[allow_redisplay_filters][1]':'limited',
+ 'saved_payment_method_options[payment_method_save]':'enabled',
  success_url:input.successUrl,cancel_url:input.cancelUrl,'line_items[0][price]':input.priceId,'line_items[0][quantity]':1,
  'metadata[stockchief_purchase_id]':input.purchaseId,'metadata[stockchief_account_id]':input.accountId,
  'payment_intent_data[metadata][stockchief_purchase_id]':input.purchaseId,
