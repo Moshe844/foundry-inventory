@@ -83,6 +83,7 @@ The fields you may choose from:
 - reorderPoint, targetStock, safetyStock: explicit stock planning quantities.
 - supplierName: the named supplier.
 - leadTimeDays: supplier lead time in days.
+- unitsPerCase: how many single units come in one supplier case, box or pack ("Pack size", "Case pack", "Units per box"; values like 24, "case of 24", "100/box"). Never a variant.
 - ignore: calculated summaries and unrelated columns. Unmapped source values are retained for review.
 
 Rules:

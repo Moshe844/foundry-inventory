@@ -6,6 +6,7 @@ const parser = require('./parser');
 const mappingService = require('./mapping-service');
 const fields = require('./fields');
 const supplierDataset=require('./supplier-dataset');
+const packSize=require('./pack-size');
 const commerce=require('../operations/postgres-commerce');
 const rowValues = require('./row-validator');
 const catalog = require('../domain/postgres-catalog-service');
@@ -29,7 +30,7 @@ const productGrouping=require('./product-grouping');
 const PLAN_TTL_MS = 24 * 60 * 60 * 1000;
 const BLOCKING_IMPORT_PROBLEMS=new Set(['archived_existing_code','conflicting_product_name','bad_quantity','negative_quantity','fractional_quantity','invalid_stock_date','duplicate_position','set_tracking_unsupported','uncertain_count_cost','tracking_mismatch','duplicate_serial','serial_exists','conflicting_price','invalid_identity','image_quantity_uncertain','bad_unit_cost','bad_selling_price',
  'accounting_not_ready','cost_currency_mismatch','cost_overflow','no_product','missing_product_name','stock_elsewhere','invalid_unit_label','unknown_location','no_location','document_role_uncertain','image_identity_uncertain','image_money_uncertain',
- 'missing_serial','serial_quantity','missing_lot','missing_tracking_identifier','invalid_tracking_flag','ambiguous_existing_code','workbook_unmatched_key','workbook_stock_mismatch','invalid_reorder_setting','oversize_source_fact','invalid_supplier','conflicting_product_group']);
+ 'missing_serial','serial_quantity','missing_lot','missing_tracking_identifier','invalid_tracking_flag','ambiguous_existing_code','workbook_unmatched_key','workbook_stock_mismatch','invalid_reorder_setting','oversize_source_fact','invalid_supplier','invalid_pack_size','conflicting_product_group']);
 
 // Fresh import data is not represented in committed per-workspace statistics.
 // Keep repeated key batches on parameterized plans, without caching results or
@@ -147,6 +148,7 @@ function validateRows(sheet, mappings, proposal, context, input = {}) {
   context.validationState.strongDocumentProducts=documentRows.strongProductCount;
   context.validationState.inDocumentTail=documentRows.inDocumentTail;
   const headerCurrencies=['unitCost','sellingPrice'].flatMap(field=>sourceMoney.codes(sheet.columns?.find(c=>c.index===mappings[field])?.name||''));
+  const packHeader=sheet.columns?.find(c=>c.index===mappings.unitsPerCase)?.name||'';
   // These describe the page/schema, not an individual source row. Building
   // the same sets 150,000 times adds allocation/GC work without new evidence.
   const variantBases=new Set(proposal.variantBases||[]),locationsById=new Map(context.locations.map(location=>[location.id,location]));
@@ -282,13 +284,18 @@ function validateRows(sheet, mappings, proposal, context, input = {}) {
       ...(existingMatches.length===1?{currentPriceId:context.currentPrices.get(JSON.stringify([existingMatches[0].id,currency]))||null}:{})};
     if(parsed.barcode&&(parsed.barcode.length>240||/[\x00-\x1f\x7f]/.test(parsed.barcode)))problems.push(problem('invalid_identity','Use a barcode of at most 240 printable characters.'));
     const sourceFacts=Object.create(null);
-    for(const field of ['category','subcategory','supplierName']){const value=trimOrNull(textCell(row,mappings[field]));if(value)sourceFacts[fields.FIELD_LABEL[field]]=value;}
+    for(const field of ['category','subcategory','supplierName','unitsPerCase']){const value=trimOrNull(textCell(row,mappings[field]));if(value)sourceFacts[fields.FIELD_LABEL[field]]=value;}
     for(const column of detailColumns){const value=trimOrNull(textCell(row,column.index));if(value)sourceFacts[column.name]=value;}
     parsed.sourceFacts=sourceFacts;
     if(input.productGrouping==='name')productGrouping.apply(parsed,state,problems);
     parsed.supplierName=trimOrNull(textCell(row,mappings.supplierName));
     if(parsed.supplierName){const matching=context.suppliers.filter(s=>s.name.toLowerCase()===parsed.supplierName.toLowerCase());
       if(matching.length>1||matching[0]&&matching[0].status!=='active')problems.push(problem('invalid_supplier','This supplier name is ambiguous or archived. Review its existing record before importing.'));}
+    // Units per case lives on the supplier link. Without a supplier on the row it
+    // stays a product detail (sourceFacts above) and the preview says so.
+    const pack=packSize.readPackSize(textCell(row,mappings.unitsPerCase),packHeader);
+    if(pack?.invalid)problems.push(problem('invalid_pack_size','Write units per case as one number of units, such as 24 or "case of 24".'));
+    else if(pack&&parsed.supplierName)parsed.supplierPack={purchaseUnit:pack.unit,unitsPerPurchaseUnit:pack.units};
     parsed.reorder={};
     for(const [field,max]of [['reorderPoint',1000000000],['targetStock',1000000000],['safetyStock',1000000000],['leadTimeDays',365]]){
       const text=trimOrNull(textCell(row,mappings[field]));if(!text)continue;
@@ -356,7 +363,7 @@ async function unmappedNumericColumns(sheet,mappings){
   return open.filter((column,n)=>profiles[n].filled>0&&profiles[n].numericRate>=0.8).map((column)=>column.name);
 }
 
-function previewWarnings(summary,{hasQuantity=true,hasIdentity=true,unmappedNumeric=[]}={}) {
+function previewWarnings(summary,{hasQuantity=true,hasIdentity=true,unmappedNumeric=[],packWithoutSupplier=false}={}) {
   const warnings=[];
   if(!hasIdentity)warnings.push('StockChief could not safely identify which column names each product. Map a product name or SKU below, then recalculate the preview. Nothing can be imported until you do.');
   if(summary.invalid)warnings.push(`${summary.invalid} row(s) need correction before they can be imported.`);
@@ -364,6 +371,7 @@ function previewWarnings(summary,{hasQuantity=true,hasIdentity=true,unmappedNume
   if(summary.sourceCostWithoutStock)warnings.push(`${summary.sourceCostWithoutStock} catalogue row(s) include a purchase cost without new stock. The cost is saved for future purchasing; existing stock and inventory value stay unchanged.`);
   if(!hasQuantity)warnings.push('No quantity column is mapped. This preview would create or match products without establishing opening stock.');
   if(unmappedNumeric.length)warnings.push(`Unmapped numeric column${unmappedNumeric.length===1?'':'s'}: ${unmappedNumeric.join(', ')}. Map any stock quantity before approval, or explicitly confirm this is catalog-only data.`);
+  if(packWithoutSupplier)warnings.push('Units per case is saved on each product’s supplier link, and no supplier column is mapped. The pack size is kept as a product detail. Map a supplier name column to set it on the supplier link.');
   return warnings;
 }
 
@@ -611,7 +619,7 @@ async function analyseInner(database, ctx, input) {
     recordsValid:validated.summary.valid,recordsInvalid:validated.summary.invalid,
     warnings:[...(parsedWorkbook.encodingNote?[parsedWorkbook.encodingNote]:[]),...(parsedWorkbook.sheets.length>1&&!workbook?[`Only “${sheet.name}” was interpreted. The other ${parsedWorkbook.sheets.length-1} sheets have not been linked or imported; review the complete workbook before approval.`]:[]),
       ...previewWarnings(validated.summary,{hasQuantity:proposal.mappings.quantity!==undefined,
-      hasIdentity:proposal.mappings.name!==undefined||proposal.mappings.code!==undefined,unmappedNumeric})],
+      hasIdentity:proposal.mappings.name!==undefined||proposal.mappings.code!==undefined,unmappedNumeric,packWithoutSupplier:proposal.mappings.unitsPerCase!==undefined&&proposal.mappings.supplierName===undefined})],
     conflicts:validated.conflicts,assumptions:proposal.assumptions || [],approvalStatus:'AWAITING_APPROVAL',
     status:'READY',planVersion:1,createdAt:at};
   const trackingSummary=require('./tracking-review').tracker(plan.fieldMappings);
@@ -687,7 +695,7 @@ async function analyseInner(database, ctx, input) {
     plan.transformations.existingStockRows=summary.existingStockRows;
     if(trackingSummary)plan.transformations.trackingSummary=trackingSummary.finish(plan);
     plan.warnings=previewWarnings(summary,{hasQuantity:proposal.mappings.quantity!==undefined,
-      hasIdentity:proposal.mappings.name!==undefined||proposal.mappings.code!==undefined,unmappedNumeric});
+      hasIdentity:proposal.mappings.name!==undefined||proposal.mappings.code!==undefined,unmappedNumeric,packWithoutSupplier:proposal.mappings.unitsPerCase!==undefined&&proposal.mappings.supplierName===undefined});
     await client.query(`UPDATE import_plans SET records_valid=$3,records_invalid=$4,warnings=$5,conflicts=$6,integrity_hash=$7,transformations=$8::jsonb WHERE workspace_id=$1 AND id=$2`,
       [ctx.workspaceId,plan.id,plan.recordsValid,plan.recordsInvalid,JSON.stringify(plan.warnings),JSON.stringify(plan.conflicts),plan.integrityHash,JSON.stringify(plan.transformations)]);
     await executionIdentities.mark(client,ctx,plan);
@@ -960,7 +968,7 @@ async function revise(database,ctx,id,input={},options={}){
     revised.integrityHash=hash.finish();revised.recordsValid=summary.valid;revised.recordsInvalid=summary.invalid;
     revised.transformations.existingStockRows=summary.existingStockRows;
     if(trackingSummary)revised.transformations.trackingSummary=trackingSummary.finish(revised);else delete revised.transformations.trackingSummary;
-    revised.warnings=previewWarnings(summary,{hasQuantity:fieldMappings.quantity!==undefined,hasIdentity:fieldMappings.name!==undefined||fieldMappings.code!==undefined,unmappedNumeric});
+    revised.warnings=previewWarnings(summary,{hasQuantity:fieldMappings.quantity!==undefined,hasIdentity:fieldMappings.name!==undefined||fieldMappings.code!==undefined,unmappedNumeric,packWithoutSupplier:fieldMappings.unitsPerCase!==undefined&&fieldMappings.supplierName===undefined});
     revised.conflicts=[...conflicts].map(([text,count])=>({kind:'unknown_location',text,count}));
     await client.query(`UPDATE import_plans SET location_mappings=$3::jsonb,transformations=$4::jsonb,
       records_valid=$5,records_invalid=$6,warnings=$7::jsonb,conflicts=$8::jsonb,
