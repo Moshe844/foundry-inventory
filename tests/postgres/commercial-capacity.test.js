@@ -40,7 +40,7 @@ test('PostgreSQL commercial capacity sampler measures queue, connection, disk an
   VALUES('capacity-fixture','certification.noop','{}','PENDING',10,1,0,'capacity-fixture',now()-interval '2 minutes',now())`);
  await db.query(`INSERT INTO commercial_resource_measurements(id,resource_id,runtime_kind,operation,
   started_at,finished_at,elapsed_microseconds,database_microseconds,database_queries,attribution,outcome)
-  SELECT 'http-fixture-'||n,'fixture','web','GET /inventory',now(),now(),
+  SELECT 'http-fixture-'||n,'fixture','web','GET /inventory',now()-interval '1 second',now()-interval '1 second',
    CASE WHEN n=20 THEN 3000000 ELSE 1500000 END,1000,1,'SHARED',
    CASE WHEN n=20 THEN '503' ELSE '200' END FROM generate_series(1,20) n`);
  const measured=await capacity.check(db,{role:'worker',diskCapacityGb:15,thresholds});

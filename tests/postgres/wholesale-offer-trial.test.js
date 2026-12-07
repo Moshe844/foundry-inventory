@@ -4,7 +4,7 @@ process.env.STOCKCHIEF_RUNTIME_ENV='staging';process.env.STOCKCHIEF_STAGING_SUBS
 process.env.STOCKCHIEF_BILLING_STRIPE_SECRET_KEY='sk_test_wholesale_fixture';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const request=require('supertest'),fs=require('node:fs'),path=require('node:path');
-const offer=require('../../src/commercial/offers/wholesale-launch-2026-12-06');
+const offer=require('../../src/commercial/offers/wholesale-launch-2026-12-07');
 const csrf=html=>/name="_csrf" value="([^"]+)"/.exec(html)?.[1];
 test('approved wholesale prices preserve paid terms; 14-day trials, conversions and essential workflows are correct',{timeout:240000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster({maxLocksPerTransaction:512}),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
@@ -86,7 +86,7 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  assert.equal((await ent.subscriptionFor(db,a.id)).source,'WHOLESALE_TRIAL');
  await commercial.handleBillingEvent(db,evt('evt_paid_checkout','checkout.session.completed',{id:checkout.sessionId,subscription:stripeSub.id,payment_status:'paid',amount_total:9900,metadata:{stockchief_account_id:a.id,stockchief_plan_id:'starter'}}));
  assert.equal((await ent.subscriptionFor(db,a.id)).source,'SELF_SERVICE');
- assert.equal((await ent.meterState(db,a.scope,'ai_work_credits')).included,1000);assert.equal((await ent.meterState(db,a.scope,'ai_work_credits')).rollover.units,0);
+ assert.equal((await ent.meterState(db,a.scope,'ai_work_credits')).included,offer.plans.starter.limits.ai_work_credits);assert.equal((await ent.meterState(db,a.scope,'ai_work_credits')).rollover.units,0);
  assert.equal((await db.query('SELECT count(*) n FROM workspaces WHERE owner_account_id=$1',[a.id])).rows[0].n,'1');
  await assert.rejects(trials.activate(db,a.id,{planId:'starter'}),/already used/);
  // A provider-billed legacy purchase must never inherit cheaper direct terms.
@@ -159,7 +159,7 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
  assert.equal((await ent.subscriptionFor(db,g.id)).source,'WHOLESALE_TRIAL');
  await commercial.handleBillingEvent(db,evt('evt_sub_second','customer.subscription.created',{...stripeSub,id:'sub_paid_first',customer:'cus_paid_first',metadata:{stockchief_account_id:g.id,stockchief_plan_id:'growth',stockchief_checkout_attempt_id:second.attemptId},current_period_end:Math.floor(Date.now()/1000)+365*86400,items:{data:[{price:{id:prices.growth.ANNUAL,recurring:{interval:'year'}}}]}}));
  assert.equal((await ent.subscriptionFor(db,g.id)).source,'SELF_SERVICE');assert.equal((await ent.subscriptionFor(db,g.id)).billing_interval,'ANNUAL');
- assert.equal((await ent.meterState(db,g.scope,'ai_work_credits')).included,3000);
+ assert.equal((await ent.meterState(db,g.scope,'ai_work_credits')).included,offer.plans.growth.limits.ai_work_credits);
  // Expiry revokes writes, preserves records, and cannot reset the trial clock.
  await db.query("UPDATE account_subscriptions SET current_period_start=now()-interval '15 days',current_period_end=now()-interval '1 day',trial_ends_at=now()-interval '1 day' WHERE account_id=$1",[b.id]);
  await db.query("UPDATE commercial_wholesale_trials SET started_at=now()-interval '15 days',ends_at=now()-interval '1 day' WHERE account_id=$1",[b.id]);

@@ -6,17 +6,23 @@ const release=require('./release');
 const stripe=require('./stripe-billing');
 const paidBudget=require('./paid-model-budget');
 const entitlements=require('../entitlements/postgres-service');
-async function packs(database,scope=null){const rows=(await database.query("SELECT * FROM commercial_usage_packs WHERE status<>'RETIRED' ORDER BY category,units")).rows;
+async function packs(database,scope=null,{wholesaleCatalog=false}={}){const rows=(await database.query("SELECT * FROM commercial_usage_packs WHERE status<>'RETIRED' ORDER BY category,units")).rows;
  const creditPolicy=scope?await require('./ai-credit-policy').policy(database,scope):null;
- if(creditPolicy?.fixedAgentCredits)return [];
- return Promise.all(rows.map(async pack=>{if(creditPolicy&&pack.category==='ai_work_credits'&&Number(pack.version)>=3&&creditPolicy.scale!==Number(pack.credit_unit_scale||1))return {...pack,purchasable:false,termsReviewRequired:true};let funded=false;try{await paidBudget.assertSafePack(database,pack);funded=true;}catch{return {...pack,purchasable:false};}
+ const subscription=scope?await require('./entitlements').subscriptionFor(database,scope.accountId):null;
+ const wholesale=Boolean(subscription?.plan_configuration?.wholesaleOfferId)||wholesaleCatalog;
+ if(creditPolicy?.fixedAgentCredits&&!wholesale)return [];
+ const visible=wholesale?rows.filter(pack=>pack.category==='ai_work_credits'&&Number(pack.version)===5):rows.filter(pack=>Number(pack.version)<5);
+ return Promise.all(visible.map(async pack=>{if(creditPolicy&&pack.category==='ai_work_credits'&&Number(pack.version)>=3&&creditPolicy.scale!==Number(pack.credit_unit_scale||1))return {...pack,purchasable:false,termsReviewRequired:true};let funded=false;try{await paidBudget.assertSafePack(database,pack);funded=true;}catch{return {...pack,purchasable:false};}
   return {...pack,purchasable:funded&&pack.status==='APPROVED'&&Boolean(pack.stripe_price_id)};}));}
 async function topups(database,scope){await wallet.assertScope(database,scope);return (await database.query(
  'SELECT * FROM commercial_auto_topups WHERE account_id=$1 AND workspace_id=$2',[scope.accountId,scope.workspaceId])).rows;}
 async function packFor(database,id,options){
- if(options?.scope && (await entitlements.subscriptionFor(database,options.scope.accountId))?.plan_configuration?.offerId==='agent-v3')
+ const subscription=options?.scope?await entitlements.subscriptionFor(database,options.scope.accountId):null;
+ const wholesale=Boolean(subscription?.plan_configuration?.wholesaleOfferId);
+ if(subscription?.plan_configuration?.offerId==='agent-v3'&&!wholesale)
    throw new ValidationError('Choose one of the monthly add-ons for your current plan.');
  const pack=(await database.query('SELECT * FROM commercial_usage_packs WHERE id=$1',[id])).rows[0];
+ if(wholesale&&(pack?.category!=='ai_work_credits'||Number(pack?.version)!==5))throw new ValidationError('Choose a current wholesale prepaid AI pack.');
  if(!pack||pack.status!=='APPROVED'&&!(options.testMode&&process.env.NODE_ENV==='test'))throw new ValidationError('This usage pack is provisional and cannot be purchased.');
  if(options.scope&&(await require('./entitlements').meterState(database,options.scope,pack.category)).remaining===null)
   throw new ValidationError('Your accepted plan has no separate count limit for this usage category. No purchase is needed.');

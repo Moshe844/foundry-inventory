@@ -65,4 +65,13 @@ test('live model chooses registered capabilities for wording absent from the imp
     assert.match(replenishment.answer,/draft.*Nothing has changed yet/i);
     assert.equal((await database.query('SELECT COUNT(*)::int AS n FROM purchase_orders WHERE workspace_id=$1',
       [scope.workspaceId])).rows[0].n,0,'A prepared draft must never be mistaken for a placed order.');
+    const funding=(await database.query(`SELECT count(*) FILTER(WHERE status='SETTLED')::int AS settled,
+      count(*) FILTER(WHERE status IN('RESERVED','UNKNOWN'))::int AS unresolved,
+      coalesce(sum(actual_minor) FILTER(WHERE status='SETTLED'),0)::float8 AS provider_minor
+      FROM commercial_model_cost_holds WHERE workspace_id=$1`,[scope.workspaceId])).rows[0];
+    assert(funding.settled>0,'Real provider calls must have settled cost receipts.');
+    assert.equal(funding.unresolved,0);assert(funding.provider_minor>0);
+    if(process.env.STOCKCHIEF_LIVE_PROBE_MAX_COST_MINOR)assert(funding.provider_minor<=Number(process.env.STOCKCHIEF_LIVE_PROBE_MAX_COST_MINOR));
+    console.log(JSON.stringify({realProvider:true,syntheticBusiness:true,settledCalls:funding.settled,
+      providerCostMinor:funding.provider_minor,unresolvedCosts:funding.unresolved,stockUnchanged:true,purchaseOrdersPlaced:0}));
   });

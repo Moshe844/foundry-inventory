@@ -112,11 +112,12 @@ test('PostgreSQL connection page shows excluded providers as unavailable and use
  await page.locator('input[name="password"]').fill('launch-scope-password');if(await page.locator('input[name="confirmPassword"]').count())await page.locator('input[name="confirmPassword"]').fill('launch-scope-password');
  await Promise.all([page.waitForURL(`${base}/onboarding`),page.getByRole('button',{name:'Create account'}).click()]);
  await page.goto(`${base}/settings/connections`);const body=await page.locator('main').innerText();
- assert.match(body,/QuickBooks Online\s+Unavailable/);
- assert.match(body,/Xero\s+Unavailable/);
- assert.match(body,/Shopify\s+Unavailable/);
- assert.match(body,/Clover\s+Unavailable/);
- assert.match(body,/Microsoft 365 \(Outlook\)\s+Unavailable/);
+ for(const name of ['QuickBooks Online','Xero','Shopify','Clover','Microsoft 365 (Outlook)']){
+  const card=page.locator('article.rm-provider').filter({has:page.locator('.rm-provider__n').getByText(name,{exact:true})});
+  assert.equal(await card.count(),1);
+  assert.match(await card.innerText(),/Coming soon|Unavailable|not available here/i);
+  assert.equal(await card.locator('[data-provider-connect]').count(),0,'unavailable providers must not offer authorization');
+ }
  assert.doesNotMatch(body,/Set up Stripe for this business/);
  assert.doesNotMatch(body,/Set up shipping for me/);
  assert.match(body,/Rates, labels and tracking with your own shipping accounts/);
