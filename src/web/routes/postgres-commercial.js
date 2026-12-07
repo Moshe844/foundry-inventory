@@ -76,16 +76,15 @@ function createPostgresCommercialRouter(database,options={}){const router=expres
     currentSubscription:req.account?await entitlements.subscriptionFor(database,req.account.id):null});}));
   router.get('/pricing/plan/:plan',asyncRoute(async(req,res)=>{
     const plans=await commercial.listPlans(database),plan=plans.find(p=>p.id===req.params.plan);
-    if(plan?.configuration?.wholesaleOfferId)return res.redirect(302,'/pricing?interval='+(req.query.interval==='annual'?'annual':'monthly')+'#'+plan.id);
     if(!plan)throw new NotFoundError('That plan was not found. Compare the available plans.');
     res.set('Cache-Control','no-store');return renderPublic(req,res,'public/pricing-plan-page',{
       title:(plan.id==='enterprise'?'Custom':plan.public_name)+' plan details',nav:'pricing',plans,planId:plan.id,
       offer:require('../../commercial/public-offer'),agentPlans:require('../../commercial/agent-plan-comparison').presentation(),billingInterval:req.query.interval});
   }));
   router.get('/pricing/compare',asyncRoute(async(req,res)=>{
-    if((await commercial.listPlans(database)).some(p=>p.configuration?.wholesaleOfferId))return res.redirect(302,'/pricing');
+    const published=await commercial.listPlans(database),plans=published.some(p=>p.configuration?.wholesaleOfferId)?published.filter(p=>['starter','growth','pro'].includes(p.id)):published;
     res.set('Cache-Control','no-store');return renderPublic(req,res,'public/pricing-comparison-page',{
-      title:'Compare all plans',nav:'pricing',plans:await commercial.listPlans(database),offer:require('../../commercial/public-offer'),
+      title:'Compare all plans',nav:'pricing',plans,offer:require('../../commercial/public-offer'),
       agentPlans:require('../../commercial/agent-plan-comparison').presentation(),billingInterval:req.query.interval});
   }));
   router.get(['/control','/trust'],asyncRoute(async(req,res)=>renderPublic(req,res,'public/trust',{title:'Control and trust',nav:'control',
