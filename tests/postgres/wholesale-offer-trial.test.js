@@ -112,6 +112,7 @@ test('approved wholesale prices preserve paid terms; 14-day trials, conversions 
   await page.setViewportSize({width,height:1000});await page.goto(base+'/pricing');
   assert(await page.getByRole('heading',{name:'AI credits, explained'}).isVisible());
   assert.equal(await page.locator('.pro-pricing .plan-card').count(),3);
+  assert.deepEqual(await page.locator('[data-compare-capability="automation.trusted_purchasing"] td').allTextContents(),['Not included','Included','Within approved purchasing policies']);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:path.join(folder,'pricing-'+width+'.png'),fullPage:true,animations:'disabled'});
   if(width===1440){await page.setViewportSize({width,height:1700});await page.screenshot({path:path.join(folder,'pricing-desktop-preview.png'),animations:'disabled'});await page.setViewportSize({width,height:1000});}
