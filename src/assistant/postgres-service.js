@@ -150,18 +150,25 @@ function salesPeriod(timeframe,now=new Date()){
   return {from:'1900-01-01',to:today,label:'so far'};
 }
 
-async function salesActivity(database,ctx,timeframe){
-  const period=salesPeriod(timeframe);
+async function salesActivity(database,ctx,timeframe,search=null){
+  // "Today" is the business's own calendar day, not the server's UTC day.
+  const today=await require('../lib/business-time').today(database,ctx.workspaceId);
+  const period=salesPeriod(timeframe,new Date(today+'T12:00:00Z'));
   const history=await require('../commercial/agent-history').access(database,ctx.workspaceId);
   if(history.salesFrom&&period.from<history.salesFrom){
     period.from=history.salesFrom;
     period.label='since '+period.from;
   }
+  if(search)return productSalesActivity(database,ctx,period,search);
+  // A cancelled order still sold whatever it shipped before the rest was cancelled.
   const counts=(await database.query(`SELECT COUNT(DISTINCT so.id) AS orders,
     COALESCE(SUM(sol.quantity_fulfilled),0) AS fulfilled_units
     FROM sales_orders so LEFT JOIN sales_order_lines sol ON sol.sales_order_id=so.id
     WHERE so.workspace_id=$1 AND so.order_date BETWEEN $2 AND $3
-      AND so.status NOT IN ('DRAFT','CANCELLED')`,[ctx.workspaceId,period.from,period.to])).rows[0];
+      AND so.status<>'DRAFT'
+      AND (so.status<>'CANCELLED' OR EXISTS (SELECT 1 FROM sales_order_lines shipped
+        WHERE shipped.workspace_id=so.workspace_id AND shipped.sales_order_id=so.id AND shipped.quantity_fulfilled>0))`,
+    [ctx.workspaceId,period.from,period.to])).rows[0];
   let report=null;
   try{report=await accountingReports.profitAndLoss(database,ctx.workspaceId,{from:period.from,to:period.to});}
   catch(error){if(error.code!=='entitlement_required')throw error;}
@@ -177,6 +184,106 @@ async function salesActivity(database,ctx,timeframe){
       ?`I don't see any customer orders recorded in StockChief ${period.label}. Posted revenue is not available here, so I cannot confirm whether other sales occurred.`
     :`StockChief records show ${orders} customer ${orders===1?'order':'orders'} ${period.label}, ${fulfilledUnits} units fulfilled, and ${revenue||'no available posted-revenue figure'}. Orders and posted revenue are different measures; sales outside connected or imported records are not included.`;
   return {answer,rows,columns:['measure','value'],scope:{from:period.from,to:period.to,financialBasis:'posting_date',orderBasis:'order_date'},handoff:{href:'/orders',label:'Review customer orders'}};
+}
+
+// A stock question often asks, in one breath, what is on hand, what is reserved
+// and what it is worth. These are SKU-wide figures. Book value is shown only to
+// people who may see accounting, the same rule as the inventory valuation read.
+async function skuStockFacts(database,ctx,skuIds){
+  const permissions=require('../actions/permissions');
+  const actor=(await database.query('SELECT role,permissions FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0];
+  const costsVisible=Boolean(actor)&&permissions.can(actor,permissions.VIEW_ACCOUNTING);
+  if(!skuIds.length)return {costsVisible,currency:null,bySku:new Map()};
+  const currency=costsVisible?(await database.query(`SELECT base_currency FROM accounting_settings
+    WHERE workspace_id=$1 AND enabled=1`,[ctx.workspaceId])).rows[0]?.base_currency||'USD':null;
+  const rows=(await database.query(`SELECT s.id,
+      COALESCE((SELECT SUM(b.on_hand) FROM balances b WHERE b.workspace_id=$1 AND b.sku_id=s.id),0) AS on_hand,
+      COALESCE((SELECT SUM(a.quantity) FROM sales_order_allocations a JOIN sales_order_lines sol ON sol.id=a.sales_order_line_id
+        WHERE a.workspace_id=$1 AND sol.sku_id=s.id),0) AS reserved,
+      COALESCE((SELECT SUM(c.quantity_units) FROM accounting_inventory_cost_balances c WHERE c.workspace_id=$1 AND c.sku_id=s.id),0) AS costed_units,
+      COALESCE((SELECT SUM(c.total_cost_minor) FROM accounting_inventory_cost_balances c WHERE c.workspace_id=$1 AND c.sku_id=s.id),0) AS book_minor
+    FROM skus s WHERE s.workspace_id=$1 AND s.id=ANY($2::text[])`,[ctx.workspaceId,skuIds])).rows;
+  return {costsVisible,currency,bySku:new Map(rows.map((row)=>{
+    const onHand=Number(row.on_hand),reserved=Number(row.reserved),costedUnits=Number(row.costed_units);
+    return [row.id,{onHand,reserved,available:Math.max(0,onHand-reserved),
+      ...(costsVisible?{bookValueMinor:Number(row.book_minor),costedUnits,unitsMissingCost:Math.max(0,onHand-costedUnits)}:{})}];
+  }))};
+}
+function skuStockSentence(code,facts,currency){
+  const value=facts.bookValueMinor===undefined?''
+    :facts.costedUnits?`; book value at cost ${pricing.formatMinor(facts.bookValueMinor,currency)}`+
+      (facts.unitsMissingCost?` for ${facts.costedUnits.toLocaleString('en-US')} costed units (${facts.unitsMissingCost.toLocaleString('en-US')} have no recorded cost)`:'')
+    :facts.onHand?'; no recorded cost, so no book value':'';
+  return `${code} across all locations: ${facts.onHand.toLocaleString('en-US')} on hand, ${facts.reserved.toLocaleString('en-US')} reserved for customer orders, ${facts.available.toLocaleString('en-US')} available${value}.`;
+}
+
+// What one named product or SKU sold: units that left on customer orders (order
+// date, like the summary above) and the revenue and cost posted for it (posting
+// date, the same formula as the Sales report).
+async function productSalesActivity(database,ctx,period,search){
+  const scope={from:period.from,to:period.to,financialBasis:'posting_date',orderBasis:'order_date',search};
+  const skuSelect=`SELECT s.id,s.code,i.id AS item_id,i.name,COALESCE(s.variant_label,'') AS variant FROM skus s
+    JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id WHERE s.workspace_id=$1`;
+  let skus=(await database.query(`${skuSelect} AND (i.name ILIKE ANY($2::text[]) OR s.code ILIKE ANY($2::text[])
+      OR COALESCE(s.variant_label,'') ILIKE ANY($2::text[])) ORDER BY i.name,s.code LIMIT 51`,
+    [ctx.workspaceId,lookupSearchPatterns(search)])).rows;
+  // "CLAUDE-HW-100 bolts": a word that is exactly a SKU code names that SKU.
+  if(!skus.length){
+    const words=String(search).split(/\s+/).map((word)=>word.replace(/^[("'“]+|[)"'”.,;:!?]+$/gu,'').toLowerCase()).filter(Boolean);
+    if(words.length)skus=(await database.query(`${skuSelect} AND lower(s.code)=ANY($2::text[]) ORDER BY i.name,s.code LIMIT 51`,
+      [ctx.workspaceId,words])).rows;
+  }
+  if(!skus.length)return {answer:`No product or SKU matched “${search}”, so I cannot say what it sold ${period.label}. For one customer’s purchases, ask for their orders.`,rows:[],columns:[],scope};
+  if(skus.length>50)return {status:'CLARIFY',answer:`More than 50 SKUs match “${search}”. Name the product or SKU code more exactly.`,rows:[],columns:[],scope};
+  const ids=skus.map((sku)=>sku.id);
+  const units=(await database.query(`SELECT sol.sku_id,COUNT(DISTINCT so.id)::int AS orders,
+      COALESCE(SUM(sol.quantity_fulfilled),0)::bigint AS units,
+      COALESCE(SUM(sol.quantity_fulfilled) FILTER (WHERE so.status='CANCELLED'),0)::bigint AS cancelled_units,
+      COALESCE(SUM(back.quantity),0)::bigint AS returned_units
+    FROM sales_order_lines sol JOIN sales_orders so ON so.id=sol.sales_order_id AND so.workspace_id=sol.workspace_id
+    -- Units customers sent back on these same lines, so units and net money agree.
+    LEFT JOIN LATERAL (SELECT SUM(crl.quantity_received) AS quantity FROM customer_return_lines crl
+      WHERE crl.workspace_id=sol.workspace_id AND crl.sales_order_line_id=sol.id) back ON true
+    WHERE sol.workspace_id=$1 AND sol.sku_id=ANY($2::text[]) AND so.order_date BETWEEN $3 AND $4
+      AND so.status<>'DRAFT' AND sol.quantity_fulfilled>0
+    GROUP BY sol.sku_id`,[ctx.workspaceId,ids,period.from,period.to])).rows;
+  const posted=(await database.query(`SELECT l.sku_id,l.currency,
+      SUM(CASE WHEN a.system_key IN ('SALES_REVENUE','SALES_RETURNS') THEN l.credit_minor-l.debit_minor ELSE 0 END)::bigint AS revenue_minor,
+      SUM(CASE WHEN a.system_key='COST_OF_GOODS_SOLD' THEN l.debit_minor-l.credit_minor ELSE 0 END)::bigint AS cogs_minor
+    FROM accounting_journal_entries e
+    JOIN accounting_journal_lines l ON l.entry_id=e.id AND l.workspace_id=e.workspace_id
+    JOIN accounting_accounts a ON a.id=l.account_id AND a.workspace_id=l.workspace_id
+    WHERE e.workspace_id=$1 AND e.status='POSTED' AND e.posting_date BETWEEN $3 AND $4 AND l.sku_id=ANY($2::text[])
+      AND a.system_key IN ('SALES_REVENUE','SALES_RETURNS','COST_OF_GOODS_SOLD')
+    GROUP BY l.sku_id,l.currency ORDER BY l.currency`,[ctx.workspaceId,ids,period.from,period.to])).rows;
+  const sold=new Map(units.map((row)=>[row.sku_id,row])),rows=[],sentences=[];
+  for(const sku of skus){
+    const shipped=sold.get(sku.id),money=posted.filter((row)=>row.sku_id===sku.id);
+    const count=shipped?Number(shipped.units):0,orders=shipped?Number(shipped.orders):0,fromCancelled=shipped?Number(shipped.cancelled_units):0,returned=shipped?Number(shipped.returned_units):0;
+    const product=sku.variant?`${sku.name} · ${sku.variant}`:sku.name;
+    (money.length?money:[null]).forEach((entry,index)=>{
+      const revenue=entry?Number(entry.revenue_minor):null,cogs=entry?Number(entry.cogs_minor):null;
+      rows.push(evidenceRow({product,sku:sku.code,customerOrders:index?null:orders,unitsFulfilled:index?null:count,
+        unitsFromCancelledOrders:index?null:fromCancelled,unitsReturned:index?null:returned,netUnitsSold:index?null:count-returned,
+        postedRevenue:entry?pricing.formatMinor(revenue,entry.currency):'Nothing posted',
+        postedCostOfSales:entry?pricing.formatMinor(cogs,entry.currency):'Nothing posted',
+        postedGrossProfit:entry?pricing.formatMinor(revenue-cogs,entry.currency):'Nothing posted',
+        revenueMinor:revenue,cogsMinor:cogs,grossProfitMinor:entry?revenue-cogs:null,currency:entry?.currency||null},`/inventory/${sku.item_id}`));
+    });
+    const unitsText=count
+      ?`${count.toLocaleString('en-US')} ${count===1?'unit':'units'} fulfilled on ${orders} customer ${orders===1?'order':'orders'}`+
+        (fromCancelled?` (${fromCancelled.toLocaleString('en-US')} of them shipped before ${orders===1?'the order':'an order'} was cancelled)`:'')+
+        (returned?`, of which ${returned.toLocaleString('en-US')} came back on customer returns, so ${(count-returned).toLocaleString('en-US')} net`:'')
+      :'no units fulfilled on customer orders';
+    const moneyText=money.length?money.map((entry)=>{const revenue=Number(entry.revenue_minor),cogs=Number(entry.cogs_minor);
+      return `posted revenue ${pricing.formatMinor(revenue,entry.currency)}, cost of sales ${pricing.formatMinor(cogs,entry.currency)}, gross profit ${pricing.formatMinor(revenue-cogs,entry.currency)}`;}).join('; ')
+      :'no sales posted';
+    sentences.push(`${sku.code} (${product}): ${unitsText} ${period.label}; ${moneyText}.`);
+  }
+  const answer=(skus.length>1?`${skus.length} SKUs matched “${search}”. `:'')+sentences.slice(0,10).join(' ')+
+    (sentences.length>10?` ${sentences.length-10} more are in the table.`:'')+' Units follow order date; money follows posting date and is net of posted returns.';
+  return {answer,rows,columns:['product','sku','customerOrders','unitsFulfilled','unitsFromCancelledOrders','unitsReturned','netUnitsSold','postedRevenue','postedCostOfSales','postedGrossProfit','currency'],
+    scope,handoff:{href:'/orders',label:'Review customer orders'}};
 }
 
 // Job 153: the page that lists exactly what a business fact counted.
@@ -300,7 +407,7 @@ async function lookupRecords(database,ctx,request,options={}) {
         currentWarning:'The independently persisted Needs You warning. Its status is separate from the rule\'s next-notification flag.'}}};
   }
   if(request.view==='inventory_positions'){
-    const observed=(await database.query(`SELECT i.id AS item_id,i.name AS product,s.code AS sku,
+    const observed=(await database.query(`SELECT i.id AS item_id,s.id AS sku_id,i.name AS product,s.code AS sku,
       COALESCE(s.variant_label,'') AS variant,l.name AS location,b.on_hand,b.updated_at,
       count(*) OVER() AS position_count,sum(b.on_hand) OVER() AS total_on_hand
       FROM balances b JOIN skus s ON s.id=b.sku_id AND s.workspace_id=b.workspace_id
@@ -314,20 +421,27 @@ async function lookupRecords(database,ctx,request,options={}) {
     // exact same tenant, active-product and search predicates. A complete
     // total does not imply that a truncated location table is complete.
     const summary={positionCount:Number(observed[0]?.position_count||0),onHand:Number(observed[0]?.total_on_hand||0)};
-    const rows=observed.map((row)=>
-      evidenceRow({product:row.product,sku:row.sku,variant:row.variant,location:row.location,
-        onHand:Number(row.on_hand),updatedAt:row.updated_at},`/inventory/${row.item_id}`));
+    const skuIds=[...new Set(observed.map((row)=>row.sku_id))],facts=await skuStockFacts(database,ctx,skuIds);
+    const rows=observed.map((row)=>{
+      const sku=facts.bySku.get(row.sku_id)||{};
+      return evidenceRow({product:row.product,sku:row.sku,variant:row.variant,location:row.location,
+        onHand:Number(row.on_hand),updatedAt:row.updated_at,
+        skuOnHandAllLocations:sku.onHand,skuReservedForCustomerOrders:sku.reserved,skuAvailable:sku.available,
+        ...(facts.costsVisible?{skuBookValueAtCost:sku.costedUnits?pricing.formatMinor(sku.bookValueMinor,facts.currency):'No recorded cost'}:{})},
+        `/inventory/${row.item_id}`);
+    });
+    const skuSentences=skuIds.length<=5?' '+skuIds.map((id)=>skuStockSentence(observed.find((row)=>row.sku_id===id).sku,facts.bySku.get(id),facts.currency)).join(' '):'';
     const question=String(options.question||'').toLocaleLowerCase();
     const named=question?rows.filter((row)=>
       (String(row.sku).length>=4&&question.includes(String(row.sku).toLocaleLowerCase())
         ||String(row.product).length>=5&&question.includes(String(row.product).toLocaleLowerCase()))
       &&String(row.location).length>=5&&question.includes(String(row.location).toLocaleLowerCase())):[];
     const answer=named.length===1
-      ?`${named[0].sku} at ${named[0].location} has ${named[0].onHand} physically on hand. This is not uncommitted availability.`
-      :rows.length?`${summary.positionCount} recorded product-location positions matched, with ${summary.onHand} physical stock units in total.${summary.positionCount>rows.length?` Showing the first ${rows.length} positions.`:''} These are on-hand quantities, not uncommitted availability.`:
+      ?`${named[0].sku} at ${named[0].location} has ${named[0].onHand} physically on hand. This is not uncommitted availability.${skuSentences}`
+      :rows.length?`${summary.positionCount} recorded product-location positions matched, with ${summary.onHand} physical stock units in total.${summary.positionCount>rows.length?` Showing the first ${rows.length} positions.`:''} These are on-hand quantities, not uncommitted availability.${skuSentences}`:
         'No product-location stock position matched that request.';
     return {answer,rows,summary,coverage:{complete:summary.positionCount<=rows.length,totalRows:summary.positionCount,shownRows:rows.length,limit:100},
-      columns:['product','sku','variant','location','onHand','updatedAt']};
+      columns:['product','sku','variant','location','onHand','updatedAt','skuReservedForCustomerOrders','skuAvailable',...(facts.costsVisible?['skuBookValueAtCost']:[])]};
   }
   if(request.view==='inventory_movements'){
     const rows=(await database.query(`SELECT i.id AS item_id,i.name AS product,s.code AS sku,l.name AS location,
@@ -615,7 +729,7 @@ async function lookupRecords(database,ctx,request,options={}) {
   }
   if(request.view==='messages')return require('./postgres-message-evidence').read(database,ctx,{search,offset:request.offset??0});
 
-  if(['sales_activity','business_analysis'].includes(request.view)&&search)return {status:'CLARIFY',
+  if(request.view==='business_analysis'&&search)return {status:'CLARIFY',
     answer:'I cannot apply a named record filter to a business-wide summary. Ask me to show matching customer orders, or ask for the unfiltered summary.',
     rows:[],columns:[],reason:'unverified'};
   if(request.view==='sales_activity'&&request.timeframe==='unsupported')return {status:'CLARIFY',
@@ -624,7 +738,7 @@ async function lookupRecords(database,ctx,request,options={}) {
   if(request.view==='business_analysis'&&!['all_time','month_to_date'].includes(request.timeframe))return {status:'CLARIFY',
     answer:'This comparison covers this month to date against the same days last month. I cannot safely apply the period you named to this comparison.',
     rows:[],columns:[],reason:'unverified'};
-  if(request.view==='sales_activity')return salesActivity(database,ctx,request.timeframe);
+  if(request.view==='sales_activity')return salesActivity(database,ctx,request.timeframe,search);
   if(request.view==='replenishment'){
     const actor=(await database.query('SELECT role,permissions FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0];
     const [overview,stock,decisions]=await Promise.all([autonomy.dashboard(database,ctx.workspaceId),require('../reports/postgres-service').run(database,ctx,actor,{dataset:'low_stock',columns:['sku','product','location','on_hand','reorder_point','target_stock']},{limit:201}),projections.needs(database,ctx.workspaceId,ctx.actorId)]);

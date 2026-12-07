@@ -345,7 +345,7 @@ const READS={
   transfers:'Read tracked inventory transfers, their exact workflow state, source and destination, units held at source, departed/in transit, physically received, and unresolved loss or damage. An approved transfer has not physically left.',
   customer_returns:'Read customer returns and their lifecycle, original sale, authorized, physically received and inspected quantities, disposition, and posted cash refund versus unpaid-invoice credit. A return request alone is not a receipt or refund.',
   sales_orders:'Customer orders: item lines/prices, totals, ordered, held, fulfilled and open units, invoice/payment balances and posted revenue/cost/profit. deliveryMethod is destination mode (PICKUP/SHIP); shipmentDetails record actual handover, progress and tracking with explicit coverage. Only handedOver=true proves physical departure.',
-  sales_activity:'Recorded customer order counts, fulfilled units, posted revenue, cost of sales and gross profit for supported time windows. Order counts use order date; financial totals use canonical posting date, with exact minor amounts and currency.',
+  sales_activity:'Recorded customer order counts, fulfilled units, posted revenue, cost of sales and gross profit for supported time windows. Set search to a product name or SKU code for what that product sold: units fulfilled (a cancelled order counts what it shipped first) and its own posted revenue, cost of sales and gross profit. Omit search for the whole business. Order counts and units use order date; financial totals use canonical posting date, with exact minor amounts and currency.',
   suppliers:'Active supplier records, saved contact/currency/payment terms, supplier-default lead times, minimum order amount (not quantity), and exact active product-link counts including zero. Paged coverage is explicit. For inactive or all recorded suppliers use the governed suppliers dataset.',
   customers:'Non-archived customer records, including saved email and phone. For archived or all recorded customers use the governed customers dataset.',shipping:'Shipment progress, handover, carrier and tracking. Handover is confirmed only when handedOver=true.',
   payments:'Recorded payment transactions.',payables:'Posted open supplier bill balances, with disputed supplier invoice documents shown separately as excluded from debt.',
@@ -368,7 +368,8 @@ for(const [view,description] of Object.entries(READS))add(`read.${view}`,descrip
     agentHints:{timeframe:require('./read-timeframes').supported(view).length===1?'Only all_time; this reader has no period filter.':
       'Use a supported period from the supplied schema; order, payment and posting dates are distinct.',
       ...(['inventory_positions','inventory_valuation','inventory_cost_movements','purchase_costs','prices'].includes(view)
-      ?{search:'Optional literal name or code filter. Omit it to inspect all records and resolve spelling, pluralization, or location comparisons. Empty filtered results are not proof that an entity is absent.'}:{})},
+      ?{search:'Optional literal name or code filter. Omit it to inspect all records and resolve spelling, pluralization, or location comparisons. Empty filtered results are not proof that an entity is absent.'}:{}),
+      ...(view==='sales_activity'?{search:'Optional product name or SKU code, never a customer. Use it when the question names a product.'}:{})},
     // Summaries contain counts, not every measurement in a compound question.
     // Evidence synthesis can request valuation; simple counts stay direct.
     answerMode:['general_knowledge','business_analysis'].includes(view)?'executor':'evidence'});

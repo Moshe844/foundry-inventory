@@ -71,7 +71,7 @@ function inventoryTotalQuestion(text){
   ||new RegExp('^how much (?:stock|inventory) do (?:i|we) have(?: (?:on hand|in stock))?'+scope+'$','i').test(value)
   ||new RegExp('^(?:what(?:\\x27s| is)|show(?: me)?|check|calculate) (?:(?:my|our|the|current) )?(?:total (?:stock|inventory)(?: units?)?|(?:total )?(?:on hand|in stock) (?:units?|total)|total units?(?: on hand| in stock)?)'+scope+'$','i').test(value);
 }
-function classify(message){const text=clean(message).replace(/^(?:please|can you|could you|would you)\s+/i,'').replace(/,?\s+and\s+how\s+much(?:\s+(?:each|in\s+total|(?:do|does)\s+(?:they|each(?:\s+one)?)\s+owes?(?:\s+(?:me|us))?))?$/i,'');if(!text||text.length>500||/[;\n]|\b(?:and then|after that|also|instead of)\b/i.test(text)||text.replace(/^and\s+/i,'').split(/\band\b/i).slice(1).some(standalone))return null;
+function classify(message){const text=clean(message).replace(/^(?:please|can you|could you|would you)\s+/i,'').replace(/,?\s+and\s+how\s+much(?:\s+(?:each|in\s+total|(?:do|does)\s+(?:they|each(?:\s+one)?)\s+owes?(?:\s+(?:me|us))?))?$/i,'');if(!text||text.length>500||/[;\n]|\b(?:and then|after that|also|instead of)\b/i.test(text)||/(?:,|\s+and)\s+(?:and\s+)?(?:how|what|which|where|when|who|why)\b/i.test(text.replace(/^and\s+/i,''))||text.replace(/^and\s+/i,'').split(/\band\b/i).slice(1).some(standalone))return null;
  if(asTableRequest(text))return {kind:'as_table'};
  // "Same as last month for Acme" (job 53): only a repeat request, in any supported language.
  const repeat=require('../sales/repeat-order-sentence').read(text);if(repeat)return {kind:'repeat_order',period:repeat.period,found:repeat,text};
@@ -82,7 +82,8 @@ function classify(message){const text=clean(message).replace(/^(?:please|can you
  if(/^(?:how many|(?:what(?:'s| is)\s+)?(?:the\s+)?(?:total\s+)?(?:number|count) of)\s+(?:(?:active|total|catalogue|catalog)\s+)*(?:products?|items?|skus?|variants?)(?:\s+(?:are there|do (?:i|we)(?:\s+currently)? have|in total|(?:are\s+)?(?:currently\s+)?in (?:(?:my|our|the|this)\s+)?(?:inventory|catalogue|catalog|business)(?:\s+in total)?))?(?:\s+(?:currently|right now|now|today|at the moment))?$/i.test(text))return {kind:'summary'};
  if(/^(?:(?:what(?:'s| is)|show(?: me)?|calculate|how much is)\s+)?(?:(?:my|our|the|total|current)\s+)*(?:inventory|stock)(?:\s+(?:book|total))?\s+(?:value|worth)(?:\s+(?:in total|today))?$/i.test(text)||/^how much (?:is|are) (?:my|our|the) (?:inventory|stock) worth$/i.test(text))return {kind:'valuation'};
  if(/^(?:draft|prepare|create)\s+(?:a\s+)?(?:po|purchase order)\s+for\s+(?:the\s+)?lowest(?:[- ]stock)?\s+(?:item|product)(?:\s+in\s+(?:my|our|the)\s+inventory)?$/i.test(text))return {kind:'lowest_po'};
- let m;if((m=/^(?:how many|what(?:'s| is) the (?:quantity|stock count) of)\s+(?:units\s+(?:of\s+)?)?(.+?)(?:\s+(?:are|do (?:we|i) have)(?:\s+(?:on hand|in stock))?|\s+(?:on hand|in stock))?$/i.exec(text)))return {kind:'stock',search:clean(m[1]),explicitStock:/\b(?:units?|stock|inventory|quantity)\b/i.test(text)};
+ // "How many X did we sell" is a sales question, not a stock count.
+ let m;if(!/\b(?:sell|sold|sales?|revenue|profit)\b/i.test(text)&&(m=/^(?:how many|what(?:'s| is) the (?:quantity|stock count) of)\s+(?:units\s+(?:of\s+)?)?(.+?)(?:\s+(?:are|do (?:we|i) have)(?:\s+(?:on hand|in stock))?|\s+(?:on hand|in stock))?$/i.exec(text)))return {kind:'stock',search:clean(m[1]),explicitStock:/\b(?:units?|stock|inventory|quantity)\b/i.test(text)};
  if((m=/^(?:check|show(?: me)?|what(?:'s| is))\s+(?:the\s+)?(?:stock|quantity|inventory)(?:\s+(?:count|level))?\s+(?:for|of)\s+(.+)$/i.exec(text)))return {kind:'stock',search:clean(m[1])};
  if(/^(?:and\s+)?(?:where|which location)\b.*\b(?:they|it|those|them)\b/i.test(text))return {kind:'stock_followup'};
 
