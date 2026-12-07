@@ -1342,3 +1342,26 @@ html:root body .ox-imports__add > form > button.btn { min-height:44px; align-ite
 @media (max-width:480px) {
   html:root body .ox-image-reading table.sc-mobile-table tbody td { grid-column:1/-1; }
 }
+
+/* 820–1100px wide: the app sidebar leaves a two-column page's main column
+   about 420px wide, which squeezed product names to one word a line and
+   clipped the last table column. Put the side cards under the main column
+   (two across, not stretched) and give the product cell room. */
+@media (min-width: 820px) and (max-width: 1100px) {
+  .ox-2col { grid-template-columns: minmax(0, 1fr); }
+  .ox-2col__side { position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+  /* New order lines: the same stacked rows as on a phone — product on top,
+     then quantity, price and total — instead of a five-column table. */
+  .ox-lines thead { display: none; }
+  .ox .ox-lines tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px 12px; align-items: center; padding: 12px 0; margin: 0;
+    border: 0; border-bottom: 1px solid var(--ox-divider); border-radius: 0; background: none; box-shadow: none; }
+  .ox .ox-lines td { display: block; padding: 0; border: 0; background: none; }
+  .ox .ox-lines td::before { content: none; }
+  .ox-lines td.ox-line__pc { grid-column: 1 / -1; }
+  .ox-lines .ox-price { max-width: 140px; }
+}
+/* A long label such as "Customer has it now — complete pickup" wraps inside
+   its full-width button instead of spilling past both edges. */
+.ox-btn--block { height: auto; min-height: 40px; padding-block: 8px; white-space: normal; line-height: 1.25; text-align: center; }
+/* Side-card buttons need air below their explanation line. */
+.ox-card .ox-fine + .ox-btn--block { margin-top: 12px; }

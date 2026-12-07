@@ -486,43 +486,51 @@
         ? 'Collected by the customer' : 'Sent by carrier';
     %>
     <% if (counterPickup) { %><input type="hidden" name="handover" value="COLLECTED"><% } else { %>
-    <div class="notice notice--info">
-      <div><strong>Planned: <%= plannedHandoverLabel %></strong><br>This came from the delivery choice on the order.</div>
-    </div>
-    <details class="advanced-settings">
-      <summary>Change how the goods actually left</summary>
-      <fieldset class="ship-method">
-        <legend class="visually-hidden">How did these goods leave?</legend>
-        <% [['CARRIER','Sent by carrier'],['COLLECTED','Collected by the customer'],['DELIVERED_BY_US','Delivered by us']].forEach(function (choice) { %>
-          <label class="choice">
-            <input type="radio" name="handover" value="<%= choice[0] %>" required <%= plannedHandover === choice[0] ? 'checked' : '' %>>
-            <span><%= choice[1] %></span>
-          </label>
-        <% }) %>
-      </fieldset>
-    </details>
-    <div class="ship-details">
-      <label class="field">
-        <span>Carrier <small>optional</small></span>
-        <select name="carrier">
-          <option value="">Work it out from the tracking number</option>
-          <% (locals.carriers || []).forEach(function (carrier) { %>
-            <option value="<%= carrier.code %>"><%= carrier.name %></option>
+    <%#
+      One quiet line for the plan, one click to change it. Carrier and tracking
+      belong to "Sent by carrier" only, so they leave the screen (CSS :has) the
+      moment another way is picked; nothing is asked that does not apply.
+    %>
+    <div class="handover" data-handover>
+      <details class="handover-change">
+        <summary>
+          <span class="handover-plan"><strong>Planned: <%= plannedHandoverLabel %></strong> <span class="handover-why">This came from the delivery choice on the order.</span></span>
+          <span class="handover-toggle">Change how the goods actually left</span>
+        </summary>
+        <fieldset class="handover-options">
+          <legend class="visually-hidden">How did these goods leave?</legend>
+          <% [['CARRIER','Sent by carrier','Carrier and tracking number'],['COLLECTED','Collected by the customer','They took it with them'],['DELIVERED_BY_US','Delivered by us','Your own van or driver']].forEach(function (choice) { %>
+            <label class="handover-option">
+              <input type="radio" name="handover" value="<%= choice[0] %>" required <%= plannedHandover === choice[0] ? 'checked' : '' %>>
+              <span class="handover-option__name"><%= choice[1] %></span>
+              <span class="handover-option__note"><%= choice[2] %></span>
+            </label>
           <% }) %>
-        </select>
-      </label>
-      <label class="field">
-        <span>Tracking number <small>optional</small></span>
-        <input name="trackingNumber" placeholder="Paste or scan it" autocomplete="off">
-        <small>Becomes a link the customer can follow.</small>
-      </label>
+        </fieldset>
+      </details>
+      <div class="ship-details" data-carrier-only>
+        <label class="field">
+          <span>Carrier <small>optional</small></span>
+          <select name="carrier">
+            <option value="">Work it out from the tracking number</option>
+            <% (locals.carriers || []).forEach(function (carrier) { %>
+              <option value="<%= carrier.code %>"><%= carrier.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <label class="field">
+          <span>Tracking number <small>optional</small></span>
+          <input name="trackingNumber" placeholder="Paste or scan it" autocomplete="off">
+          <small>Becomes a link the customer can follow.</small>
+        </label>
+      </div>
+      <% if (order.delivery_method !== 'PICKUP' && !order.ship_to_address) { %>
+        <p class="hint" data-carrier-only>
+          This Sales Order has no delivery address, so StockChief cannot prepare a carrier label.
+          The customer's profile is only a default; the order needs its own confirmed destination.
+        </p>
+      <% } %>
     </div>
-    <% } %>
-    <% if (order.delivery_method !== 'PICKUP' && !order.ship_to_address) { %>
-      <p class="hint">
-        This Sales Order has no delivery address, so StockChief cannot prepare a carrier label.
-        The customer's profile is only a default; the order needs its own confirmed destination.
-      </p>
     <% } %>
     <button class="btn <%= pickFirst ? '' : 'btn--primary' %>" type="submit"><%= counterPickup ? 'Mark picked up' : 'Record these goods as gone' %></button>
   </form>
@@ -633,7 +641,8 @@
       <div>
         <h2>Fulfilment</h2>
         <span class="t-xs t-muted">
-          <% if (order.status === 'CANCELLED') { %><%= boxes.length %> <%= boxes.length === 1 ? 'shipment' : 'shipments' %>
+          <% if (order.status === 'CANCELLED' && Number(order.totals.fulfilled) > 0) { %><%= order.totals.fulfilled %> of <%= order.totals.ordered %> <%= order.delivery_method === 'PICKUP' ? 'collected' : 'shipped' %> · rest cancelled
+          <% } else if (order.status === 'CANCELLED') { %><%= boxes.length %> <%= boxes.length === 1 ? 'shipment' : 'shipments' %>
           <% } else if (locals.money && money.blocksPicking) { %>Waiting on payment
           <% } else if (fulfilment.detail) { %><%= fulfilment.detail %><% } else { %>
             <%= boxes.length %> <%= boxes.length === 1 ? 'shipment' : 'shipments' %>
@@ -648,7 +657,9 @@
          * badge saying so beside a sentence saying the opposite is the kind of
          * thing that makes somebody stop believing the screen.
          */
-        var fulfilmentWord = order.status === 'CANCELLED' ? 'Cancelled' : (locals.money && money.blocksPicking && fulfilment.state === 'Ready to pick')
+        /* A cancelled remainder is not a cancelled delivery: what already left
+           is still the answer to "has it gone out?". */
+        var fulfilmentWord = order.status === 'CANCELLED' ? (Number(order.totals.fulfilled) > 0 ? 'Partly shipped' : 'Cancelled') : (locals.money && money.blocksPicking && fulfilment.state === 'Ready to pick')
           ? 'Held until paid' : (fulfilment.label || fulfilment.state);
       %>
       <span class="badge badge--<%= ['Shipped', 'Delivered'].indexOf(fulfilmentWord) >= 0 ? 'ok'
