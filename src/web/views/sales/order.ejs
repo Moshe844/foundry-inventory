@@ -639,7 +639,7 @@
 <% if (fulfilment && order.status !== 'DRAFT' && !(locals.postgresPlacement && order.delivery_method === 'PICKUP' && !boxes.length)) { %>
   <%# Closed when the step above already carries the pick button: two of the
       same button on one screen is the thing this page was full of. %>
-  <details class="panel section fold" id="fulfilment" <%= !locals.postgresPlacement || !['FULFILLED','CANCELLED'].includes(order.status) || locals.openSection === 'fulfilment' ? 'open' : '' %>>
+  <details class="panel section fold" id="fulfilment" <%= !locals.postgresPlacement || !['FULFILLED','CANCELLED'].includes(order.status) || boxes.some(box=>['PICKING','PACKED'].includes(box.status)) || locals.openSection === 'fulfilment' ? 'open' : '' %>>
     <summary class="panel-head">
       <div>
         <h2>Fulfilment</h2>

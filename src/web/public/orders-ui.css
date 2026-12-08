@@ -1343,11 +1343,11 @@ html:root body .ox-imports__add > form > button.btn { min-height:44px; align-ite
   html:root body .ox-image-reading table.sc-mobile-table tbody td { grid-column:1/-1; }
 }
 
-/* 820–1100px wide: the app sidebar leaves a two-column page's main column
+/* 820–1280px wide: the app sidebar leaves a two-column page's main column
    about 420px wide, which squeezed product names to one word a line and
    clipped the last table column. Put the side cards under the main column
    (two across, not stretched) and give the product cell room. */
-@media (min-width: 820px) and (max-width: 1100px) {
+@media (min-width: 820px) and (max-width: 1280px) {
   .ox-2col, .ox-form, div.ox-order { grid-template-columns: minmax(0, 1fr); }
   .ox-order__side { grid-column: 1; grid-row: 2; }
   .ox-side { position: static; }
@@ -1377,7 +1377,19 @@ html:root body .ox .ox-step input {
   padding: 0 10px; font-variant-numeric: tabular-nums; text-align: center;
 }
 /* On a smaller screen, work on the order first; money and contacts follow it. */
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) { grid-template-columns: auto minmax(0,1fr); gap: 12px; position: relative; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td.ox-line__pc { grid-column: 1 / -1; padding-right: 34px; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td.ox-line__qty { grid-column: 1; grid-row: 2; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(3) { grid-column: 2; grid-row: 2; min-width: 0; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(3) input { width: 100%; max-width: 100%; min-width: 0; margin-top: 4px; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(4) { grid-column: 1 / -1; display: flex !important; align-items: center; justify-content: space-between; gap: 12px; white-space: nowrap; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(5) { position: absolute; top: 12px; right: 0; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td.ox-line__qty::before { content: 'Quantity'; display: block; font-size: 12px; color: var(--ox-text-2); margin-bottom: 4px; }
+  html:root body .ox .ox-lines.ox-polines tr:not([hidden]) > td.ox-line__qty::before { content: 'Packs'; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(3)::before { content: 'Unit price'; display: block; font-size: 12px; color: var(--ox-text-2); }
+  html:root body .ox .ox-lines.ox-polines tr:not([hidden]) > td:nth-child(3)::before { content: 'Unit cost'; }
+  html:root body .ox .ox-lines:not(.ox-rcvlines) tr:not([hidden]) > td:nth-child(4)::before { content: 'Line total'; display: block; font-size: 12px; color: var(--ox-text-2); }
   .ox-order__main { grid-column: 1; grid-row: 1; }
   .ox-order__side { grid-column: 1; grid-row: 2; }
   [data-ox-page="receive"] .ox-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; }

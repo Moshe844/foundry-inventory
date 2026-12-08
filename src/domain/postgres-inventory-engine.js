@@ -7,6 +7,7 @@ const { ValidationError, InsufficientStockError, InvariantError } = require('./e
 const permissions = require('../actions/permissions');
 const physicalInput=require('./physical-stock-input');
 const exact=require('./exact-quantity'),stockQuantity=require('./stock-quantity');
+const custodyAuthority=require('../custody/authority');
 const batchReceiptToken=Symbol('atomic inventory receipt batch');
 
 function positiveInteger(value, label = 'Quantity') {
@@ -304,7 +305,7 @@ async function receiveManyInTransaction(client,rawContext,inputs,receiptToken=nu
   const targets=(await client.query(`SELECT x.position,s.id,s.item_id,s.is_active AS sku_active,i.tracking_mode,i.unit_label,i.quantity_precision,i.quantity_increment,i.secondary_unit_label,i.secondary_precision,i.secondary_increment,i.allow_negative AS allow_negative_stock,i.is_active AS item_active,l.id AS location_id,l.name AS location_name,l.is_active AS location_active,l.custody_agreement_id
    FROM jsonb_to_recordset($2::jsonb) AS x(position integer,sku_id text,location_id text) JOIN skus s ON s.id=x.sku_id AND s.workspace_id=$1 JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id JOIN locations l ON l.id=x.location_id AND l.workspace_id=s.workspace_id ORDER BY x.position FOR SHARE OF i`,[ctx.workspaceId,JSON.stringify(pairs)])).rows;
   if(targets.length!==values.length)throw new ValidationError('That item variant or location is not in this inventory.');
-  for(const row of targets){assertActiveTarget(row);if(!require('../custody/authority').allows(ctx,row.custody_agreement_id))throw new ValidationError('Use the agreement to receive stock into a protected custody location.');}
+  for(const row of targets){assertActiveTarget(row);if(!custodyAuthority.allows(ctx,row.custody_agreement_id))throw new ValidationError('Use the agreement to receive stock into a protected custody location.');}
   const detailed=values.filter(({input,index})=>targets[index].tracking_mode==='serial'||targets[index].secondary_unit_label||input.serials?.length||targets[index].tracking_mode==='quantity'&&(input.lotId||input.lotCode||input.expiresAt));
   if(detailed.length){
     if(detailed.length===values.length)return sequential();
