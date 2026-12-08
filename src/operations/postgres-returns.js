@@ -9,6 +9,7 @@ const ledger = require('../accounting/postgres-ledger');
 const workflows = require('./postgres-business-workflows');
 const exactQuantity=require('../domain/exact-quantity');
 const stockQuantity=require('../domain/stock-quantity');
+const { goodsLeft } = require('../sales/returnable-order');
 
 function positiveInteger(value, label) {
   const number = Number(value);
@@ -135,7 +136,9 @@ async function requestCustomerReturn(database, rawContext, input) {
       [input.salesOrderId, ctx.workspaceId]);
     const order = orderResult.rows[0];
     if (!order) throw new NotFoundError('That customer order could not be found.');
-    if (!['PARTIALLY_FULFILLED', 'FULFILLED'].includes(order.status)) {
+    const shippedLines = (await client.query(`SELECT quantity_fulfilled FROM sales_order_lines
+      WHERE workspace_id=$1 AND sales_order_id=$2`, [ctx.workspaceId, order.id])).rows;
+    if (!goodsLeft(order.status, shippedLines)) {
       throw new ValidationError('Only goods that actually left can be returned.');
     }
     const location = await client.query(`SELECT id FROM locations WHERE id=$1 AND workspace_id=$2 AND is_active=1`,

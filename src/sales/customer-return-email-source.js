@@ -1,4 +1,5 @@
 'use strict';
+const {goodsLeft,RETURNABLE_STATES}=require('./returnable-order');
 const {ValidationError,AuthorizationError,NotFoundError}=require('../domain/errors'),policy=require('../commercial/agent-plan'),{hash}=require('../pricing/postgres-promotions');
 const unclear=()=>new ValidationError('Review the original return email. StockChief needs one exact order, a reason, a requested resolution, and an exact SKU and whole quantity for every returned product.');
 const isReturnSubject=value=>/^(?:return request|request to return|customer return)(?:\s*[:#-]\s*[\w.-]+)?[.!]?$/i.test(String(value||'').trim());
@@ -41,13 +42,14 @@ async function facts(db,ctx,id,quarantineLocationId,{excludeReturnId=null}={}){
   AND NOT EXISTS(SELECT 1 FROM suppliers WHERE workspace_id=$1 AND status='active' AND lower(email)=lower($2)) LIMIT 2`,[ctx.workspaceId,message.sender])).rows;
  if(customers.length!==1)throw new ValidationError('The return email must match one active customer and must not also identify a supplier.');
  const customer=customers[0],parsed=parse(message.subject,message.body_text),order=(await db.query('SELECT id,order_number,version,status,customer_id,contact_email,currency FROM sales_orders WHERE workspace_id=$1 AND order_number=$2 AND customer_id=$3',[ctx.workspaceId,parsed.orderNumber,customer.id])).rows[0];
- if(!order||!['FULFILLED','PARTIALLY_FULFILLED'].includes(order.status)||order.contact_email&&order.contact_email.toLowerCase()!==customer.email.toLowerCase())throw new ValidationError('Match this customer and their email to an order whose goods actually left. Review different order contacts individually.');
+ if(!order||!RETURNABLE_STATES.includes(order.status)||order.contact_email&&order.contact_email.toLowerCase()!==customer.email.toLowerCase())throw new ValidationError('Match this customer and their email to an order whose goods actually left. Review different order contacts individually.');
  const location=(await db.query('SELECT id,name FROM locations WHERE workspace_id=$1 AND id=$2 AND is_active=1 AND custody_agreement_id IS NULL',[ctx.workspaceId,quarantineLocationId])).rows[0];
  if(!location)throw new ValidationError('Choose an active internal location for the later physical return inspection.');
  const candidates=(await db.query(`SELECT l.id,l.sku_id,l.quantity_fulfilled::text,s.code,i.name,i.unit_label,i.tracking_mode,i.secondary_unit_label,
   coalesce((SELECT sum(r.quantity_authorized) FROM customer_return_lines r JOIN customer_returns h ON h.workspace_id=r.workspace_id AND h.id=r.customer_return_id WHERE r.workspace_id=l.workspace_id AND r.sales_order_line_id=l.id AND h.status<>'CANCELLED' AND h.id IS DISTINCT FROM $3::text),0)::text already_requested,
   EXISTS(SELECT 1 FROM sales_order_kit_components k WHERE k.workspace_id=l.workspace_id AND k.sales_order_line_id=l.id) AS kit
   FROM sales_order_lines l JOIN skus s ON s.workspace_id=l.workspace_id AND s.id=l.sku_id JOIN items i ON i.workspace_id=s.workspace_id AND i.id=s.item_id WHERE l.workspace_id=$1 AND l.sales_order_id=$2`,[ctx.workspaceId,order.id,excludeReturnId])).rows;
+ if(!goodsLeft(order.status,candidates))throw new ValidationError('Match this customer and their email to an order whose goods actually left. Review different order contacts individually.');
  const lines=parsed.lines.map(line=>{
   const matches=candidates.filter(row=>row.code.toLowerCase()===line.code.toLowerCase());
   if(matches.length!==1)throw new ValidationError('Match every returned SKU to one exact line on the original order.');

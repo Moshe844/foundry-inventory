@@ -41,11 +41,15 @@
   var shipped = order.totals.fulfilled || 0;
 %>
 <% if (locals.postgresPlacement) { %><%- include('order-head-v2') %><% } %>
+<div class="page-head"><div class="titles"><p class="eyebrow">Customer order</p><h1><%= order.order_number %> · <%= order.customer.name %></h1><p>Created <%= helpers.shortDate(order.order_date) %><%= order.needed_by ? ' · needed by ' + helpers.shortDate(order.needed_by) : '' %></p></div><span class="badge <%= setupRequired || order.status === 'BACKORDERED' ? 'badge--warn' : order.status === 'FULFILLED' ? 'badge--success' : 'badge--muted' %>"><%= setupRequired ? 'Waiting for customer details' : helpers.orderStatus(order.status,order.totals.fulfilled,order.delivery_method) %></span></div>
+<% if(order.reference){ %><p class="t-muted">Reference: <%= order.reference %></p><% } %>
 <% if(locals.postgresPlacement){ %><%- include('../partials/filed-documents-link',{documentTargetKind:'sales_order',documentTargetId:order.id}) %><% } %>
 <% for(const d of locals.discontinuedLines||[]){ %><aside class="notice section" data-discontinued><p><strong><%= d.code %> is discontinued.</strong> <% if(d.replacement_code){ %>When none are left, use <a href="/inventory/<%= encodeURIComponent(d.replacement_item_id) %>"><%= d.replacement_code %> — <%= d.replacement_name %></a>. Check with the customer before changing the line.<% }else{ %>There is no recorded replacement. Check with the customer if none are left.<% } %></p></aside><% } %>
 <div class="breadcrumb"><a href="/orders">Orders</a> <%- helpers.icon('chevron', { size: 13 }) %> <span><%= order.order_number %></span></div>
+<details class="advanced-settings section" data-order-reference><summary>Payment terms and credit checks</summary><div class="card-body">
 <% if(Object.hasOwn(order.customer||{},'creditLimitMinor')){ %><section class="card section"><div class="card-body"><strong>Payment terms:</strong> <%= money.termsText %> · <strong>Customer credit limit:</strong> <%= order.customer.creditLimitMinor==null?'No saved limit':helpers.money(order.customer.creditLimitMinor,order.customer.creditCurrency) %></div></section><% } %>
 <% if(locals.agentOrderChecks){ %><nav aria-label="Order checks"><a href="/autopilot/reviews/order-credit-limits?filter=<%= encodeURIComponent(order.order_number) %>">Check customer credit</a> · <a href="/autopilot/reviews/order-price-exceptions?filter=<%= encodeURIComponent(order.order_number) %>">Check prices and discounts</a></nav><% } %>
+</div></details>
 <% if(locals.creditHold){ const hold=locals.creditHold; %>
   <section class="card card-body" id="credit-hold" aria-label="Credit hold">
   <% if(hold.active){ %>
@@ -105,8 +109,7 @@
   </section>
 <% } %>
 <% if(locals.orderScreening){ const screening=locals.orderScreening,checked=screening.result; %>
-  <section class="card card-body" id="order-checks" aria-label="Order checks">
-    <h2>Order checks</h2>
+  <details class="card fold section" id="order-checks" aria-label="Order checks" <%= checked&&checked.findings.length?'open':'' %>><summary class="card-head"><h2>Order checks</h2><span class="fold-note"><%= checked&&checked.findings.length?'Needs review':checked?'Reviewed':'Not checked' %></span></summary><div class="card-body">
     <% if(!screening.automatic){ %>
       <p>StockChief can check this order for stock, credit, address and price problems. <a href="<%= screening.review %>?filter=<%= encodeURIComponent(order.order_number) %>">See a sample check</a></p>
       <p class="t-muted">Checking every order on its own needs Growth. <a href="/billing">Upgrade</a></p>
@@ -122,7 +125,7 @@
       </div></div>
     <% } %>
     <% if(checked){ %><p class="t-xs t-muted">Checked <time data-local-time datetime="<%= new Date(checked.checkedAt).toISOString() %>"><%= helpers.dateTime(new Date(checked.checkedAt).toISOString()) %></time></p><% } %>
-  </section>
+  </div></details>
 <% } %>
 <% if(locals.orderCredit){ %>
   <% const credit=locals.orderCredit; %>
@@ -141,9 +144,9 @@
 <% } %>
 <% if(locals.shipFromReview){ %><p><% if(shipFromReview.applied){ %><a href="/orders/<%= order.id %>/ship-from">Shipping warehouse chosen · review or undo</a><% }else if(shipFromReview.available){ %><a href="/orders/<%= order.id %>/ship-from">Choose the shipping warehouse</a><% }else{ %>Shipping warehouse suggestions · Growth <a href="/billing">Upgrade</a><% } %></p><% } %>
 <% if(locals.postgresPlacement&&order.lines.some(l=>l.allocations.some(a=>a.rotation_selection)||l.kitComponents?.some(p=>p.allocations?.some(a=>a.rotation_selection)))){ %><p>Exact FIFO/FEFO identities are reserved. Physical picks must match those identities.</p><% if(locals.currentUser?.role==='owner'){ %><form method="post" action="/autopilot/stock-rotation/<%= order.id %>/release"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn">Release identity selection; keep quantity commitments</button></form><% }} %>
-<div class="page-head"><div class="titles"><p class="eyebrow">Customer order</p><h1><%= order.order_number %> · <%= order.customer.name %></h1><p>Created <%= helpers.shortDate(order.order_date) %><%= order.needed_by ? ' · needed by ' + helpers.shortDate(order.needed_by) : '' %></p></div><span class="badge <%= setupRequired || order.status === 'BACKORDERED' ? 'badge--warn' : order.status === 'FULFILLED' ? 'badge--success' : 'badge--muted' %>"><%= setupRequired ? 'Waiting for customer details' : helpers.orderStatus(order.status,order.totals.fulfilled,order.delivery_method) %></span></div>
-<% if(order.reference){ %><p class="t-muted">Reference: <%= order.reference %></p><% } %>
-<% if(locals.postgresPlacement&&locals.canManageDirectShipping&&order.delivery_method==='SHIP'&&!setupRequired){ %>
+
+
+<% if(locals.postgresPlacement&&locals.canManageDirectShipping&&order.delivery_method==='SHIP'&&!setupRequired&&(!['FULFILLED','CANCELLED'].includes(order.status)||order.totals.directCommitted||(locals.directDeliveries||[]).length)){ %>
   <section class="notice" aria-label="Supplier-direct delivery">
     <strong>Supplier-direct delivery</strong>
     <% if(order.totals.directCommitted){ %><p><%= order.totals.directCommitted %> ordered units are promised for delivery directly from suppliers.</p><% } %>
@@ -590,7 +593,7 @@
 <% if(Number(money.creditedMinor)>0){ %><p class="quiet-note" data-order-credited>Credited <%= helpers.money(money.creditedMinor,order.currency) %></p><% } %><% if(Number(money.refundedMinor)>0){ %><p class="quiet-note" data-order-refunded>Refunded <%= helpers.money(money.refundedMinor,order.currency) %></p><% } %>
 <% if (order.status === 'FULFILLED' || order.status === 'PARTIALLY_FULFILLED' || (order.status==='CANCELLED'&&shipped>0)) { %>
   <% if (accounting.status === 'POSTED') { %>
-    <details class="card fold" open>
+    <details class="card fold" <%= locals.postgresPlacement ? '' : 'open' %>>
       <summary class="card-head">
         <h2 data-order-profit>
           Net sale <%= helpers.money(accounting.outcome.revenueMinor || 0, order.currency) %>
@@ -636,7 +639,7 @@
 <% if (fulfilment && order.status !== 'DRAFT' && !(locals.postgresPlacement && order.delivery_method === 'PICKUP' && !boxes.length)) { %>
   <%# Closed when the step above already carries the pick button: two of the
       same button on one screen is the thing this page was full of. %>
-  <details class="panel section fold" id="fulfilment" open>
+  <details class="panel section fold" id="fulfilment" <%= !locals.postgresPlacement || !['FULFILLED','CANCELLED'].includes(order.status) || locals.openSection === 'fulfilment' ? 'open' : '' %>>
     <summary class="panel-head">
       <div>
         <h2>Fulfilment</h2>

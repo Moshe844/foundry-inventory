@@ -596,14 +596,14 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-order .ox-contact .form-actions { border: 0; padding: 0; margin-top: 8px; }
 .ox-order .ox-contact .btn--ghost { height: auto; padding: 0; background: none; border: 0; color: #4F46E5; font-size: 13px; font-weight: 600; }
 
-/* Phone: one column with the next step straight under the header, then the
-   money, then what was ordered, then the customer and the rest. */
+/* Phone: the next step and order lines come before payment and contacts. */
 @media (max-width: 819px) {
   div.ox-order { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
   .ox-order > * , .ox-order__main > *, .ox-order__side > * { width: auto; align-self: stretch; }
   .ox-order__side, .ox-order__main { display: contents; }
   .ox-order__main > #fulfilment { order: 1; }
-  .ox-order__side > .ox-paycard { order: 2; }
+  .ox-order__main > [data-order-lines] { order: 2; }
+  .ox-order__side > .ox-paycard { order: 3; }
   .ox-order__side > .ox-contact { order: 4; }
   .ox-order__side > * { margin: 0 !important; }
 }
@@ -822,7 +822,7 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-rcvlines th:first-child, .ox-rcvlines td:first-child { padding-left: 20px; }
 .ox-rcvlines th:last-child, .ox-rcvlines td:last-child { padding-right: 20px; }
 .ox-rcvlines tr.is-off .ox-pcell { opacity: .55; }
-.ox-rcvlines .ox-step input { width: 52px; }
+.ox-rcvlines .ox-step input { width: calc(var(--ox-quantity-digits, 7) * 1ch + 24px); }
 .ox-strong { color: var(--ox-text); font-weight: 600; }
 .ox-rcv-extra { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .ox-rcv-extra input, .ox-rcv-extra textarea { height: 34px; border: 1px solid var(--ox-border); border-radius: 8px; padding: 0 8px; font: inherit; width: 100%; }
@@ -1367,3 +1367,36 @@ html:root body .ox-imports__add > form > button.btn { min-height:44px; align-ite
 .ox-btn--block { height: auto; min-height: 40px; padding-block: 8px; white-space: normal; line-height: 1.25; text-align: center; }
 /* Side-card buttons need air below their explanation line. */
 .ox-card .ox-fine + .ox-btn--block { margin-top: 12px; }
+
+/* Read the whole quantity before committing an order or a receipt. */
+html:root body .ox .ox-step { height: 44px; max-width: 100%; flex: none; }
+html:root body .ox .ox-step button { flex: 0 0 36px; width: 36px; min-width: 36px; font-size: 18px; }
+html:root body .ox .ox-step input {
+  flex: 0 0 auto; width: calc(var(--ox-quantity-digits, 7) * 1ch + 24px);
+  min-width: calc(5ch + 24px); max-width: calc(100vw - 150px);
+  padding: 0 10px; font-variant-numeric: tabular-nums; text-align: center;
+}
+/* On a smaller screen, work on the order first; money and contacts follow it. */
+@media (max-width: 1100px) {
+  .ox-order__main { grid-column: 1; grid-row: 1; }
+  .ox-order__side { grid-column: 1; grid-row: 2; }
+  [data-ox-page="receive"] .ox-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 16px; }
+  [data-ox-page="receive"] .ox-sum > :is(h2, .ox-big, .ox-sum__stock, .ox-sum__btns, .ox-fine) { grid-column: 1 / -1; margin-block: 0; }
+  [data-ox-page="receive"] .ox-sum__row { flex-direction: column; align-items: flex-start; gap: 4px; border: 0; padding: 6px 0; }
+}
+@media (max-width: 819px) {
+  .ox .ox-head { gap: 12px; }
+  .ox .ox-card__h { gap: 10px; flex-wrap: wrap; }
+  .ox .ox-tabs { margin-bottom: 12px; }
+  [data-ox-page="receive"] .ox-rcvlines tr.ox-line { display: flex; flex-wrap: wrap; gap: 12px; }
+  [data-ox-page="receive"] .ox-rcvlines td.ox-line__pc { flex: 1 1 100%; }
+  [data-ox-page="receive"] .ox-rcvlines td.ox-line__qty { flex: 1 1 auto; }
+  [data-ox-page="receive"] .ox-rcvlines td:nth-child(3) { flex: 0 1 auto; }
+  [data-ox-page="receive"] .ox-rcvlines td:last-child { flex: 1 1 100%; }
+  [data-ox-page="receive"] .ox-rcvlines td:last-child select { width: 100%; }
+  [data-ox-page="receive"] .ox-rcvlines :is(.ox-step, .ox-mini--select) { margin-top: 4px; }
+  [data-ox-page="receive"] .ox-rcvlines td.ox-line__qty::before { content: 'Receiving now'; }
+  [data-ox-page="receive"] .ox-rcvlines td:nth-child(3)::before { content: 'Condition'; }
+  [data-ox-page="receive"] .ox-rcvlines td:last-child::before { content: 'Put in'; }
+  [data-ox-page="receive"] .ox-rcvlines td:not(.ox-line__pc)::before { display: block; font-size: 12px; color: var(--ox-text-2); }
+}
