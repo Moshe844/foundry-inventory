@@ -80,7 +80,7 @@ jobs:
           mkdir -p output/inventory-ci
       - name: Reviewed product removal and device Excel uploads
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
-        run: node --test --test-concurrency=1 tests/unit/document-file-picker.test.js tests/unit/import-capacity-review.test.js tests/unit/import-product-grouping.test.js tests/postgres/import-capacity-preview.test.js tests/unit/compressed-upload.test.js tests/postgres/import-compressed-boundaries.test.js tests/postgres/import-compressed-upload.test.js tests/postgres/import-product-grouping.test.js tests/postgres/bulk-product-removal.test.js tests/postgres/device-file-upload.test.js tests/postgres/adversarial-cleanup.test.js tests/postgres/agent-column-mapping.test.js
+        run: node --test --test-concurrency=1 tests/unit/import-identity-keys.test.js tests/postgres/import-identity-source-keys.test.js tests/unit/document-file-picker.test.js tests/unit/import-capacity-review.test.js tests/unit/import-product-grouping.test.js tests/postgres/import-capacity-preview.test.js tests/unit/compressed-upload.test.js tests/postgres/import-compressed-boundaries.test.js tests/postgres/import-compressed-upload.test.js tests/postgres/import-product-grouping.test.js tests/postgres/bulk-product-removal.test.js tests/postgres/device-file-upload.test.js tests/postgres/adversarial-cleanup.test.js tests/postgres/agent-column-mapping.test.js
       - name: SMS enrollment consent, carrier proof and alert safety
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/sms-enrollment.test.js tests/postgres/agent-alert-channels.test.js tests/postgres/low-stock-warehouse-one-read.test.js
@@ -93,6 +93,12 @@ jobs:
       - name: Standalone wholesale packs and public industry journeys
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/wholesale-launch.test.js tests/postgres/wholesale-positioning-ui.test.js tests/postgres/wholesale-industry-dashboard.test.js tests/postgres/wholesale-offer-trial.test.js
+      - name: Acceptance returns, case packs and product sales
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/unit/import-case-pack-values.test.js tests/postgres/returns-after-cancel.test.js tests/postgres/import-case-pack.test.js tests/postgres/ask-product-sales.test.js
+      - name: Embedded Sola payment window and token-only form
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/unit/cardknox-public-form.test.js tests/postgres/cardknox-browser.test.js
       - name: Complete Ask evidence and counts-only plan recovery
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/ask-capability-ui.test.js

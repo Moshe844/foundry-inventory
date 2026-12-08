@@ -57,6 +57,8 @@ const FIELDS = [
   { id: 'safetyStock', label: 'Safety stock' },
   { id: 'supplierName', label: 'Supplier name' },
   { id: 'leadTimeDays', label: 'Lead time in days' },
+  // Saved on the supplier link (see pack-size.js), never a variant axis.
+  { id: 'unitsPerCase', label: 'Units per case' },
 ];
 
 const FIELD_IDS = FIELDS.map((field) => field.id);
@@ -88,6 +90,15 @@ const PATTERNS = {
   safetyStock:[/^safety\s*stock$/],
   supplierName:[/^(?:supplier|vendor)(?:\s*name)?$/],
   leadTimeDays:[/^(?:supplier\s*)?lead\s*time(?:\s*(?:in\s*)?days)?$/],
+  // "Pack size" also matches the variant catch-all on "pack"; these whole-header
+  // wordings explain all of it, so they win. "Box size" is left out: it is
+  // usually a dimension. "Case qty" can also mean cases on hand, so it is the
+  // weak last pattern: a guess for review, not a recognition.
+  unitsPerCase:[
+    /^(?:case|pack|inner|outer|master)\s*(?:pack|size|count)$/,
+    /^(?:units?|qty|quantity|pcs|pieces|each|ea|count)\s*(?:per|\/|in\s*(?:a|one|each)?)\s*(?:case|box|pack|carton|ctn|inner|outer|bag|bundle)$/,
+    /^(?:case|pack)\s*(?:qty|quantity)$/,
+  ],
   sellingPrice: [
     /\b(?:sell(?:ing)?|sale|retail|customer|list)\s*price\b/,
     /\bunit\s*price\b/,

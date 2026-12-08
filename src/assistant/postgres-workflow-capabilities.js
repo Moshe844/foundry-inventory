@@ -22,6 +22,7 @@ const imports=require('../imports/postgres-service');
 const repairs=require('../repairs/postgres-service');
 const jobQueue=require('../operations/postgres-job-queue');
 const {ValidationError}=require('../domain/errors');
+const {goodsLeft,RETURNABLE_STATES}=require('../sales/returnable-order');
 const {nowIso,newId}=require('../lib/util');
 
 // These are executable business contracts, not phrases to match in a user's
@@ -301,7 +302,7 @@ function returnResolution(value){
 }
 
 async function returnRequest(database,ctx,order,args){
-  requireState(order,['FULFILLED','PARTIALLY_FULFILLED'],'This customer order');
+  requireState(order,RETURNABLE_STATES,'This customer order');
   if(!args.reason)throw new ValidationError('State why the customer is returning the goods.');
   if(!args.location)throw new ValidationError('Name the quarantine location for returned stock.');
   const place=(await database.query(`SELECT id,name FROM locations WHERE workspace_id=$1 AND is_active=1
@@ -315,6 +316,7 @@ async function returnRequest(database,ctx,order,args){
     JOIN items i ON i.id=s.item_id AND i.workspace_id=s.workspace_id
     WHERE sol.workspace_id=$1 AND sol.sales_order_id=$2 AND sol.quantity_fulfilled>0`,
   [ctx.workspaceId,order.id])).rows;
+  if(!goodsLeft(order.status,lines))throw new ValidationError('Nothing on this order left the warehouse, so there is nothing to return.');
   const eligible=args.sku?lines.filter((line)=>[line.code,line.item_name].some((candidate)=>
     candidate.toLowerCase()===String(args.sku).trim().toLowerCase())):lines;
   if(eligible.length!==1)throw new ValidationError(eligible.length?

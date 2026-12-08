@@ -1,7 +1,11 @@
 'use strict';
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-test('recorded zero-argument rule call completes through budgeted helpers, approval and real warning evaluation offline',{timeout:240000},async t=>{
+// The immutable sandbox image is built locally; its generated metadata stays
+// under ignored data/. A clean checkout can supply the same image explicitly.
+const fs=require('node:fs'),manifest='data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json';
+const offlineImage=process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||(fs.existsSync(manifest)?JSON.parse(fs.readFileSync(manifest,'utf8')).image:null);
+test('recorded zero-argument rule call completes through budgeted helpers, approval and real warning evaluation offline',{timeout:240000,skip:!offlineImage&&'Requires a built pinned Codex Docker image: set STOCKCHIEF_OFFLINE_CODEX_IMAGE; see scripts/environment-agent-demo/build-codex-image.js.'},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
  const keys=['STOCKCHIEF_RUNTIME_ENV','STOCKCHIEF_CODEX_PILOT','STOCKCHIEF_CODEX_PILOT_WORKSPACES','STOCKCHIEF_CODEX_PILOT_EMAILS','FOUNDRY_DATABASE_URL','STOCKCHIEF_CODEX_MODEL_POLICY'];
  const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
@@ -47,7 +51,7 @@ test('recorded zero-argument rule call completes through budgeted helpers, appro
   const evidence=JSON.parse(entry.text);
   return require('../helpers/codex-offline-response').final(body,sdkCalls,JSON.stringify({status:'completed',outcome:'answer',answer:'The approved stock warnings are active for both existing products.',claims:[{evidenceId:entry.id,path:'/outcomes/0/result/status',value:evidence.outcomes[0].result.status}]}));
  };
- const options={image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(require('node:fs').readFileSync('data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json')).image,
+ const options={image:offlineImage,
   apiKey:'FAKE',fetchImpl:fake,countInput:async()=>{counted++;return {object:'response.input_tokens',input_tokens:200};}};
  const first=await pilot.run(db,ctx,response.goalId,options);
  assert.equal(first.status,'WAITING_APPROVAL',JSON.stringify({answer:first.answer,interruption:first.checkpoint.harness?.interruption,helperCalls,sdkCalls}));assert.equal(helperCalls,2);assert.equal(sdkCalls,1);

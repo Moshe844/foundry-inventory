@@ -41,6 +41,7 @@ test('Business Money, Reports, products, support and direct Ask reconcile throug
   await page.goto(origin+'/orders/'+order.salesOrderId);
   const sourceRows=(await db.query(`SELECT e.id,e.entry_number,e.source_record_type FROM accounting_journal_entries e WHERE e.workspace_id=$1 AND e.status='POSTED' AND ((e.source_record_type='sales_order' AND e.source_record_id=$2) OR (e.source_record_type='customer_return' AND e.source_record_id=$3)) ORDER BY e.created_at DESC,e.entry_number DESC`,[ctx.workspaceId,order.salesOrderId,returned.customerReturnId])).rows;
   assert(sourceRows.some(r=>r.source_record_type==='sales_order'));assert(sourceRows.some(r=>r.source_record_type==='customer_return'));
+  const accountingDetails=page.locator('details:has([data-order-accounting-entries])');assert.equal(await accountingDetails.evaluate(el=>el.open),false,'journal details start folded while the net sale and profit summary stays visible');await accountingDetails.locator('summary').click();
   const list=page.locator('[data-order-accounting-entries]');assert.equal(await list.locator('a').count(),sourceRows.length);
   for(const row of sourceRows){const link=list.locator('a[href="/accounting/entries/'+row.id+'"]');assert.equal(await link.getAttribute('data-accounting-source'),row.source_record_type);assert.match(await link.innerText(),new RegExp(row.source_record_type==='customer_return'?'Return / credit':'Sale / fulfilment'));}
   assert.doesNotMatch(await page.locator('main').innerText(),/Show the exact sale and product cost/);

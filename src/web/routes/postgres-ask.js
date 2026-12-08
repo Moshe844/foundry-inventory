@@ -607,9 +607,17 @@ function createPostgresAskRouter(database,options={}){
     try{
       const result=await runAsk(req);delete req.session.askSubmission;return result;
     }catch(error){
-      if(!['validation_error','rate_limited','entitlement_required'].includes(error.code))throw error;
+      const expected=['validation_error','rate_limited','entitlement_required'].includes(error.code);
+      // Any other failure still keeps what was typed, so nobody retypes a question
+      // because one step broke. JSON callers get the error as before.
+      if(!expected&&(req.xhr||req.get('accept')?.includes('application/json')||!req.session||!req.ctx))throw error;
+      if(!expected)console.error('[stockchief agent lifecycle]',error.code||error.name||'Error');
+      const domain=error instanceof require('../../domain/errors').DomainError;
       req.session.askSubmission={workspaceId:req.ctx.workspaceId,draft:String(req.body.message||'').slice(0,12000),
-        message:error.code==='rate_limited'?'Ask has reached its current usage limit. Your message has not run; it is kept below for later.':error.message};
+        message:error.code==='rate_limited'?'Ask has reached its current usage limit. Your message has not run; it is kept below for later.'
+          :expected?error.message
+          :domain?conversation.publicText(error.message,'StockChief could not finish this question. Check the conversation for anything already saved, then send it again.')
+          :'StockChief could not finish this question. Check the conversation for anything already saved, then send it again.'};
       return null;
     }
   }

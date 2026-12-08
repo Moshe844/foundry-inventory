@@ -75,14 +75,14 @@ const TESTS={
   quantity:v=>NUMBER.test(v.replace(/\s/g,'')),
   unitCost:money,sellingPrice:money,
   barcode:v=>/^\d{6,14}$/.test(v.replace(/[\s-]/g,'')),
-  reorderPoint:v=>WHOLE.test(v),targetStock:v=>WHOLE.test(v),safetyStock:v=>WHOLE.test(v),leadTimeDays:v=>WHOLE.test(v),
+  reorderPoint:v=>WHOLE.test(v),targetStock:v=>WHOLE.test(v),safetyStock:v=>WHOLE.test(v),leadTimeDays:v=>WHOLE.test(v),unitsPerCase:v=>{const read=require('./pack-size').readPackSize(v);return Boolean(read&&!read.invalid);},
   expiresAt:date,receivedAt:date,
   currency:v=>/^[A-Za-z]{3}$/.test(v),
   name:v=>!NUMBER.test(v),location:v=>!NUMBER.test(v),unitLabel:v=>!NUMBER.test(v),
   serialTracked:v=>/^(?:yes|no|true|false|1|0)$/i.test(v),lotTracked:v=>/^(?:yes|no|true|false|1|0)$/i.test(v),
 };
 const KIND={quantity:'numbers',unitCost:'money amounts',sellingPrice:'money amounts',barcode:'barcodes',reorderPoint:'whole numbers',
-  targetStock:'whole numbers',safetyStock:'whole numbers',leadTimeDays:'whole numbers of days',expiresAt:'dates',receivedAt:'dates',
+  targetStock:'whole numbers',safetyStock:'whole numbers',leadTimeDays:'whole numbers of days',unitsPerCase:'pack sizes such as 24 or case of 24',expiresAt:'dates',receivedAt:'dates',
   currency:'three-letter currency codes',name:'product names',location:'location names',unitLabel:'units such as each or box',
   serialTracked:'yes or no',lotTracked:'yes or no'};
 

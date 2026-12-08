@@ -6,6 +6,21 @@
    everything else degrades to plain pages and form posts. */
 (function () {
   'use strict';
+
+// Quantity steppers must leave room for the whole value, including measured
+// quantities. This also covers rows added later and values changed by +/−.
+(function quantityWidths(){
+  function fit(input){
+    if(!input||!input.matches('.ox-step input'))return;
+    input.style.setProperty('--ox-quantity-digits',String(Math.max(5,Math.min(22,String(input.value||'').length+1))));
+  }
+  function scan(root){(root||document).querySelectorAll('.ox-step input').forEach(fit);}
+  document.addEventListener('input',function(event){fit(event.target);});
+  document.addEventListener('change',function(event){fit(event.target);});
+  document.addEventListener('click',function(event){var button=event.target.closest&&event.target.closest('button');if(button&&button.form)scan(button.form);});
+  document.addEventListener('stockchief:content-updated',function(){scan();});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){scan();});else scan();
+}());
   const needsLink=document.querySelector('[data-load-needs-count]');
   if(needsLink) {
     window.setTimeout(async()=>{

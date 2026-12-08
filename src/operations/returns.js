@@ -7,6 +7,7 @@ const permissions = require('../actions/permissions');
 const refunds = require('../accounting/refunds');
 const supplierCredits = require('../accounting/supplier-credits');
 const sales = require('../sales/sales-order-service');
+const { goodsLeft } = require('../sales/returnable-order');
 const provenance = require('../provenance/service');
 const { ValidationError, NotFoundError } = require('../domain/errors');
 const { newId, nowIso, requireText, requirePositiveInt, requireOneOf, trimOrNull } = require('../lib/util');
@@ -53,7 +54,7 @@ function requestCustomerReturn(db,ctx,membership,input){
   permissions.assertCan(membership,permissions.AUTHORIZE_CUSTOMER_RETURN,'authorize customer returns');
   return inTransaction(db,()=>{
     const order=sales.getOrder(db,ctx.workspaceId,requireText(input.salesOrderId,'Customer order'));
-    if(!['PARTIALLY_FULFILLED','FULFILLED'].includes(order.status))throw new ValidationError('Only goods that actually left can be returned.');
+    if(!goodsLeft(order.status,order.lines))throw new ValidationError('Only goods that actually left can be returned.');
     const quarantine=repo.requireLocation(db,ctx.workspaceId,requireText(input.quarantineLocationId,'Quarantine location'));
     const resolution=requireOneOf(String(input.resolution||'REFUND').toUpperCase(),['REFUND','EXCHANGE','NO_REFUND'],'Return resolution');
     const requested=Array.isArray(input.lines)?input.lines:[];
