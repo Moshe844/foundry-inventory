@@ -2,7 +2,9 @@
 const express=require('express'),gateway=require('../../payments/postgres-cardknox'),config=require('../../config');
 const {asyncRoute}=require('../middleware'),{AuthenticationError,ValidationError}=require('../../domain/errors');
 function createCardknoxPublicRouter(database){const router=express.Router();
- router.use('/pay/cardknox',(req,res,next)=>{res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');next();});
+ router.use('/pay/cardknox',(req,res,next)=>{res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');
+  // Only this token-bound checkout can be framed, and only by StockChief itself.
+  res.set('X-Frame-Options','SAMEORIGIN');const csp=res.get('Content-Security-Policy');if(csp)res.set('Content-Security-Policy',csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"));next();});
  router.get('/pay/cardknox/:token',asyncRoute(async(req,res)=>{
   const s=await gateway.session(database,req.params.token),held=await gateway.context(database,{workspace_id:s.workspace_id,connector_id:s.connector_id,provider_account_id:s.merchant_account_id});
   await require('../../operations/postgres-data-access').record(database,{workspaceId:s.workspace_id},{channel:'PRIVATE_LINK',area:'payment_page',reference:s.id});

@@ -96,6 +96,9 @@ jobs:
       - name: Acceptance returns, case packs and product sales
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/unit/import-case-pack-values.test.js tests/postgres/returns-after-cancel.test.js tests/postgres/import-case-pack.test.js tests/postgres/ask-product-sales.test.js
+      - name: Embedded Sola payment window and token-only form
+        if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
+        run: node --test --test-concurrency=1 tests/unit/cardknox-public-form.test.js tests/postgres/cardknox-browser.test.js
       - name: Complete Ask evidence and counts-only plan recovery
         if: ${{ !cancelled() && steps.test_ready.outcome == 'success' && matrix.group == 'core' }}
         run: node --test --test-concurrency=1 tests/postgres/ask-capability-ui.test.js
