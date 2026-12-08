@@ -542,11 +542,26 @@ function createPostgresCommerceRouter(database,options={}){
   router.get(['/purchasing/supplier-for/:skuId','/suppliers/for/:skuId'],requireAuth,requirePermission(permissions.MANAGE_SUPPLIERS,'link suppliers'),asyncRoute(async(req,res)=>{
     const sku=(await database.query('SELECT s.id,s.item_id,s.code,s.variant_label,i.name FROM skus s JOIN items i ON i.workspace_id=s.workspace_id AND i.id=s.item_id WHERE s.workspace_id=$1 AND s.id=$2 AND s.is_active=1 AND i.is_active=1',[req.ctx.workspaceId,req.params.skuId])).rows[0];if(!sku)throw new NotFoundError('Choose an active variant in this inventory.');
     const supplierQuery=String(req.query.q||'').trim().slice(0,120),suppliers=(await database.query("SELECT id,name FROM suppliers WHERE workspace_id=$1 AND status='active' AND ($2='' OR name ILIKE '%'||$2||'%') ORDER BY lower(name),id LIMIT 50",[req.ctx.workspaceId,supplierQuery])).rows;
-    return res.page('purchasing/variant-supplier',{title:'Link a supplier',nav:'purchasing',sku,suppliers,supplierQuery});
+    // The links this variant already has, so changing one starts from its saved
+    // pack and cost instead of a blank "unit / 1" form that would overwrite them.
+    const overview=require('../../domain/postgres-product-overview');
+    const links=(await database.query(`SELECT si.supplier_id,p.name AS supplier_name,p.currency,si.supplier_sku,si.purchase_unit,si.units_per_purchase_unit,si.last_unit_cost,si.minimum_order_quantity,si.is_preferred
+      FROM supplier_items si JOIN suppliers p ON p.workspace_id=si.workspace_id AND p.id=si.supplier_id
+      WHERE si.workspace_id=$1 AND si.sku_id=$2 AND si.is_active=1 AND p.status='active' ORDER BY si.is_preferred DESC,lower(p.name),p.id`,[req.ctx.workspaceId,sku.id])).rows
+      .map(l=>({...l,packLabel:overview.packLabel(l),costLabel:overview.quotedCost(l.last_unit_cost,l.currency)}));
+    const editing=links.find(l=>l.supplier_id===String(req.query.supplier||''))||null;
+    return res.page('purchasing/variant-supplier',{title:editing?'Change supplier link':'Link a supplier',nav:'purchasing',sku,suppliers,supplierQuery,links,editing});
   }));
   router.post('/purchasing/supplier-for/:skuId',requireAuth,requirePermission(permissions.MANAGE_SUPPLIERS,'link suppliers'),asyncRoute(async(req,res)=>{
-    await commerce.linkSupplierItem(database,req.ctx,{supplierId:req.body.supplierId,skuId:req.params.skuId,purchaseUnit:req.body.purchaseUnit,unitsPerPurchaseUnit:req.body.unitsPerPurchaseUnit,lastUnitCost:req.body.lastUnitCost,isPreferred:true,
-      ...(trimOrNull(req.body.supplierSku)?{supplierSku:req.body.supplierSku}:{}),...(String(req.body.minimumOrderQuantity||'').trim()?{minimumOrderQuantity:req.body.minimumOrderQuantity}:{})});req.flash('success','Supplier linked to this variant.');return res.redirect(303,'/purchasing');
+    // Changing an existing link saves exactly what its filled-in form shows (a
+    // cleared code or minimum is cleared) and keeps whether it is preferred.
+    const changing=String(req.body.keepPreferred||'')==='1';
+    await commerce.linkSupplierItem(database,req.ctx,{supplierId:req.body.supplierId,skuId:req.params.skuId,purchaseUnit:req.body.purchaseUnit,unitsPerPurchaseUnit:req.body.unitsPerPurchaseUnit,lastUnitCost:req.body.lastUnitCost,
+      ...(changing?{supplierSku:req.body.supplierSku??'',minimumOrderQuantity:req.body.minimumOrderQuantity??''}:{isPreferred:true,
+        ...(trimOrNull(req.body.supplierSku)?{supplierSku:req.body.supplierSku}:{}),...(String(req.body.minimumOrderQuantity||'').trim()?{minimumOrderQuantity:req.body.minimumOrderQuantity}:{})})});
+    if(changing){const item=(await database.query('SELECT item_id FROM skus WHERE workspace_id=$1 AND id=$2',[req.ctx.workspaceId,req.params.skuId])).rows[0];
+      req.flash('success','Supplier link saved.');return res.redirect(303,item?`/inventory/${item.item_id}?tab=suppliers`:'/purchasing');}
+    req.flash('success','Supplier linked to this variant.');return res.redirect(303,'/purchasing');
   }));
 
   router.get('/purchasing/orders',requirePermission(permissions.VIEW_PURCHASING,'see purchasing'),asyncRoute(async(req,res)=>{
