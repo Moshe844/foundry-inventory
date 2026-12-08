@@ -910,6 +910,7 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-narrow { max-width: 820px; }
 .ox-formcard { display: flex; flex-direction: column; gap: 14px; margin: 0 0 16px; padding-top: 18px; }
 .ox-formcard__f { display: flex; justify-content: flex-end; gap: 8px; }
+.ox-linked { margin: 0 0 16px; }
 .ox-field--half { max-width: 50%; }
 .ox-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ox-grid2--cards { margin-top: 16px; gap: 16px; }

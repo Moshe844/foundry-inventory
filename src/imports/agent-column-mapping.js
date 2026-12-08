@@ -86,6 +86,12 @@ const KIND={quantity:'numbers',unitCost:'money amounts',sellingPrice:'money amou
   currency:'three-letter currency codes',name:'product names',location:'location names',unitLabel:'units such as each or box',
   serialTracked:'yes or no',lotTracked:'yes or no'};
 
+// Each bad value in these columns already stops its own row with a clear
+// correction, so one typo should not cast doubt on the whole column. Ask only
+// when most values do not fit, which means the column itself is wrong.
+const ROW_CHECKED=new Set(['unitsPerCase']);
+const fitsColumn=(field,rate)=>!rate||!rate.filled||rate.fit/rate.filled>=(ROW_CHECKED.has(field)?0.5:0.8);
+
 // One pass over every row for the mapped columns that have a value test.
 function fitRates(rows,mappings){
   const checks=Object.entries(mappings).filter(([field,index])=>TESTS[field]&&Number.isInteger(index))
@@ -110,7 +116,7 @@ function assess({columns,rows,mappings,profiles=[],confident=[],aiApplied=[],sav
   for(const column of columns){
     const field=fieldAt.get(column.index),profile=byIndex.get(column.index)||{filled:0,numericRate:0},base={index:column.index,name:column.name};
     if(field){
-      const rate=rates[field],fits=!rate||!rate.filled||rate.fit/rate.filled>=0.8;
+      const fits=fitsColumn(field,rates[field]);
       const how=saved&&saved[field]===column.index?'saved':byModel.has(column.name)?'ai':confident.includes(field)?'heading':'values';
       out.push({...base,field,how});
       if(!fits)unclear.push({...base,field,reason:'The values do not look like '+(KIND[field]||fields.FIELD_LABEL[field].toLowerCase())+'.'});
