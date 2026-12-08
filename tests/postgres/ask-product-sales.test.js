@@ -67,6 +67,22 @@ test('Ask counts what a part-cancelled order shipped, per product, and keeps a f
     assert.equal((await assistant.lookup(db,ctx,{view:'business_analysis',search:'BOLT-M6',timeframe:'all_time'})).status,'CLARIFY');
   });
 
+  await t.test('known planner period aliases use the same date filter and unsupported periods stay closed',async()=>{
+    for(const [timeframe,canonical] of [['this month','month_to_date'],['this_month','month_to_date'],['month to date','month_to_date'],['last month','previous_month'],['last 30 days','last_30_days']]){
+      const actual=await assistant.lookup(db,ctx,{view:'sales_activity',search:'BOLT-M6',timeframe});
+      const expected=await assistant.lookup(db,ctx,{view:'sales_activity',search:'BOLT-M6',timeframe:canonical});
+      assert.notEqual(actual.status,'CLARIFY',timeframe);
+      assert.deepEqual(actual.rows,expected.rows,timeframe);
+      assert.equal(actual.answer,expected.answer,timeframe);
+    }
+    const previous=await assistant.lookup(db,ctx,{view:'sales_activity',search:'BOLT-M6',timeframe:'last month'});
+    assert.equal(previous.rows[0].unitsFulfilled,0,'last month must not silently read all time');
+    const unknown=await assistant.lookup(db,ctx,{view:'sales_activity',search:'BOLT-M6',timeframe:'last century'});
+    assert.equal(unknown.status,'CLARIFY');assert.deepEqual(unknown.rows,[]);
+    const snapshot=await assistant.lookup(db,ctx,{view:'inventory_positions',search:'BOLT-M6',timeframe:'this month'});
+    assert.equal(snapshot.status,'UNSUPPORTED_PERIOD');assert.deepEqual(snapshot.rows,[]);
+  });
+
   await t.test('product sales preserve measured wholesale quantities',async()=>{
     const item=await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:'Cable by metre',baseCode:'CABLE-M',trackingMode:'quantity',unitLabel:'m',quantityPrecision:2,quantityIncrement:'0.25'});
     const po=await workflows.createPurchaseOrder(db,ctx,{supplierId:'fixture-supplier',destinationLocationId:f.location.id,idempotencyKey:'cable-po',lines:[{skuId:item.skuIds[0],quantityUnits:4,unitCost:1}]});

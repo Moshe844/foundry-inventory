@@ -312,6 +312,7 @@ async function lookup(database,ctx,request,options={}) {
 }
 
 async function lookupRecords(database,ctx,request,options={}) {
+  request={...request,timeframe:require('./read-timeframes').normalize(request.timeframe)};
   const search=trimOrNull(request.search);
   if(!require('./read-timeframes').accepted({...request,search}))return {status:require('./read-timeframes').supported('sales_activity').includes(request.timeframe)?'UNSUPPORTED_PERIOD':'CLARIFY',
     answer:'I cannot verify that time period from this summary. Use an authorized date-filtered report or a reader whose contract supports that period; no unfiltered records were substituted.',
