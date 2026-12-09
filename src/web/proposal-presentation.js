@@ -8,12 +8,6 @@ const MAJOR_MONEY=new Set(['unitCost','unitPrice']);
 function majorMoney(amount,code){const currency=require('../domain/currency');try{return currency.format(Math.round(amount*10**currency.exponent(code)),code);}catch{return null;}}
 // "Lines" item 1 is "Line 1", not "Lines · 1".
 const itemLabel=(path,index)=>{const last=path.split(' · ').pop(),one=/ies$/.test(last)?last.replace(/ies$/,'y'):last.replace(/s$/,'');return (path.includes(' · ')?path.slice(0,path.lastIndexOf(' · ')+3):'')+(one||'Item')+' '+(index+1);};
-// What the lines add up to, when every line has a quantity and a unit amount.
-function linesTotal(payload){const lines=Array.isArray(payload?.lines)?payload.lines:null;if(!lines||!lines.length)return null;const currency=require('../domain/currency'),code=payload.currency||'USD';let digits;try{digits=currency.exponent(code);}catch{return null;}let total=0;
- for(const line of lines){const qty=Number(line?.quantityUnits??line?.quantity??line?.quantityOrdered);if(!Number.isFinite(qty))return null;
-  if(line.unitCostMinor!=null||line.unitPriceMinor!=null){const minor=Number(line.unitCostMinor??line.unitPriceMinor);if(!Number.isFinite(minor))return null;total+=qty*minor;}
-  else if(line.unitCost!=null||line.unitPrice!=null){const unit=Number(line.unitCost??line.unitPrice);if(!Number.isFinite(unit))return null;total+=qty*unit*10**digits;}else return null;}
- return {label:'Lines total',value:currency.format(Math.round(total),code)};}
 function contract(type){return registry.get(type)||registry.list('mutation').find(c=>c.legacyAction===type);}
 function impact(type){
  const c=contract(type),name=c?.name||type||'',records=c?.resultingRecords||[];
@@ -34,7 +28,9 @@ function fields(payload){
    for(const[k,v]of Object.entries(value)){if(hidden.has(k)||/Hash$|Snapshot$|Id$/.test(k))continue;const money=/Minor$/.test(k)&&Number.isSafeInteger(Number(v));const key=label(money?k.replace(/Minor$/,''):k);const major=MAJOR_MONEY.has(k)&&v!==null&&v!==''&&Number.isFinite(Number(v))?majorMoney(Number(v),value.currency||payload.currency||'USD'):null;if(major){result.push({label:path?path+' · '+key:key,value:major});continue;}if(money)result.push({label:path?path+' · '+key:key,value:require('../domain/currency').format(Number(v),value.currency||payload.currency||'USD')});else walk(v,path?path+' · '+key:key,depth+1);}return;}
   result.push({label:path,value:typeof value==='boolean'?(value?'Yes':'No'):String(value)});
  }
- walk(payload,'',0);const total=linesTotal(payload);if(total&&result.length<120)result.push(total);return result;
+ // Canonical order pricing resolves pack sizes, measured quantities and rounding.
+ // Proposal lines alone are not an authoritative order total.
+ walk(payload,'',0);return result;
 }
 function summary(proposal){if(proposal.action_type==='settings.ask_preferences'){let p=proposal.payload||{};if(p.answerPreferences){try{p={...p,...JSON.parse(p.answerPreferences)};}catch{}}if(p.value&&typeof p.value==='object')p={...p,...p.value};return 'Update Ask preferences'+(p.answerStyle?': '+p.answerStyle:'.')+(p.answerLanguage?' · Language: '+p.answerLanguage:'')+(p.timeZone?' · Time zone: '+p.timeZone:'');}return proposal.summary;}
 function present(proposal){
