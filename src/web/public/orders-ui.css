@@ -72,6 +72,15 @@ main:has(> .ox), main:has(.ox[data-ox-page]) { background: #F4F6FB; }
 .ox-badge--rose { color: var(--ox-rose); background: var(--ox-rose-bg); }
 .ox-badge--blue { color: var(--ox-blue); background: var(--ox-blue-bg); }
 .ox-badge--grey { color: var(--ox-grey); background: var(--ox-grey-bg); }
+/* Choose the compact order list from its available space, including the sidebar on tablets. */
+.ox[data-ox-page="orders"] { container: orders-list / inline-size; }
+@container orders-list (max-width: 960px) {
+  .ox-table .ox-hide-sm { display: none !important; }
+  .ox-table .ox-show-sm { display: block; }
+  .ox-table td, .ox-table th { padding: 10px; }
+  .ox-table .ox-badge { height: auto; min-height: 24px; padding: 4px 10px; white-space: normal; line-height: 1.35; border-radius: 12px; align-items: flex-start; }
+  .ox-table .ox-badge::before { flex: none; margin-top: 5px; }
+}
 .ox-chip { display: inline-flex; min-width: 20px; height: 20px; padding: 0 6px; align-items: center; justify-content: center;
   border-radius: 999px; background: var(--ox-grey-bg); color: var(--ox-text-2); font-size: 12px; font-weight: 600;
   font-variant-numeric: tabular-nums; }

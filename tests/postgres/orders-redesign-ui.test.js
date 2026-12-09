@@ -286,5 +286,22 @@ test('Orders list and New order: one primary action, tabs that add up, a one-pag
     assert.equal(await productSearch.evaluate((input)=>getComputedStyle(input).fontSize),'16px');
     await page.goto(`${base}/orders`);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+
+    // The longest status must leave the total visible on tablets as well as phones.
+    const partial=await workflows.createSalesOrder(database,ctx,{customerId:sarah.id,deliveryMethod:'PICKUP',
+      fulfillmentLocationId:store.id,idempotencyKey:'or-partial-cancel',lines:[{skuId:boot.skuIds[0],quantity:2,unitPriceMinor:13000}]});
+    await workflows.confirmSalesOrder(database,ctx,partial.salesOrderId,{idempotencyKey:'or-partial-confirm'});
+    await workflows.fulfillSalesOrder(database,ctx,partial.salesOrderId,{idempotencyKey:'or-partial-pickup',
+      lines:[{lineId:partial.lineIds[0],locationId:store.id,quantity:1}]});
+    await workflows.cancelSalesOrder(database,ctx,partial.salesOrderId,{idempotencyKey:'or-partial-cancel-rest',reason:'Customer needs no more'});
+    for(const width of [390,768,820,1024,1100,1280,1440]){
+      await page.setViewportSize({width,height:900});await page.goto(`${base}/orders`);
+      const row=page.locator('.ox-row').filter({has:page.locator(`a[href="/orders/${partial.salesOrderId}"]`)});
+      assert.match(await row.locator('.ox-badge').first().innerText(),/Partly collected.*remainder cancelled/s);
+      const total=await row.locator('td.ox-num').boundingBox();
+      assert.ok(total&&total.x>=0&&total.x+total.width<=width+1,`Order total stays on screen at ${width}px`);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,
+        `Long order status does not cause sideways scroll at ${width}px`);
+    }
     assert.deepEqual(errors,[]);
   });
