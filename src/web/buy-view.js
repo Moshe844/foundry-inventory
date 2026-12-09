@@ -237,7 +237,8 @@ async function purchaseOrderView(database, workspaceId, page, can, today = isoDa
   const billed = billSummary.approvedTotalMinor;
   const openBills = supplierBills.filter((bill) => ['OPEN', 'PARTIALLY_PAID'].includes(bill.status));
   const unbilled = order.lines.some((line) => line.quantityUnbilledUnits > 0);
-  const lastReceipt = receipts.length ? day(receipts[receipts.length - 1].receivedAt) : null;
+  // The latest delivery, whichever way round the receipts arrive (the page reads them newest first).
+  const lastReceipt = receipts.length ? day(receipts.map((receipt) => receipt.receivedAt).sort().pop()) : null;
   const orderTotalMinor = Math.round(Number(order.subtotal || 0) * 100);
 
   const steps = [

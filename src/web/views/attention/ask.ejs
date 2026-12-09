@@ -59,11 +59,13 @@
    */
   function cellText(column, value, labels) {
     if (value === null || value === undefined) return null;
+    if (value === false && /truncated$/i.test(column)) return null;
     if (column === 'occurredAt') value = helpers.dateTime(value);
     if (column === 'operation') value = helpers.operationLabel(value);
     if (column === 'expiresAt') value = helpers.shortDate(value);
     if (typeof value === 'number' && Number.isFinite(value)) value = helpers.qty(value);
     var heading = labels?.[column] || helpers.columnLabel(column);
+    value = helpers.evidenceText.value(column, value);
     if (typeof value === 'string') value = timesInText(value);
     return heading ? heading + ' ' + value : String(value);
   }
@@ -76,16 +78,16 @@
     // A recorded time or date reads as one, not as the database wrote it.
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && !Number.isNaN(Date.parse(value))) return helpers.dateTime(value);
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return helpers.shortDate(value);
-    return timesInText(String(value));
+    return timesInText(String(helpers.evidenceText.value(column, value)));
   }
   // A record line joined from several fields ("At: 2026-12-08T21:49:27Z") shows its times the same way.
   function timesInText(text) {
     return text.replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})/g, function (stamp) { return Number.isNaN(Date.parse(stamp)) ? stamp : helpers.dateTime(stamp); });
   }
   // A column lines up on the right only when every value in it is a number or an amount.
-  function numericColumns(result) {
-    var rows = result.rows.slice(0, 60);
-    return result.columns.map(function (column, position) {
+  function numericColumns(columns, allRows) {
+    var rows = allRows.slice(0, 60);
+    return columns.map(function (column, position) {
       if (!position) return false;
       var seen = 0;
       var numbers = rows.every(function (row) { var shown = cellValue(column, row[column]); if (shown === '—') return true; seen++; return /^[-−]?[$€£¥]?[\d,.]+%?$/.test(shown); });
@@ -373,7 +375,7 @@
             </summary>
             <div class="rm-chat-evidence__rows">
               <%# Sixty, not twelve: "all products with their prices" is a list a person scrolls, not a sample. %>
-              <% var numeric = numericColumns(result); %><table class="ask-table"><thead><tr><% result.columns.forEach(function (column, position) { %><th scope="col"<%- numeric[position] ? ' class="is-num"' : '' %>><%= result.columnLabels?.[column] || helpers.columnLabel(column) || column %></th><% }) %></tr></thead><tbody>
+              <% var listed = helpers.evidenceText.table(result.columns, result.rows); var numeric = numericColumns(listed, result.rows); %><table class="ask-table"><thead><tr><% listed.forEach(function (column, position) { %><th scope="col"<%- numeric[position] ? ' class="is-num"' : '' %>><%= result.columnLabels?.[column] || helpers.columnLabel(column) || column %></th><% }) %></tr></thead><tbody>
               <% result.rows.slice(0, 60).forEach(function (row) { %>
                 <%
                   var first = result.columns[0];
@@ -381,7 +383,7 @@
                   var linkHref = evidenceHref(row.href, label);
                 %>
                 <tr class="rm-chat-evidence__row">
-                  <% result.columns.forEach(function (column, position) { var shown = cellValue(column, row[column]); %><td class="<%= numeric[position] ? 'is-num' : '' %><%= column === 'late' && shown !== 'None' ? ' is-late' : '' %>"><% if (!position && linkHref) { %><a href="<%= linkHref %>"><%= shown %></a><% } else { %><%= shown %><% } %></td><% }) %>
+                  <% listed.forEach(function (column, position) { var shown = cellValue(column, row[column]); %><td class="<%= numeric[position] ? 'is-num' : '' %><%= column === 'late' && shown !== 'None' ? ' is-late' : '' %>"><% if (!position && linkHref) { %><a href="<%= linkHref %>"><%= shown %></a><% } else { %><%= shown %><% } %></td><% }) %>
                 </tr>
               <% }) %>
               </tbody></table>

@@ -221,10 +221,12 @@ function columnLabel(key) {
   return String(key)
     .replaceAll('_', ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^is (?=\S)/, '')
     .replace(/^./, (c) => c.toUpperCase());
 }
 
 module.exports = {
+  evidenceText:require('../assistant/evidence-text'),
   ownerCardText:require('./presentation/owner-card-text').ownerCardText,
   orderedTimeZones: require('./presentation/time-zones').ordered,
   businessDay,

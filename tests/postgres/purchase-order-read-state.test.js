@@ -16,6 +16,16 @@ test('purchase evidence distinguishes committed incoming stock from drafts and c
  for(const number of [approved,ordered,partial])assert.equal(rows.get(number).isOpen,true);
  assert.equal(rows.get(partial).incomingUnits,5);assert.equal(rows.get(approved).currency,'CAD');assert.equal(rows.get(approved).total,'CA$0.00');assert.equal(rows.get(draft).total,null);assert.match(all.answer,/3 are open with 23 units still expected/);
  assert.equal((await read(draft)).rows[0].outstandingUnits,83);assert.match((await read(draft)).answer,/0 still expected/);assert.equal((await read(randomUUID())).extent.totalRows,0);
+ // When an order was last received: its latest delivery, nothing when none arrived, and never another business's.
+ await db.query("UPDATE workspaces SET time_zone='America/New_York' WHERE id=$1",[ctx.workspaceId]);
+ const deliver=async(scope,number,at)=>db.query(`INSERT INTO purchase_order_receipts(id,workspace_id,purchase_order_id,idempotency_key,received_by_user_id,received_at,created_at)
+  SELECT $1,workspace_id,id,$1,$4,$3,$3 FROM purchase_orders WHERE workspace_id=$5 AND po_number=$2`,[randomUUID(),number,at,scope.actorId,scope.workspaceId]);
+ const foreignPo=await add(foreign,'PARTIALLY_RECEIVED',6,2);await deliver(foreign,foreignPo,'2026-12-09T15:00:00.000Z');
+ for(const at of ['2026-12-07T15:00:00.000Z','2026-12-08T02:30:00.000Z','2026-12-01T15:00:00.000Z'])await deliver(ctx,partial,at);
+ const delivered=await read(partial);assert.equal(delivered.rows[0].lastReceivedAt,'2026-12-08T02:30:00.000Z');assert.ok(delivered.columns.includes('lastReceivedAt'));
+ assert.match(delivered.answer,/13 planned, 8 received \(last on Dec 7, 2026\), 5 still expected/,'the business day, not the UTC day');
+ const waiting=await read(ordered);assert.equal(waiting.rows[0].lastReceivedAt,null);assert.match(waiting.answer,/11 planned, 0 received, 11 still expected/);
+ assert.deepEqual((await read()).rows.filter(r=>r.lastReceivedAt).map(r=>r.order),[partial]);
  for(let n=0;n<96;n++)await add(ctx,'DRAFT',n+1,0);const capped=await read();assert.equal(capped.rows.length,100);assert.equal(capped.extent.totalRows,103);assert.equal(capped.extent.complete,false);
  assert.equal((await db.query('SELECT count(*) n FROM movements WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
 });

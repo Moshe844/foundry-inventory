@@ -424,7 +424,8 @@ async function synthesizeReads(provider,message,executed,{completedActions=[],ca
     const primary=executed[evidenceSteps[0]??0];
     return [{step:primary.step,args:primary.args,provenance:primary.provenance||{},result:{
       status:answer.supported?'ANSWERED':'CLARIFY',
-      answer:answer.supported?answer.answer.trim():partialAnswer,rows,
+      // The answer was checked against the records first; only a copied status code changes, into words.
+      answer:answer.supported?require('./evidence-text').prose(answer.answer.trim(),used.flatMap((index)=>executed[index].result.rows||[])):partialAnswer,rows,
       columns:original?original.columns:['source','record'],handoff:original?.handoff||null,
       // Job 153: the records behind each read the answer used stay linked,
       // even when several reads are joined into one written answer.
