@@ -72,8 +72,9 @@ test('real Ask browser approves supplier return, warehouse scans and bank eviden
     await Promise.all([other.waitForURL(`${base}/onboarding`),
       other.getByRole('button',{name:'Create account'}).click()]);
     await require('../helpers/postgres-model-fixture').fundAllWorkspaces(database);
-    // Warehouse waves, bins and scans need a plan that includes them.
-    await database.query("UPDATE account_subscriptions SET plan_version_id=(SELECT id FROM commercial_plan_versions WHERE plan_id='growth' ORDER BY version_number DESC LIMIT 1)");
+    // Exercise the advanced return, warehouse and accounting contracts with matching Pro terms.
+    // A version from another plan must never grant those permissions.
+    await database.query("UPDATE account_subscriptions SET plan_id='pro',plan_version_id=(SELECT id FROM commercial_plan_versions WHERE plan_id='pro' AND status='ACTIVE' ORDER BY version_number DESC LIMIT 1)");
     const otherWorkspace=(await database.query(`SELECT w.id FROM workspaces w JOIN users u ON u.workspace_id=w.id
       JOIN accounts a ON a.id=u.account_id WHERE a.email='ask-isolated@example.test'`)).rows[0].id;
     const place=await locations.createLocation(database,ctx,{name:'Pick Warehouse',kind:'warehouse',barcode:'PICK-BIN'});

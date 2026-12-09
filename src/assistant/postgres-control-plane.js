@@ -30,7 +30,8 @@ const ANSWER_SYSTEM=`Answer the owner's actual question only from the current, w
 
 function questionFor(unresolved){
   const first=unresolved[0];const label={sku:'product',fromLocation:'sending location',
-    toLocation:'receiving location',supplierBill:'supplier bill',purchaseOrder:'purchase order'}[first.field]
+    toLocation:'receiving location',supplierBill:'supplier bill',purchaseOrder:'purchase order',
+    unitQuantity:'quantity',fromUnit:'source unit',agentJob:'inventory or business review'}[first.field]
     ||first.field.replace(/([A-Z])/g,' $1').toLowerCase();
   if(first.reason==='not_found')return `I could not find “${first.supplied}” in this business. Which ${label} do you mean? Nothing changed.`;
   if(first.reason==='same_as_source')return 'The source and destination must be different locations. Which destination should I use? Nothing changed.';
@@ -171,11 +172,19 @@ async function executeStep(service,database,ctx,step,{actor,provider,rawProvider
   }
   if(contract.kind==='read'){
     if(!contract.validate(step.args))throw new (require('../domain/errors').ValidationError)('That read contains an undeclared input. Nothing changed.');
+    const missing=(contract.required||[]).filter(field=>step.args[field]===undefined||step.args[field]===null||String(step.args[field]).trim()==='');
+    if(missing.length)return {result:{status:'CLARIFY',answer:questionFor([{field:missing[0],reason:'missing',choices:[]}]),
+      awaitingField:missing[0],reason:'input_required',rows:[],columns:[]},args:step.args,provenance:{}};
     const args={...step.args,
       ...(contract.fields.includes('search')?{search:step.args.search||null}:{}),
       ...(contract.fields.includes('timeframe')?{timeframe:step.args.timeframe||'all_time'}:{})};
-    const result=await contract.prepare(service,database,ctx,sourceMessage,args,
-      {answerProvider:provider,priorReport:contract.name==='read.custom_report'?priorReport:null});
+    let result;
+    try{result=await contract.prepare(service,database,ctx,sourceMessage,args,
+      {answerProvider:provider,priorReport:contract.name==='read.custom_report'?priorReport:null});}
+    catch(error){
+      if(error.code!=='validation_error')throw error;
+      return {result:{status:'CLARIFY',answer:error.message,reason:'input_required',rows:[],columns:[]},args,provenance:{}};
+    }
     if(!await contract.verify(service,database,ctx,result))return {result:{status:'CLARIFY',
       answer:'StockChief could not verify an answer from those records. Nothing changed.',rows:[],columns:[],reason:'unverified'},args,provenance:{}};
     // Canonical readers may return structured facts without composing prose.

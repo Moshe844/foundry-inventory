@@ -5,6 +5,25 @@ function runBlocks(workflow){const lines=workflow.split(/\r?\n/);return lines.fl
  const body=[];for(let next=index+1;next<lines.length&&lines[next].startsWith('          ');next++)body.push(lines[next].slice(10));
  return [body.join('\n')+'\n'];
 });}
+
+test('full launch qualification covers every PostgreSQL file and preserves failing shard verdicts',()=>{
+ const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/launch-full-regression.yml'),'utf8');
+ assert.match(workflow,/shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
+ assert.doesNotMatch(workflow,/continue-on-error|test-force-exit|test-skip-pattern/);
+ assert.match(workflow,/RESULT: \$\{\{ needs\.postgres\.result \}\}/);
+ const block=runBlocks(workflow).find(body=>body.includes('tests/postgres/*.test.js'));
+ assert(block);assert.match(block,/--test-shard="\$PG_SHARD\/8" tests\/postgres\/\*\.test\.js/);
+ const shell=process.platform==='win32'?path.join(process.env.ProgramFiles||'C:/Program Files','Git/bin/bash.exe'):'/bin/bash';
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'stockchief-full-launch-ci-'));
+ try{
+  const command=block.replace(/node --test[^\n]*? 2>&1/, '(exit 19) 2>&1');assert.notEqual(command,block);
+  const result=cp.spawnSync(shell,['-c',command],{cwd:directory,encoding:'utf8',windowsHide:true});
+  assert.ifError(result.error);assert.equal(result.status,19,'A failing full-suite shard must fail even when tee succeeds');
+ }finally{assert.equal(path.dirname(path.resolve(directory)),path.resolve(os.tmpdir()));assert(path.basename(directory).startsWith('stockchief-full-launch-ci-'));fs.rmSync(directory,{recursive:true,force:true});}
+ const pkg=require('../../package.json'),customer=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/customer-navigation.yml'),'utf8');
+ for(const file of ['ask-discovery-ui.test.js','ask-physical-financial-bridge-ui.test.js','ask-read-navigation-breadth-ui.test.js'])assert(pkg.scripts['test:ask-regression'].includes(file));
+ assert.match(customer,/run: npm run test:ask-regression/);
+});
 test('the actual required CI logging pipeline propagates a failing test command',()=>{
  const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/customer-navigation.yml'),'utf8');
  assert.doesNotMatch(workflow,/continue-on-error/,'Every failed group must still fail the release');

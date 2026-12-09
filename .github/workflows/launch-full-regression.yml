@@ -1,0 +1,73 @@
+name: Full launch PostgreSQL regression
+on:
+  pull_request:
+    paths: ['.github/workflows/launch-full-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: full-launch-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  postgres:
+    name: full-postgres / ${{ matrix.shard }} of 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      NODE_ENV: test
+      FOUNDRY_SKIP_LOCAL_ENV: '1'
+      STOCKCHIEF_POSTGRES_BIN: /usr/lib/postgresql/17/bin
+      PG_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install PostgreSQL with bounded package downloads
+        timeout-minutes: 8
+        run: |
+          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/99-stockchief-ci-network > /dev/null
+          if [ -f /etc/apt/apt-mirrors.txt ] && getent ahosts archive.ubuntu.com >/dev/null; then
+            sudo sed -i -E 's|https?://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
+          sudo install -d /usr/share/postgresql-common/pgdg
+          # Some runners time out on www.postgresql.org; the same signing key
+          # is also published by PostgreSQL's official package repository.
+          if ! sudo curl --fail --connect-timeout 15 --max-time 90 --retry 2 --retry-all-errors --retry-delay 2 -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc; then
+            sudo curl --fail --connect-timeout 15 --max-time 90 --retry 2 --retry-all-errors --retry-delay 2 -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://apt.postgresql.org/pub/repos/apt/ACCC4CF8.asc
+          fi
+          fingerprint="$(gpg --batch --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}')"
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          printf '%s\n' 'Types: deb' 'URIs: https://apt.postgresql.org/pub/repos/apt' 'Suites: noble-pgdg' 'Components: main' 'Signed-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc' | sudo tee /etc/apt/sources.list.d/pgdg.sources > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-17
+      - run: npm ci
+      - name: Install all test browsers
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Run every PostgreSQL test file in this shard
+        run: |
+          set -euo pipefail
+          mkdir -p output/full-launch-ci
+          node --test --test-concurrency=2 --test-reporter=tap --test-shard="$PG_SHARD/8" tests/postgres/*.test.js 2>&1 | tee output/full-launch-ci/postgres.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-launch-postgres-${{ matrix.shard }}
+          path: output/full-launch-ci
+          if-no-files-found: warn
+  full_launch:
+    name: Required full launch PostgreSQL regression
+    needs: [postgres]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every shard
+        env:
+          RESULT: ${{ needs.postgres.result }}
+        run: test "$RESULT" = success
