@@ -11,6 +11,10 @@ test('full launch qualification covers every PostgreSQL file and preserves faili
  assert.match(workflow,/shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
  assert.doesNotMatch(workflow,/continue-on-error|test-force-exit|test-skip-pattern/);
  assert.match(workflow,/RESULT: \$\{\{ needs\.postgres\.result \}\}/);
+ assert.match(workflow,/needs: \[postgres, auxiliary\]/);
+ assert.match(workflow,/AUXILIARY_RESULT: \$\{\{ needs\.auxiliary\.result \}\}/);
+ assert.match(workflow,/test "\$AUXILIARY_RESULT" = success/);
+ assert.match(workflow,/tests\/certification\/\*\.test\.js tests\/custody\/\*\.test\.js tests\/live\/\*\.test\.js/);
  const block=runBlocks(workflow).find(body=>body.includes('tests/postgres/*.test.js'));
  assert(block);assert.match(block,/--test-shard="\$PG_SHARD\/8" tests\/postgres\/\*\.test\.js/);
  const shell=process.platform==='win32'?path.join(process.env.ProgramFiles||'C:/Program Files','Git/bin/bash.exe'):'/bin/bash';
