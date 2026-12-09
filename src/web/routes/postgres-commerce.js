@@ -550,7 +550,7 @@ function createPostgresCommerceRouter(database,options={}){
       WHERE si.workspace_id=$1 AND si.sku_id=$2 AND si.is_active=1 AND p.status='active' ORDER BY si.is_preferred DESC,lower(p.name),p.id`,[req.ctx.workspaceId,sku.id])).rows
       .map(l=>({...l,packLabel:overview.packLabel(l),costLabel:overview.quotedCost(l.last_unit_cost,l.currency)}));
     const editing=links.find(l=>l.supplier_id===String(req.query.supplier||''))||null;
-    return res.page('purchasing/variant-supplier',{title:editing?'Change supplier link':'Link a supplier',nav:'purchasing',sku,suppliers,supplierQuery,links,editing});
+    return res.page('purchasing/variant-supplier',{title:editing?'Change supplier link':'Link a supplier',nav:'purchasing',sku,suppliers,supplierQuery,links,editing,from:req.query.from==='product'?'product':null});
   }));
   router.post('/purchasing/supplier-for/:skuId',requireAuth,requirePermission(permissions.MANAGE_SUPPLIERS,'link suppliers'),asyncRoute(async(req,res)=>{
     // Changing an existing link saves exactly what its filled-in form shows (a
@@ -559,8 +559,9 @@ function createPostgresCommerceRouter(database,options={}){
     await commerce.linkSupplierItem(database,req.ctx,{supplierId:req.body.supplierId,skuId:req.params.skuId,purchaseUnit:req.body.purchaseUnit,unitsPerPurchaseUnit:req.body.unitsPerPurchaseUnit,lastUnitCost:req.body.lastUnitCost,
       ...(changing?{supplierSku:req.body.supplierSku??'',minimumOrderQuantity:req.body.minimumOrderQuantity??''}:{isPreferred:true,
         ...(trimOrNull(req.body.supplierSku)?{supplierSku:req.body.supplierSku}:{}),...(String(req.body.minimumOrderQuantity||'').trim()?{minimumOrderQuantity:req.body.minimumOrderQuantity}:{})})});
-    if(changing){const item=(await database.query('SELECT item_id FROM skus WHERE workspace_id=$1 AND id=$2',[req.ctx.workspaceId,req.params.skuId])).rows[0];
-      req.flash('success','Supplier link saved.');return res.redirect(303,item?`/inventory/${item.item_id}?tab=suppliers`:'/purchasing');}
+    // Opened from the product page (changing a link, or linking from there): back to that product.
+    if(changing||req.body.from==='product'){const item=(await database.query('SELECT item_id FROM skus WHERE workspace_id=$1 AND id=$2',[req.ctx.workspaceId,req.params.skuId])).rows[0];
+      req.flash('success',changing?'Supplier link saved.':'Supplier linked.');return res.redirect(303,item?`/inventory/${item.item_id}?tab=suppliers`:'/purchasing');}
     req.flash('success','Supplier linked to this variant.');return res.redirect(303,'/purchasing');
   }));
 
@@ -1235,7 +1236,9 @@ function createPostgresCommerceRouter(database,options={}){
         return res.page('sales/pricing-review',{title:'Review order pricing',nav:'sales',reviewId,nextStep,quote,products:await commerce.catalogue(database,req.ctx.workspaceId,{ids:input.lines.map(l=>l.skuId),limit:500}),customer:(await commerce.customers(database,req.ctx.workspaceId)).find(c=>c.id===input.customerId)});
       }
       const result=await submitOrder(database,req.ctx,input,req.body.nextStep||'draft');
-      req.flash('success',result.orderNumber+': '+(result.status==='DRAFT'?'draft saved; no stock reserved':result.status==='FULFILLED'?'pickup fulfilled and invoice posted; no payment recorded':'available stock reserved; nothing physically released')+'.');
+      // A short order is not a plain success: say what is still waiting.
+      if(result.status==='BACKORDERED')req.flash('warning',result.orderNumber+': not enough free stock for all of it. What is free is reserved; the rest waits for stock.');
+      else req.flash('success',result.orderNumber+': '+(result.status==='DRAFT'?'draft saved; no stock reserved':result.status==='FULFILLED'?'pickup fulfilled and invoice posted; no payment recorded':'available stock reserved; nothing physically released')+'.');
       // "Save and connect shipping": connect first, then straight back to this order.
       if(req.query.connectShipping==='1'&&req.user?.role==='owner')return res.redirect(303,'/settings/shipping?returnTo='+encodeURIComponent('/orders/'+result.salesOrderId+'#ship-now'));
       return res.redirect(303,'/orders/'+result.salesOrderId);
@@ -1244,7 +1247,7 @@ function createPostgresCommerceRouter(database,options={}){
   router.post('/sales/pricing/order-reviews/:id/approve',requirePermission(permissions.OPERATE,'approve draft order pricing'),asyncRoute(async(req,res)=>{
     const review=req.session.orderPriceReviews?.[req.params.id];if(!review||review.workspaceId!==req.ctx.workspaceId||review.actorId!==req.ctx.actorId||review.expiresAt<Date.now())throw new ValidationError('This pricing review expired. Review the order again.');
     const result=await submitOrder(database,req.ctx,{...review.input,pricingQuoteHash:review.quoteHash},review.nextStep);
-    req.flash('success',`${result.orderNumber} was saved at the reviewed prices. ${result.status==='DRAFT'?'No stock was reserved or released.':result.status==='FULFILLED'?'Pickup fulfilled and invoice posted; payment remains separate.':'Available stock was reserved; no goods left.'}`);return res.redirect(303,'/orders/'+result.salesOrderId);
+    req.flash('success',`${result.orderNumber} was saved at the reviewed prices. ${result.status==='DRAFT'?'No stock was reserved or released.':result.status==='FULFILLED'?'Pickup fulfilled and invoice posted; payment remains separate.':result.status==='BACKORDERED'?'Not enough free stock for all of it: what is free is reserved and the rest waits for stock.':'Available stock was reserved; no goods left.'}`);return res.redirect(303,'/orders/'+result.salesOrderId);
   }));
 
   router.get('/orders/:id/receipt/:paymentId',requirePermission(permissions.VIEW_SALES,'see customer orders'),
@@ -1486,8 +1489,11 @@ function createPostgresCommerceRouter(database,options={}){
         conditionNote:trimOrNull(req.body[`condition_${line.id}`])}));
       const result=await returns.inspectCustomerReturn(database,req.ctx,req.params.id,{lines,
         idempotencyKey:key(req,'customer-return-inspect')});
+      // A credited, unpaid invoice has nothing to repay: say so instead of "refund ready".
+      let credited=false;
+      if(result.status==='AWAITING_REFUND'){const summary=returns.refundSummary(await returns.getCustomerReturn(database,req.ctx.workspaceId,req.params.id));credited=Boolean(summary.credited&&!summary.cashDueMinor);}
       req.flash('success',result.status==='AWAITING_REFUND'
-        ?'Inspection recorded. The exact customer refund is ready for approval.'
+        ?credited?'Inspection recorded. The credit note already covers this return, so close it to finish.':'Inspection recorded. The exact customer refund is ready for approval.'
         :'Inspection and physical disposition completed.');
       return res.redirect(303,`/returns/${req.params.id}`);
     }));
@@ -1598,9 +1604,12 @@ function createPostgresCommerceRouter(database,options={}){
   }));
 
   router.post('/sales/orders/:id/cancel',requirePermission(permissions.OPERATE,'cancel sales orders'),asyncRoute(async(req,res)=>{
+    // Whether anything already left decides the wording: the whole order, or only the rest of it.
+    const shipped=(await database.query('SELECT 1 FROM sales_order_lines WHERE workspace_id=$1 AND sales_order_id=$2 AND quantity_fulfilled>0 LIMIT 1',
+      [req.ctx.workspaceId,req.params.id])).rows.length>0;
     await workflows.cancelSalesOrder(database,req.ctx,req.params.id,{reason:trimOrNull(req.body.reason),
       idempotencyKey:key(req,'sales-cancel')});
-    req.flash('success','The unfulfilled remainder was cancelled and its committed stock was released.');
+    req.flash('success',shipped?'The rest of this order was cancelled and its reserved stock was released. What already left is not affected.':'Order cancelled. Its reserved stock was released.');
     return res.redirect(303,`/orders/${req.params.id}`);
   }));
 

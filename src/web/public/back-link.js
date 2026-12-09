@@ -3,7 +3,7 @@
 // link ("← Orders") is only the fallback when there is no previous page.
 (function () {
   var SELECTOR = '.page-back,.back-link,.rm-head__back,.ox-back,.rm-back';
-  var KEY = 'stockchief:came-from', RETURNING = 'stockchief:returning', LIMIT = 60;
+  var KEY = 'stockchief:came-from', RETURNING = 'stockchief:returning', SUBMITTED = 'stockchief:submitted-from', LIMIT = 60;
   var here = location.pathname + location.search;
   var store;
   try { store = JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch (e) { return; }
@@ -17,9 +17,14 @@
   try { returning = sessionStorage.getItem(RETURNING) === here; sessionStorage.removeItem(RETURNING); } catch (e) { /* still works */ }
   var ref = null;
   try { var url = new URL(document.referrer); if (url.origin === location.origin) ref = url.pathname + url.search; } catch (e) { ref = null; }
+  // A page whose form was just saved is a step, not a place: after it, the way
+  // back is where that form was opened from (save a supplier link, land on the
+  // product, and Back still goes to the list you came from).
+  var submitted = null;
+  try { submitted = sessionStorage.getItem(SUBMITTED); sessionStorage.removeItem(SUBMITTED); } catch (e) { submitted = null; }
   // Going back, reloading, or a form returning to its own page keeps the existing way back.
   if (ref && ref !== here && !returning && !(navigation && navigation.type !== 'navigate')) {
-    var isForm = /\/(new|edit)$/.test(ref.split('?')[0]);
+    var isForm = /\/(new|edit)$/.test(ref.split('?')[0]) || submitted === ref;
     var chosen = isForm ? store.from[ref] : { href: ref, label: store.titles[ref] };
     if (chosen && chosen.href !== here) store.from[here] = chosen;
   }
@@ -57,4 +62,10 @@
     if (!link) return;
     try { var target = new URL(link.href); sessionStorage.setItem(RETURNING, target.pathname + target.search); } catch (e) { /* still works */ }
   }, true);
+  // Last in line, so a form that a page script stopped (a missing address) does not count.
+  window.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (event.defaultPrevented || !form || String(form.method).toLowerCase() !== 'post') return;
+    try { sessionStorage.setItem(SUBMITTED, here); } catch (e) { /* still works */ }
+  });
 })();

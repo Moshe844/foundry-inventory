@@ -64,6 +64,7 @@
     if (column === 'expiresAt') value = helpers.shortDate(value);
     if (typeof value === 'number' && Number.isFinite(value)) value = helpers.qty(value);
     var heading = labels?.[column] || helpers.columnLabel(column);
+    if (typeof value === 'string') value = timesInText(value);
     return heading ? heading + ' ' + value : String(value);
   }
   function cellValue(column, value) {
@@ -75,7 +76,11 @@
     // A recorded time or date reads as one, not as the database wrote it.
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && !Number.isNaN(Date.parse(value))) return helpers.dateTime(value);
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return helpers.shortDate(value);
-    return String(value);
+    return timesInText(String(value));
+  }
+  // A record line joined from several fields ("At: 2026-12-08T21:49:27Z") shows its times the same way.
+  function timesInText(text) {
+    return text.replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})/g, function (stamp) { return Number.isNaN(Date.parse(stamp)) ? stamp : helpers.dateTime(stamp); });
   }
   // A column lines up on the right only when every value in it is a number or an amount.
   function numericColumns(result) {

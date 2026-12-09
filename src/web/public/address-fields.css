@@ -11,6 +11,8 @@
 .addr__state { grid-column: span 2; }
 .addr__country { grid-column: span 3; }
 .addr__note { grid-column: 1 / -1; margin: -4px 0 0; font-size: 12.5px; color: #B45309; }
+.addr__missing { grid-column: 1 / -1; margin: -4px 0 0; font-size: 13px; font-weight: 500; color: #B91C1C; }
+.addr__f.is-invalid input, .addr__f.is-invalid select { border-color: #DC2626; box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
 .addr-native { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; margin: -1px !important; padding: 0 !important; border: 0 !important; opacity: 0; }
 .addr-native textarea { width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; resize: none; }
 fieldset.addr-set { border: 0; padding: 0; margin: 0; }

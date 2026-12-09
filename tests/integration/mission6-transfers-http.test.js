@@ -44,14 +44,14 @@ test('a business owner can follow the real transfer lifecycle in the browser', a
   assert.equal(balance(store.db, item.skuId, workspace.main.id), 8);
   let response = await agent.post(`${created.headers.location}/approve`).type('form').send({ _csrf: csrfFrom(page.text) });
   page = await agent.get(response.headers.location);
-  assert.match(plain(page.text), /APPROVED/);
+  assert.match(page.text, /class="rm-transfer-status">Ready to move</);
   assert.equal(balance(store.db, item.skuId, workspace.main.id), 8);
 
   response = await agent.post(`${created.headers.location}/pick-and-dispatch`).type('form').send({
     _csrf: csrfFrom(page.text), idempotencyKey: 'browser-picked-and-dispatched',
   });
   page = await agent.get(response.headers.location);
-  assert.match(plain(page.text), /IN TRANSIT/);
+  assert.match(page.text, /class="rm-transfer-status">On the way</);
   assert.match(plain(page.text), /5 in transit/);
   assert.equal(balance(store.db, item.skuId, workspace.main.id), 3);
   assert.equal(balance(store.db, item.skuId, workspace.store.id), 0);

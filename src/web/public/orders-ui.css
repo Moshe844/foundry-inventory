@@ -296,7 +296,9 @@ a.ox-order { font-weight: 700; color: var(--ox-text) !important; white-space: no
 .flash.ox-toast[data-ox-title]::before { content: attr(data-ox-title); display: block; font-weight: 700; font-size: 14px; margin-bottom: 2px; }
 .flash.ox-toast > * { color: #fff; }
 .flash.ox-toast.flash--error { background: #E11D48; box-shadow: 0 12px 32px rgba(225,29,72,.3); }
-.flash.ox-toast.flash--info, .flash.ox-toast.flash--warning { background: #0F172A; box-shadow: 0 12px 32px rgba(15,23,42,.3); }
+.flash.ox-toast.flash--info { background: #0F172A; box-shadow: 0 12px 32px rgba(15,23,42,.3); }
+/* Something still needs attention (a short order): orange, not the green of done. */
+.flash.ox-toast.flash--warning, .flash.ox-toast.flash--warn { background: #B45309; box-shadow: 0 12px 32px rgba(180,83,9,.3); }
 .ox-toast__x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: rgba(255,255,255,.16); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
 .ox-toast__x:hover { background: rgba(255,255,255,.28); }
 
@@ -684,7 +686,9 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-empty-line[hidden] { display: none; }
 .ox-polines { table-layout: auto; }
 .ox-polines td.ox-line__pc { width: 100%; }
+/* The product cell takes the spare width; the cost box keeps room for a whole price ("1.15", not "1."). */
 .ox-polines .ox-price { width: 104px; text-align: right; }
+html:root body .ox .ox-polines .ox-price { min-width: 104px; }
 .ox-polines .ox-line__tot { min-width: 90px; white-space: nowrap; }
 .ox-packhint { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ox-text-3); white-space: nowrap; }
 .ox-more-line { display: inline-block; margin-top: 4px; }
@@ -911,6 +915,8 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-formcard { display: flex; flex-direction: column; gap: 14px; margin: 0 0 16px; padding-top: 18px; }
 .ox-formcard__f { display: flex; justify-content: flex-end; gap: 8px; }
 .ox-linked { margin: 0 0 16px; }
+/* Closed, History names its latest step; open, the list itself does, so the line is not shown twice. */
+.ox-history[open] > summary small { display: none; }
 .ox-field--half { max-width: 50%; }
 .ox-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ox-grid2--cards { margin-top: 16px; gap: 16px; }
@@ -1329,6 +1335,8 @@ html:root body .ox-image-source-details[open] > summary { margin-bottom:16px; }
 html:root body .ox-imports__allowance { margin:0 0 18px; }
 html:root body .ox-imports__allowance > summary { padding:12px 0; cursor:pointer; font-weight:500; color:#475467; }
 html:root body .ox-imports__file input[type="file"] { min-width:0; width:100%; box-sizing:border-box; padding:8px; }
+/* The Browse files button is the visible control; the native input stays hidden for photos. */
+html:root body .ox-imports__file input[type="file"].visually-hidden { width:1px; height:1px; padding:0; }
 html:root body .ox-imports__file input[type="file"]::file-selector-button { border:0; border-radius:6px; margin-right:10px; padding:8px 12px; background:#EEF2FF; color:#4338CA; font:inherit; cursor:pointer; }
 html:root body .ox-imports__add > form > button.btn { min-height:44px; align-items:center; justify-content:center; }
 @media (max-width:760px) {
@@ -1412,4 +1420,12 @@ html:root body .ox .ox-step input {
   [data-ox-page="receive"] .ox-rcvlines td:nth-child(3)::before { content: 'Condition'; }
   [data-ox-page="receive"] .ox-rcvlines td:last-child::before { content: 'Put in'; }
   [data-ox-page="receive"] .ox-rcvlines td:not(.ox-line__pc)::before { display: block; font-size: 12px; color: var(--ox-text-2); }
+}
+
+/* On a phone every step shows: rows of three, not a strip cut off at the edge (the current step was hidden past it). */
+@media (max-width: 640px) {
+  html:root body .ox-steps:not(.ox-flow__steps) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html:root body .ox-steps:not(.ox-flow__steps) li { min-width: 0; padding: 10px; border-right: 1px solid var(--ox-divider); border-bottom: 1px solid var(--ox-divider); overflow-wrap: anywhere; }
+  html:root body .ox-steps:not(.ox-flow__steps) li:nth-child(3n) { border-right: 0; }
+  html:root body .ox-steps:not(.ox-flow__steps) li:nth-last-child(-n+3):nth-child(3n+1), html:root body .ox-steps:not(.ox-flow__steps) li:nth-last-child(-n+3):nth-child(3n+1) ~ li { border-bottom: 0; }
 }

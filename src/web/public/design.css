@@ -1065,6 +1065,7 @@ h1 a:hover, h2 a:hover, h3 a:hover,
   font-size: var(--t-sm); color: var(--muted); line-height: 1.45;
 }
 .hint a, .field-hint a, .field-help a { font-weight: 500; }
+.field-help__link, .field .field-help.field-help__link { justify-self: start; color: var(--brand); font-weight: 500; text-decoration: underline; cursor: pointer; }
 
 .input, .select, .textarea,
 .field > input, .field > select, .field > textarea,
@@ -1976,7 +1977,7 @@ details.card > summary.card-head:hover::after { color: var(--brand-2); }
   color: var(--ink-2);
 }
 .flash--success { background: var(--good-wash); border-color: var(--good-line); border-left-color: var(--good); color: var(--n-800); }
-.flash--warn    { background: var(--flag-wash); border-color: var(--flag-line); border-left-color: var(--flag); color: var(--n-800); }
+.flash--warn, .flash--warning { background: var(--flag-wash); border-color: var(--flag-line); border-left-color: var(--flag); color: var(--n-800); }
 .flash--error   { background: var(--bad-wash);  border-color: var(--bad-line);  border-left-color: var(--bad);  color: var(--n-800); }
 .flash--info    { background: var(--info-wash); border-color: var(--info-line); border-left-color: var(--info); color: var(--n-800); }
 

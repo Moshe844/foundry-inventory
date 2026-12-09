@@ -68,7 +68,9 @@
     try { raw = sessionStorage.getItem('ox-created'); sessionStorage.removeItem('ox-created'); } catch (ignore) { return; }
     if (!raw || !ORDER_PAGE.test(window.location.pathname)) return;
     var info = JSON.parse(raw);
-    var flash = $('[data-flash-stack] .flash--success');
+    // A short order arrives as a warning, not a success: that message is the one to keep.
+    var flash = $('[data-flash-stack] .flash--success') || $('[data-flash-stack] .flash--warning') || $('[data-flash-stack] .flash--warn');
+    var short = Boolean(flash) && !flash.classList.contains('flash--success');
     if (!flash) {
       // A price check still running when Create was pressed can finish after
       // it and save the session without the server's message. The order was
@@ -83,7 +85,9 @@
     }
     var said = flash.textContent;
     var held = /reserved|held/i.test(said) && !/draft|no stock (was )?reserved|not committed/i.test(said);
-    var text = held
+    var text = short
+      ? 'Order created. Part of it waits for stock.'
+      : held
       ? 'Order created. ' + info.count + ' item' + (info.count === 1 ? '' : 's') + ' held' + (info.where ? ' from ' + info.where : '') + '.'
       : /fulfilled/i.test(said) ? 'Pickup completed.' : /draft/i.test(said) ? 'Order saved as a draft. Nothing is held yet.' : '';
     // The server's own message becomes the toast, so its exact wording stays

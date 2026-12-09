@@ -79,7 +79,7 @@
      </div>
      <div class="ox-card__b">
       <% if (!chosen) { %>
-       <p class="ox-empty-line">No items yet. Pick a supplier, then search or tap a suggestion.</p>
+       <p class="ox-empty-line">No items yet. Pick a supplier first; their products show up here.</p>
       <% } else if (!supplierItems.length) { %>
        <p class="ox-empty-line">Nothing is linked to <%= chosen.name %> yet. <a href="/suppliers/<%= chosen.id %>#link-product">Link their products</a> so StockChief knows the pack size and cost.</p>
       <% } else { %>
@@ -87,6 +87,10 @@
         <div class="ox-chips" aria-label="Running low at <%= chosen.name %>">
          <% buy.suggestions.slice(0, 6).forEach(function (s) { %><button type="button" class="ox-chip-add" data-ox-suggest="<%= s.skuId %>" data-qty="<%= s.quantity %>">+ <%= s.label %> · <%= s.onHand > 0 ? s.onHand + ' left' : 'out' %></button><% }) %>
          <% if (buy.suggestions.length > 1) { %><button type="button" class="ox-chip-add" data-ox-suggest-all>+ Add all <%= buy.suggestions.length %> low items</button><% } %>
+        </div>
+       <% } else if (supplierItems.length <= 6) { %>
+        <div class="ox-chips" aria-label="Products from <%= chosen.name %>">
+         <% supplierItems.forEach(function (item) { %><button type="button" class="ox-chip-add" data-ox-suggest="<%= item.skuId %>">+ <%= item.displayName %></button><% }) %>
         </div>
        <% } %>
        <div class="ox-combo" data-ox-po-search>
@@ -122,7 +126,7 @@
        </table>
        <%# One confirmation for every $0 line; the script shows it under the first of them. %>
        <label class="ox-zero" data-ox-zero hidden><input type="checkbox" name="confirmZeroCost" value="1" <%= sub('confirmZeroCost') === '1' ? 'checked' : '' %>> I confirm selected $0 lines are free of charge</label>
-       <p class="ox-empty-line" data-ox-lines-empty>No items yet. Search above or tap a suggestion.</p>
+       <p class="ox-empty-line" data-ox-lines-empty>No items yet. <%= buy.suggestions.length ? 'Search above or tap a suggestion.' : supplierItems.length <= 6 ? 'Tap a product above, or search for it.' : 'Search above or scan a barcode.' %></p>
       <% } %>
      </div>
     </section>

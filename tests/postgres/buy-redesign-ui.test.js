@@ -86,6 +86,8 @@ test('Buy: purchase orders, one-page PO, receiving, suppliers, what to order and
   await Promise.all([page.waitForNavigation(),page.locator('.ox-head').getByRole('button',{name:'Approve',exact:true}).click()]);
   assert.equal((await database.query('SELECT status FROM purchase_orders WHERE id=$1',[draftId])).rows[0].status,'APPROVED');
   assert.equal(Number((await database.query("SELECT COUNT(*) AS n FROM supplier_communications WHERE purchase_order_id=$1 AND status='SENT'",[draftId])).rows[0].n),0);
+  // Approved is not yet sent: Deliveries says so instead of pointing at a Receive button that is not there.
+  assert.match(await page.locator('main').innerText(),/Mark it as sent once the supplier has it; Receive delivery appears after that\./);
   await page.locator('.ox-head').getByRole('button',{name:'Mark as sent'}).click();
   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Record as sent to supplier'}).click()]);
   assert.equal((await database.query('SELECT status FROM purchase_orders WHERE id=$1',[draftId])).rows[0].status,'ORDERED');
@@ -93,12 +95,15 @@ test('Buy: purchase orders, one-page PO, receiving, suppliers, what to order and
   // 4. Receive: a partial delivery leaves the order open; a damaged line is written off, not sellable; the rest closes it.
   await page.goto(`${base}/purchasing/orders/${open.purchaseOrderId}/receive`);
   const rows=page.locator('[data-ox-rcv-line]');
-  await rows.nth(0).locator('[name^="qty_"]').fill('3');await rows.nth(1).getByText('Damaged').click();
+  // Nothing is pre-filled: what arrived is typed, so a part delivery is never received in full by one click.
+  assert.equal(await page.locator('.ox-head [data-ox-rcv-label]').innerText(),'Enter what arrived');
+  await rows.nth(0).locator('[name^="qty_"]').fill('3');await rows.nth(1).locator('[name^="qty_"]').fill('2');await rows.nth(1).getByText('Damaged').click();
   assert.equal(await page.locator('.ox-head [data-ox-rcv-label]').innerText(),'Receive 5 units');
   await Promise.all([page.waitForURL(new RegExp(`/purchasing/orders/${open.purchaseOrderId}$`)),page.locator('.ox-head [data-ox-rcv-label]').click()]);
   assert.equal((await database.query('SELECT status FROM purchase_orders WHERE id=$1',[open.purchaseOrderId])).rows[0].status,'PARTIALLY_RECEIVED');
   assert.equal(await onHand(black9),3);assert.equal(await onHand(white10),0,'Damaged units are not sellable stock');
   await page.locator('.ox-head').getByRole('link',{name:'Receive delivery'}).click();await page.waitForURL(/\/receive$/);
+  await page.getByRole('button',{name:'Fill all remaining'}).click();
   await Promise.all([page.waitForURL(new RegExp(`/purchasing/orders/${open.purchaseOrderId}$`)),page.locator('.ox-head [data-ox-rcv-label]').click()]);
   assert.equal((await database.query('SELECT status FROM purchase_orders WHERE id=$1',[open.purchaseOrderId])).rows[0].status,'RECEIVED');
 

@@ -119,6 +119,25 @@
         state.required = target.required && !state.disabled; box.classList.toggle('is-required', target.required); };
       country.addEventListener('change', required);
       new MutationObserver(required).observe(target, { attributes: true, attributeFilter: ['required'] }); required();
+      // A missing part is named in the box, in the app's words, instead of the
+      // browser's "Please fill out this field" bubble.
+      const missing = document.createElement('p'); missing.className = 'addr__missing'; missing.setAttribute('role', 'alert'); missing.hidden = true; box.appendChild(missing);
+      const fields = [part('line1'), zip, city, state];
+      const named = (field) => { const text = (field.closest('label')?.querySelector('span')?.textContent || '').replace(/\*|optional/gi, '').trim(); return /^ZIP/.test(text) ? text : text.toLowerCase(); };
+      const empty = () => fields.filter((field) => field.required && !field.disabled && !String(field.value || '').trim());
+      const say = () => { const names = empty().map(named);
+        missing.textContent = names.length ? 'Enter the ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + ' to ship this order.' : '';
+        missing.hidden = !names.length; };
+      let focused = false;
+      fields.forEach((field) => field.addEventListener('invalid', (event) => {
+        event.preventDefault(); field.setAttribute('aria-invalid', 'true'); field.closest('.addr__f')?.classList.add('is-invalid'); say();
+        if (!focused) { focused = true; field.focus(); setTimeout(() => { focused = false; }, 0); }
+      }));
+      target.addEventListener('invalid', (event) => { if (empty().length) event.preventDefault(); });
+      box.addEventListener('input', (event) => { const field = event.target; if (!fields.includes(field) || !field.hasAttribute('aria-invalid')) return;
+        if (String(field.value || '').trim()) { field.removeAttribute('aria-invalid'); field.closest('.addr__f')?.classList.remove('is-invalid'); }
+        if (!missing.hidden) say(); });
+      box.addEventListener('change', () => { if (!missing.hidden) { fields.forEach((field) => { if (String(field.value || '').trim()) { field.removeAttribute('aria-invalid'); field.closest('.addr__f')?.classList.remove('is-invalid'); } }); say(); } });
     }
   };
   window.stockChiefAddressFields = { init };

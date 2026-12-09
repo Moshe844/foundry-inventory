@@ -714,7 +714,16 @@ function createPostgresAskRouter(database,options={}){
     const approvalAccess=await require('../../commercial/agent-proposal-access').review(database,req.ctx,proposal,{mission:Boolean(mission)});
     const twoPeople=await require('../../autopilot/two-person-approval').view(database,req.ctx,proposal);
     const presenter=require('../proposal-presentation');
-    const presentation=presenter.present(proposal);
+    // Order lines carry only product ids; show each line's product by name (display only).
+    let shown=proposal;
+    const lines=proposal.payload&&typeof proposal.payload==='object'&&Array.isArray(proposal.payload.lines)?proposal.payload.lines:null;
+    if(lines&&lines.some(line=>line&&line.skuId)){
+      const names=new Map((await database.query(`SELECT s.id,CASE WHEN COALESCE(s.variant_label,'')='' THEN i.name ELSE i.name||' / '||s.variant_label END AS name
+        FROM skus s JOIN items i ON i.workspace_id=s.workspace_id AND i.id=s.item_id WHERE s.workspace_id=$1 AND s.id=ANY($2::text[])`,
+        [req.ctx.workspaceId,[...new Set(lines.map(line=>line&&line.skuId).filter(Boolean))]])).rows.map(row=>[row.id,row.name]));
+      shown={...proposal,payload:{...proposal.payload,lines:lines.map(line=>line&&names.has(line.skuId)?{product:names.get(line.skuId),...line}:line)}};
+    }
+    const presentation=presenter.present(shown);
     if(presentation.email){
       const delivery=proposal.status==='EXECUTED'&&proposal.result?.communicationId
         ?await outboundMail.get(database,req.ctx.workspaceId,proposal.result.communicationKind,proposal.result.communicationId)

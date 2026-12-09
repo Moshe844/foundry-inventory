@@ -104,7 +104,7 @@
         <div class="ox-card__h"><h2 id="ox-h-deliveries">Deliveries</h2><% if (receipts.length) { %><a class="ox-linkbtn" href="/activity">See in activity</a><% } %></div>
         <div class="ox-card__b">
           <% if (!receipts.length) { %>
-            <p class="ox-empty-line ox-empty-line--flush">Nothing received yet.<% if (!V.draft && !V.cancelled) { %> When boxes arrive, tap <b>Receive delivery</b>.<% } %></p>
+            <p class="ox-empty-line ox-empty-line--flush">Nothing received yet.<% if (order.status === 'APPROVED') { %> Mark it as sent once the supplier has it; <b>Receive delivery</b> appears after that.<% } else if (!V.draft && !V.cancelled) { %> When boxes arrive, tap <b>Receive delivery</b>.<% } %></p>
           <% } else { %>
             <ul class="ox-rows">
               <% receipts.forEach(function (receipt) { var where = [...new Set(receipt.lines.map(function (l) { return l.locationName; }))].join(', '); %>
@@ -143,7 +143,7 @@
       <% } %>
 
       <% var assumptions = order.sourceDetail && order.sourceDetail.assumptions || []; %>
-      <details class="ox-card ox-more">
+      <details class="ox-card ox-more ox-history">
         <summary><span><h2>History</h2><% var latest = V.history[V.history.length - 1]; %><small><%= latest ? latest.text + ' · ' + latest.when : 'Nothing recorded yet' %></small></span><span class="ox-more__pm" aria-hidden="true"></span></summary>
         <div class="ox-card__b">
           <ul class="ox-tl">

@@ -1,9 +1,9 @@
 <link rel="stylesheet" href="/orders-ui.css?v=<%= assetVersion %>">
-<% const product = '/inventory/' + sku.item_id + '?tab=suppliers'; const linked = typeof links === 'undefined' ? [] : links; const change = typeof editing === 'undefined' ? null : editing; %>
+<% const product = '/inventory/' + sku.item_id + '?tab=suppliers'; const linked = typeof links === 'undefined' ? [] : links; const change = typeof editing === 'undefined' ? null : editing; const fromProduct = Boolean(change) || (typeof from !== 'undefined' && from === 'product'); %>
 <div class="ox ox-buy ox-narrow" data-ox-page="link-supplier">
   <header class="ox-head">
     <div>
-      <% if (change) { %><a class="ox-back" href="<%= product %>"><span aria-hidden="true">←</span> <%= sku.name %></a>
+      <% if (fromProduct) { %><a class="ox-back" href="<%= product %>"><span aria-hidden="true">←</span> <%= sku.name %></a>
       <% } else { %><a class="ox-back" href="/purchasing"><span aria-hidden="true">←</span> What to order</a><% } %>
       <h1 class="ox-title"><%= change ? 'Change supplier link' : linked.length ? 'Link another supplier' : 'Link a supplier' %></h1>
       <p class="ox-sub"><%= sku.name %><%= sku.variant_label ? ' · ' + sku.variant_label : '' %> · <%= sku.code %></p>
@@ -25,6 +25,7 @@
   <% } %>
   <form method="post" action="/purchasing/supplier-for/<%= sku.id %>" class="ox-card ox-card__b ox-formcard">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% if (fromProduct && !change) { %><input type="hidden" name="from" value="product"><% } %>
     <% if (change) { %>
     <input type="hidden" name="supplierId" value="<%= change.supplier_id %>">
     <input type="hidden" name="keepPreferred" value="1">
@@ -48,7 +49,7 @@
       <label class="ox-field"><span>How many in each</span><input name="unitsPerPurchaseUnit" value="<%= change ? String(Number(change.units_per_purchase_unit || 1)) : '1' %>" inputmode="decimal" required><small class="ox-help">For a case of 12, enter 12.</small></label>
     </div>
     <label class="ox-field ox-field--half"><span>Minimum order <small>optional</small></span><input type="number" min="0" name="minimumOrderQuantity" placeholder="1" value="<%= change && change.minimum_order_quantity != null ? String(Number(change.minimum_order_quantity)) : '' %>"></label>
-    <div class="ox-formcard__f"><a class="ox-btn ox-btn--ghost" href="<%= change ? product : '/purchasing' %>">Cancel</a><button class="ox-btn ox-btn--primary" type="submit"><%= change ? 'Save changes' : 'Save supplier link' %></button></div>
+    <div class="ox-formcard__f"><a class="ox-btn ox-btn--ghost" href="<%= fromProduct ? product : '/purchasing' %>">Cancel</a><button class="ox-btn ox-btn--primary" type="submit"><%= change ? 'Save changes' : 'Save supplier link' %></button></div>
   </form>
   <p class="ox-fine"><a href="/inventory/<%= sku.item_id %>#variant-editor">Link suppliers for several variants together</a></p>
 </div>

@@ -10,6 +10,9 @@
   var sub = function (key, fallback) { return submitted && submitted[key] !== undefined ? submitted[key] : fallback; };
   var already = lines.reduce(function (s, l) { return s + l.quantityReceivedUnits; }, 0);
   var remaining = lines.reduce(function (s, l) { return s + l.outstandingUnits; }, 0);
+  // Nothing is filled in for you: a part delivery must not be received in full by one click.
+  var entering = lines.reduce(function (s, l) { return s + Math.max(0, Number(sub('qty_' + l.id, 0)) || 0); }, 0);
+  var receiveLabel = entering ? 'Receive ' + entering + ' unit' + (entering === 1 ? '' : 's') : 'Enter what arrived';
   var tracked = function (l) { return l.trackingMode === 'lot' || l.trackingMode === 'serial' || l.secondaryUnitLabel; };
 %>
 <link rel="stylesheet" href="/orders-ui.css?v=<%= assetVersion %>">
@@ -22,7 +25,7 @@
     </div>
     <div class="ox-head__actions">
       <a class="ox-btn ox-btn--ghost" href="/purchasing/orders/<%= order.id %>">Cancel</a>
-      <button class="ox-btn ox-btn--primary" type="submit" form="ox-receive-form" data-ox-rcv-label>Receive <%= remaining %> units</button>
+      <button class="ox-btn ox-btn--primary" type="submit" form="ox-receive-form" data-ox-rcv-label <%= entering ? '' : 'disabled' %>><%= receiveLabel %></button>
     </div>
   </header>
   <%- include('_tabs', { active: '/purchasing/receive' }) %>
@@ -54,7 +57,7 @@
            <% if (l.trackingMode === 'serial') { %><label class="ox-field ox-field--sm"><span>Serial numbers, one per line</span><textarea name="serials_<%= l.id %>" rows="3"><%= sub('serials_' + l.id, '') %></textarea></label><% } %>
           </div><% } %>
          </td>
-         <td class="ox-c ox-line__qty"><span class="ox-step"><button type="button" data-ox-dec aria-label="One fewer <%= l.displayName %>">−</button><input type="number" min="0" max="<%= l.outstandingUnits %>" step="<%= l.quantityIncrement || 1 %>" inputmode="numeric" name="qty_<%= l.id %>" data-receipt-quantity aria-label="Receiving now: <%= l.displayName %>" value="<%= sub('qty_' + l.id, l.outstandingUnits) %>"><button type="button" data-ox-inc aria-label="One more <%= l.displayName %>">+</button></span></td>
+         <td class="ox-c ox-line__qty"><span class="ox-step"><button type="button" data-ox-dec aria-label="One fewer <%= l.displayName %>">−</button><input type="number" min="0" max="<%= l.outstandingUnits %>" step="<%= l.quantityIncrement || 1 %>" inputmode="numeric" name="qty_<%= l.id %>" data-receipt-quantity aria-label="Receiving now: <%= l.displayName %>" value="<%= sub('qty_' + l.id, 0) %>"><button type="button" data-ox-inc aria-label="One more <%= l.displayName %>">+</button></span></td>
          <td class="ox-c"><% if (tracked(l)) { %><span class="ox-cond" title="Batch and serial items are received as good; write off damaged ones from the product."><label><input type="radio" name="condition_<%= l.id %>" value="good" checked><span>Good</span></label></span><% } else { %><span class="ox-cond" role="radiogroup" aria-label="Condition of <%= l.displayName %>"><label><input type="radio" name="condition_<%= l.id %>" value="good" <%= sub('condition_' + l.id, 'good') !== 'damaged' ? 'checked' : '' %>><span>Good</span></label><label><input type="radio" name="condition_<%= l.id %>" value="damaged" <%= sub('condition_' + l.id, '') === 'damaged' ? 'checked' : '' %>><span>Damaged</span></label></span><% } %></td>
          <td><select class="ox-mini ox-mini--select" name="location_<%= l.id %>" aria-label="Receive <%= l.displayName %> into"><% locations.forEach(function (loc) { %><option value="<%= loc.id %>" <%= sub('location_' + l.id, l.destinationLocationId) === loc.id ? 'selected' : '' %>><%= loc.name %></option><% }) %></select></td>
         </tr>
@@ -76,12 +79,12 @@
    <aside class="ox-2col__side">
     <section class="ox-card ox-card__b ox-sum" aria-labelledby="ox-h-delivery" style="padding-top:18px">
      <h2 id="ox-h-delivery">This delivery</h2>
-     <p class="ox-big ox-num"><span data-ox-rcv-n><%= remaining %></span> <small>units</small></p>
-     <div class="ox-sum__row"><span>Good</span><b class="ox-num" data-ox-rcv-good><%= remaining %></b></div>
+     <p class="ox-big ox-num"><span data-ox-rcv-n><%= entering %></span> <small>units</small></p>
+     <div class="ox-sum__row"><span>Good</span><b class="ox-num" data-ox-rcv-good><%= entering %></b></div>
      <div class="ox-sum__row"><span>Damaged</span><b class="ox-num" data-ox-rcv-bad>0</b></div>
-     <div class="ox-sum__row"><span>Still to come after this</span><b class="ox-num" data-ox-rcv-left>0</b></div>
-     <p class="ox-sum__stock" role="status"><span class="ox-dot ox-dot--green" aria-hidden="true"></span><span data-ox-rcv-status>This completes <%= order.poNumber %>.</span></p>
-     <div class="ox-sum__btns"><button class="ox-btn ox-btn--primary ox-btn--block" type="submit" data-ox-rcv-label aria-label="Receive this delivery">Receive <%= remaining %> units</button></div>
+     <div class="ox-sum__row"><span>Still to come after this</span><b class="ox-num" data-ox-rcv-left><%= Math.max(0, remaining - entering) %></b></div>
+     <p class="ox-sum__stock" role="status"><span class="ox-dot ox-dot--green" aria-hidden="true"></span><span data-ox-rcv-status><%= !entering ? 'Nothing entered yet.' : remaining > entering ? (remaining - entering) + ' still to come. ' + order.poNumber + ' stays open.' : 'This completes ' + order.poNumber + '.' %></span></p>
+     <div class="ox-sum__btns"><button class="ox-btn ox-btn--primary ox-btn--block" type="submit" data-ox-rcv-label aria-label="Receive this delivery" <%= entering ? '' : 'disabled' %>><%= receiveLabel %></button></div>
      <p class="ox-fine"><% if(locals.qualityConfigured){ %>Goods held for QC stay unavailable until their physical inspection passes. Record damage in the inspection; the owner can then write off failed goods. The supplier bill is separate.<% }else{ %>Adds good units to stock right away. Damaged units are written off, so they never count as stock you can sell. The supplier bill is separate.<% } %></p>
     </section>
    </aside>
@@ -89,8 +92,8 @@
 
  </form>
   <div class="ox-mbar" aria-label="Receive">
-   <span class="ox-mbar__t">Receiving<b class="ox-num"><span data-ox-rcv-n><%= remaining %></span> units</b></span>
-   <button class="ox-btn ox-btn--primary" type="submit" form="ox-receive-form" aria-label="Receive this delivery">Receive</button>
+   <span class="ox-mbar__t">Receiving<b class="ox-num"><span data-ox-rcv-n><%= entering %></span> units</b></span>
+   <button class="ox-btn ox-btn--primary" type="submit" form="ox-receive-form" aria-label="Receive this delivery" data-ox-rcv-go <%= entering ? '' : 'disabled' %>>Receive</button>
   </div>
 </div>
 <script src="/orders-ui.js?v=<%= assetVersion %>" defer></script>
