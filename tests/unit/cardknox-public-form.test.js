@@ -9,7 +9,8 @@ const {createCardknoxPublicRouter}=require('../../src/web/routes/postgres-cardkn
 test('the rendered Sola form accepts its framework key without forwarding it to capture',{timeout:15000},async t=>{
  const token='T'.repeat(43),origin=new URL(config.connections.publicOrigin||'http://127.0.0.1').origin;
  const html=formKeys.withKeys(await ejs.renderFile(path.join(__dirname,'../../src/web/views/payments/cardknox.ejs'),
-  {title:'Secure payment',business:'Synthetic sandbox',amount:'$1.00',status:'READY',enabled:true,sandbox:true,token,ifieldsKey:'public-offline-fixture'}));
+  {title:'Secure payment',business:'Synthetic sandbox',amount:'$1.00',status:'READY',enabled:true,sandbox:true,token,ifieldsKey:'public-offline-fixture',assetVersion:'field-experience-test'}));
+ assert.match(html,/cardknox-payment\.js\?v=field-experience-test/,'payment-script updates bypass the seven-day static asset cache');
  const generated=html.match(/name="idempotencyKey" value="([^"]+)"/);
  assert.ok(generated,'the real shared renderer injects its normal key into the payment form');
  const fields={formToken:token,idempotencyKey:generated[1],cardToken:'secure-sut-card-offline-fixture',cvvToken:'secure-sut-cvv-offline-fixture',expiry:'1249'};
