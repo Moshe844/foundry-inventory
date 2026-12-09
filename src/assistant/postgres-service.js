@@ -963,7 +963,9 @@ async function lookupRecords(database,ctx,request,options={}) {
       COALESCE(bills.disputed_count,0) AS disputed_count,
       COALESCE(bills.invoice_documents_minor,0) AS invoice_documents_minor,
       COALESCE(bills.posted_payable_minor,0) AS posted_payable_minor,
-      bills.invoice_documents
+      bills.invoice_documents,
+      (SELECT r.received_at FROM purchase_order_receipts r WHERE r.workspace_id=po.workspace_id
+        AND r.purchase_order_id=po.id ORDER BY r.received_at DESC,r.id DESC LIMIT 1) AS last_received_at
       FROM purchase_orders po JOIN suppliers s ON s.id=po.supplier_id AND s.workspace_id=po.workspace_id
       LEFT JOIN purchase_order_lines pol ON pol.purchase_order_id=po.id AND pol.workspace_id=po.workspace_id
       LEFT JOIN LATERAL (SELECT COUNT(*)::int AS invoice_count,
@@ -997,6 +999,7 @@ async function lookupRecords(database,ctx,request,options={}) {
       });
       return evidenceRow({order:row.po_number,status:row.status,supplier:row.supplier,
       orderedUnits:Number(row.ordered_units),receivedUnits:Number(row.received_units),
+      lastReceivedAt:Number(row.received_units)>0?row.last_received_at||null:null,
       outstandingUnits,isOpen,incomingUnits:isOpen?outstandingUnits:0,currency:row.currency,
       total:Number(row.unpriced_lines)?null:pricing.formatMinor(Math.round(Number(row.total_amount)*100),row.currency),
       unpricedLines:Number(row.unpriced_lines),invoiceCount:Number(row.invoice_count),
@@ -1006,15 +1009,21 @@ async function lookupRecords(database,ctx,request,options={}) {
       invoiceDocuments,invoiceDocumentsTruncated:Number(row.invoice_count)>invoiceDocuments.length},
       `/purchasing/orders/${row.id}`);
     });
+    // The day of the latest delivery, in the business's own time zone, as the purchase order page shows it.
+    let lastReceived='';const receivedAt=rows.length===1?rows[0].lastReceivedAt:null;
+    if(receivedAt&&!Number.isNaN(Date.parse(receivedAt))){
+      const timeZone=/^\d{4}-\d{2}-\d{2}$/.test(receivedAt)?'UTC':(await require('../lib/business-time').forWorkspace(database,ctx.workspaceId)).timeZone;
+      lastReceived=` (last on ${new Intl.DateTimeFormat('en-US',{timeZone,month:'short',day:'numeric',year:'numeric'}).format(new Date(receivedAt))})`;
+    }
     const answer=rows.length===1?`${rows[0].order} is ${rows[0].status.toLowerCase().replace(/_/g,' ')}: `+
-      `${rows[0].orderedUnits} planned, ${rows[0].receivedUnits} received, ${rows[0].incomingUnits} still expected on an open order; `+
+      `${rows[0].orderedUnits} planned, ${rows[0].receivedUnits} received${lastReceived}, ${rows[0].incomingUnits} still expected on an open order; `+
       `total ${rows[0].total===null?'not fully priced':rows[0].total}; `+
       `${rows[0].invoiceCount} supplier invoice${rows[0].invoiceCount===1?'':'s'} recorded, `+
       `${rows[0].postedPayable} posted payable.`:
       rows.length?`${rows.length} purchase orders shown; ${rows.filter(row=>row.isOpen).length} are open with `+
         `${rows.reduce((sum,row)=>sum+row.incomingUnits,0).toLocaleString('en-US')} units still expected. Draft and cancelled quantities are not incoming stock.`:
         'No purchase order matched that request.';
-    return {answer,rows,columns:['order','status','supplier','orderedUnits','receivedUnits',
+    return {answer,rows,columns:['order','status','supplier','orderedUnits','receivedUnits','lastReceivedAt',
       'outstandingUnits','isOpen','incomingUnits','total','currency','unpricedLines','invoiceCount','disputedInvoiceCount',
       'invoiceDocumentsReceived','postedPayable','invoiceDocuments','invoiceDocumentsTruncated'],
       extent:{rowKind:'records',returnedRows:rows.length,totalRows:result.rows.length?Number(result.rows[0].total_matches):0,

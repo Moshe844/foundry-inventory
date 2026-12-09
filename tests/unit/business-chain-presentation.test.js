@@ -22,6 +22,12 @@ test('purchase milestones and receipt history describe the same business-local e
  assert.deepEqual(result.steps.slice(0,3).map(s=>s.note),['Dec 2','Dec 2','Dec 2']);
  assert.equal(result.steps[3].note,'4 / 4 · Dec 2');
  assert.ok(result.history.every(h=>h.when.includes('Dec 2')&&h.when.includes('7:43 PM')));
+ // Two deliveries: the step names the later one, in either order.
+ const later='2026-12-07T18:00:00Z';
+ for(const receipts of [[{receivedAt:later},{receivedAt:at}],[{receivedAt:at},{receivedAt:later}]]){
+  const split=await buy.purchaseOrderView({query:async()=>({rows:[]})},'qa-workspace',{...page,receipts},{},'2026-12-08','America/New_York');
+  assert.equal(split.steps[3].note,'4 / 4 · Dec 7');assert.equal(split.steps[3].when,'Dec 7');
+ }
  assert.equal(buy.supplierReturnSteps({status:'AUTHORIZED',created_at:at,authorized_at:at},'America/New_York')[1].note,'Dec 2');
 });
 

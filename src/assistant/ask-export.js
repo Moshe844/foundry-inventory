@@ -74,12 +74,13 @@ async function interaction(database,ctx,id,columnLabel,fullAnswer=false,format){
  const row=(await database.query('SELECT message,answer,evidence,intent FROM stockchief_runtime.assistant_interactions WHERE workspace_id=$1 AND actor_user_id=$2 AND id=$3',[ctx.workspaceId,ctx.actorId,id])).rows[0];
  if(!row)throw new NotFoundError('That answer is not in your saved work.');
  const rows=row.evidence||[],presentation=row.intent?.presentation||{},columns=(presentation.columns?.length?presentation.columns:Object.keys(rows[0]||{})).filter(column=>column!=='href');
+ const evidence=require('./evidence-text'),listed=evidence.table(columns,rows);
  if((fullAnswer&&!SHEET.has(format))||!rows.length){
   const inText=fullAnswer&&SHEET.has(format)?tables(row.answer):[];
   if(inText.length)return inText.length===1?fromTable(inText[0],row.message):stacked(inText,row.message);
   return written(row.answer);
  }
- return shape({title:row.message,columns,labels:Object.fromEntries(columns.map(column=>[column,presentation.columnLabels?.[column]||columnLabel(column)||column])),rows:rows.map(item=>Object.fromEntries(columns.map(column=>[column,item[column]===null||item[column]===undefined?'':item[column]])))});
+ return shape({title:row.message,columns:listed,labels:Object.fromEntries(listed.map(column=>[column,presentation.columnLabels?.[column]||columnLabel(column)||column])),rows:rows.map(item=>Object.fromEntries(listed.map(column=>[column,item[column]===null||item[column]===undefined?'':evidence.value(column,item[column])])))});
 }
 function goal(found,index,fullAnswer=false,format){
  if(fullAnswer){

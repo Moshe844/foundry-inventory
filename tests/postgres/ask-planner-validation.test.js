@@ -203,6 +203,18 @@ test('read synthesis retries one invalid model output without discarding verifie
   assert.match(result[0].result.answer,/verified return was restocked/);
 });
 
+test('a status code the model copies into its answer is shown in words, after the evidence check saw the original',async()=>{
+  const executed=[{step:{contract:registry.get('read.purchase_orders')},args:{},provenance:{},result:{status:'ANSWERED',
+    answer:'Recorded supplier orders.',columns:['order','status'],rows:[{order:'PO-00002',status:'PARTIALLY_RECEIVED'}]}}];
+  let checked='';
+  const provider={async complete(){return {data:{answer:'PO-00002 is PARTIALLY_RECEIVED.',supported:true,usedSteps:[0],additionalReads:[]}};},
+    async verifyComplete(request){checked=JSON.parse(request.prompt).answer;return {data:{grounded:true,reason:''}};}};
+  const [read]=await synthesizeReads(provider,'What is the status of PO-00002?',executed);
+  assert.equal(checked,'PO-00002 is PARTIALLY_RECEIVED.');
+  assert.equal(read.result.answer,'PO-00002 is partially received.');
+  assert.equal(read.result.rows[0].status,'PARTIALLY_RECEIVED','the saved record keeps its exact value');
+});
+
 test('independent evidence check repairs a status-mixed business briefing',async()=>{
   const executed=[
     {step:{contract:registry.get('read.sales_orders')},args:{},provenance:{},result:{status:'ANSWERED',
