@@ -129,6 +129,8 @@ test('real browser traverses every registered page and asks every registered rea
     assert.equal(invalidTurn?.status,'CLARIFY');assert.match(invalidTurn.answer,/Choose one active SKU/);
     let readsChecked=0,allowanceStops=0;
     for(const contract of registry.list('read')){
+      await t.test(contract.name,async()=>{
+      readsChecked++;
       const message={
         'read.business_analysis':'How have customer orders changed this month compared with last month?',
         'read.general_knowledge':'Explain what a stock reorder point means in general.',
@@ -139,12 +141,17 @@ test('real browser traverses every registered page and asks every registered rea
       await page.goto(`${base}/ask`);
       await page.getByRole('textbox',{name:'Ask StockChief'}).fill(message);
       await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue'}).click()]);
-      const interaction=(await database.query(`SELECT status,answer,intent FROM stockchief_runtime.assistant_interactions
+      const interaction=(await database.query(`SELECT status,answer,intent,evidence FROM stockchief_runtime.assistant_interactions
         WHERE workspace_id=$1 AND message=$2 ORDER BY created_at DESC,id DESC LIMIT 1`,
       [workspaceId,message])).rows[0];
       assert.ok(interaction,`${contract.name} did not persist an Ask response`);
       // This walk asks dozens of questions, so the fixture's allowance can run out near the end. That stop must be stated, and rare.
-      if(interaction.status==='CLARIFY'&&/safe AI cost limit/.test(interaction.answer)){allowanceStops++;readsChecked++;continue;}
+      if(interaction.status==='CLARIFY'&&/safe AI cost limit/.test(interaction.answer)){allowanceStops++;return;}
+      if(contract.adaptiveOnly){
+        assert.equal(interaction.status,'CLARIFY',`${contract.name} requires an authorized native agent goal`);
+        assert.notEqual(interaction.intent?.controlPlane?.capability,contract.name,'A normal conversation must not bypass the native goal boundary');
+        return;
+      }
       // Some questions are answered by a zero-model read of the same records.
       // The seeded conversion product makes inventory a product read; the empty-catalogue shortcut no longer applies.
       const answeredBy={'read.payables':'read.custom_report','read.receivables':'read.custom_report'}[contract.name]||contract.name;
@@ -153,7 +160,8 @@ test('real browser traverses every registered page and asks every registered rea
       assert.equal(interaction.status,'ANSWERED',
         `${contract.name} did not produce a verified read answer`);
       assert.ok((await page.locator('main').innerText()).length>0,`${contract.name} empty answer`);
-      readsChecked++;
+      if(contract.name==='read.unit_conversion')assert.equal(String(interaction.evidence[0]['Stock quantity']),'1','1000 grams converts to one stocking kilogram');
+      });
     }
     assert.equal(pagesChecked,registry.list('navigation').filter(row=>row.destinationId).length);
     assert.equal(readsChecked,registry.list('read').length);
