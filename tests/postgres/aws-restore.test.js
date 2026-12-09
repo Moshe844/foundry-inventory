@@ -4,22 +4,22 @@ const test=require('node:test'),assert=require('node:assert/strict'),crypto=requ
 // customers are not using yet, then proves the copy equals the source before the switch.
 test('a Render-style export restores exactly, runs the app as the website login and never replaces a live database',{timeout:420000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),{openPostgres}=require('../../src/db/postgres'),{Client}=require('pg');
- t.after(()=>cluster.stop());
+ const cleanup=[];t.after(async()=>{for(const close of cleanup.reverse())await close();await cluster.stop();});
  const bin=process.env.STOCKCHIEF_POSTGRES_BIN||(process.platform==='win32'?'C:/Program Files/PostgreSQL/17/bin':'');
  const server=new URL(cluster.connectionString),tag=crypto.randomBytes(3).toString('hex');
- const admin=new Client({connectionString:cluster.connectionString});await admin.connect();t.after(()=>admin.end());
+ const admin=new Client({connectionString:cluster.connectionString});await admin.connect();cleanup.push(()=>admin.end());
  const at=(name,user=decodeURIComponent(server.username),pw=decodeURIComponent(server.password))=>{const u=new URL(cluster.connectionString);u.username=encodeURIComponent(user);u.password=encodeURIComponent(pw);u.pathname='/'+name;return u.href;};
 
  // "Render": a migrated database with a business, an import, a session and an extension the app does not use.
  const sourceName='render_'+tag;await admin.query(`CREATE DATABASE ${sourceName}`);
- const src=openPostgres(at(sourceName),{max:4});t.after(()=>src.close());
+ const src=openPostgres(at(sourceName),{max:4});cleanup.push(()=>src.close());
  await require('../../src/db/migrate-postgres').migratePostgres(src);
  await src.query('CREATE EXTENSION IF NOT EXISTS pg_stat_statements');
  const fixture=require('../../scripts/lib/staging-million-fixture'),source=require('../../scripts/lib/staging-million-source'),imports=require('../../src/imports/postgres-service');
  const b=await fixture.provision(src,'restore-'+tag),ctx={workspaceId:b.workspaceId,actorId:b.userId};
  await require('../../src/accounting/postgres-ledger').configure(src,ctx,{currency:'USD',startDate:'2026-01-01'});
  for(const name of source.warehouses)await require('../../src/domain/postgres-location-service').createLocation(src,ctx,{name,kind:'warehouse'});
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'restore-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'restore-'));cleanup.push(()=>fs.rmSync(dir,{recursive:true,force:true}));
  for(const [kind,count]of [['catalogue',100],['stock150k',100]]){const file=source.write(dir,kind,count,{run:'restore-'+tag,skuCount:100});
   const plan=await imports.analyse(src,ctx,{buffer:fs.readFileSync(file),filename:kind+'.csv',importMode:'add',allowModel:false});await imports.approve(src,ctx,plan.id,plan.integrityHash);await imports.execute(src,ctx,plan.id);}
  await src.query("INSERT INTO stockchief_runtime.sessions(sid,expires_at,data) VALUES('restore-session',$1,'{\"accountId\":\"x\"}')",[Date.now()+3600000]);

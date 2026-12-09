@@ -45,6 +45,7 @@ test('catalogue growth within the plan reads no existing SKUs, and the limit sta
  await grow(500,'w2');assert.equal(await bound(),1100);await safe('growth within the plan');
  await limit(50000);
  const small=await batch();await grow(20000,'w2');const filler='k'+serial+'-',large=await batch();
+ t.diagnostic(JSON.stringify({smallCatalogueRowsRead:small,largeCatalogueRowsRead:large,batchSize:500}));
  assert(large-small<2000,`a 500-SKU batch read ${small} SKU rows beside 1,600 SKUs but ${large} beside 22,100`);
  await safe('growth within a larger plan');
  await db.query("DELETE FROM skus WHERE item_id LIKE 'fresh-%' OR id LIKE $1",[filler+'%']);

@@ -50,6 +50,9 @@ jobs:
       - name: Install all test browsers
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium firefox webkit
+      - name: Build pinned offline agent test runtime
+        timeout-minutes: 8
+        run: node scripts/build-offline-codex-test-image.js
       - name: Run every PostgreSQL test file in this shard
         run: |
           set -euo pipefail

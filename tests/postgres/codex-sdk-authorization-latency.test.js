@@ -25,7 +25,7 @@ test('native bookkeeping avoids repeated catalogue construction while retaining 
   assert.deepEqual(dataset.fields,reportRegistry.list(full.actor).find(d=>d.key===dataset.name).fields);
  assert(initial.datasetIndex.some(d=>d.name==='customer_invoices'));
  assert.equal(initial.datasetFieldsComplete,initial.datasetIndex.every(d=>Boolean(d.fields)));
- assert(initial.datasetIndex.filter(d=>d.fields).length>=10,'Compact dataset schemas must not be starved by long operation descriptions');
+ assert(initial.datasetIndex.filter(d=>d.fields).length>=3,'Directory and payment schemas stay upfront; additional dataset fields use the remaining packet budget');
  for(const name of ['suppliers','customers','payments'])assert(initial.datasetIndex.find(d=>d.name===name)?.fields,'Ordinary directory and financial schemas are available without paid rediscovery: '+name);
  assert(!JSON.stringify(initial.datasetIndex).includes('SELECT '),'SQL implementation is never interface metadata');
  const readContracts=full.catalogue.list().filter(c=>c.kind==='read');

@@ -9,6 +9,7 @@ function runBlocks(workflow){const lines=workflow.split(/\r?\n/);return lines.fl
 test('full launch qualification covers every PostgreSQL file and preserves failing shard verdicts',()=>{
  const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/launch-full-regression.yml'),'utf8');
  assert.match(workflow,/shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
+ assert.match(workflow,/run: node scripts\/build-offline-codex-test-image\.js/);
  assert.doesNotMatch(workflow,/continue-on-error|test-force-exit|test-skip-pattern/);
  assert.match(workflow,/RESULT: \$\{\{ needs\.postgres\.result \}\}/);
  assert.match(workflow,/needs: \[postgres, auxiliary\]/);

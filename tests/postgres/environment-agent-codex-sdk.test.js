@@ -61,7 +61,7 @@ test('actual Codex SDK in network-none Docker: governed MCP, native restart, and
  const chromium=await require('playwright').chromium.launch({headless:true});
  const browser=await require(base+'browser').createBrowserTools(chromium,{origin:inspection.origin,audit});
  t.after(async()=>{await browser.close();await chromium.close();await inspection.close();await relay.close();budget.close();await db.close();await cluster.stop();fs.rmSync(tmp,{recursive:true,force:true});});
- const image=JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;
+ const image=process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;
  const options={session,transport,budget,gateway,browser,codexImage:image,audit,offlineOnly:true,credentials:{openai:'FAKE'}};
  process.env.STOCKCHIEF_CODEX_SDK_DEMO='1';t.after(()=>{delete process.env.STOCKCHIEF_CODEX_SDK_DEMO;});
  const first=await require(base+'codex-runtime').run(options);
