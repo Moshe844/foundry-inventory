@@ -371,7 +371,7 @@
       var good = $('[data-ox-rcv-good]', form); if (good) good.textContent = n - bad;
       var badOut = $('[data-ox-rcv-bad]', form); if (badOut) badOut.textContent = bad;
       var leftOut = $('[data-ox-rcv-left]', form); if (leftOut) leftOut.textContent = left;
-      $$('[data-ox-rcv-label]').forEach(function (b) { b.textContent = n ? 'Receive ' + n + ' unit' + (n === 1 ? '' : 's') : 'Enter what arrived'; b.disabled = !n; });
+      $$('[data-ox-rcv-label]').forEach(function (b) { b.textContent = n ? 'Receive ' + n + ' unit' + (n === 1 ? '' : 's') : 'Enter what arrived'; b.disabled = !n; }); $$('[data-ox-rcv-go]').forEach(function (b) { b.disabled = !n; });
       var status = $('[data-ox-rcv-status]', form);
       if (status) status.textContent = !n ? 'Nothing entered yet.' : left ? left + ' still to come. ' + form.dataset.po + ' stays open.' : 'This completes ' + form.dataset.po + '.';
     }
@@ -386,6 +386,16 @@
       }
       if (event.target.closest('[data-ox-rcv-fill]')) { rows.forEach(function (row) { qty(row).value = row.dataset.left; }); update(); }
       if (event.target.closest('[data-ox-rcv-clear]')) { rows.forEach(function (row) { qty(row).value = '0'; }); update(); }
+    });
+    // Serial numbers are the count: typing them fills in how many arrived on that line.
+    form.addEventListener('input', function (event) {
+      var field = event.target;
+      if (!field.name || field.name.indexOf('serials_') !== 0) return;
+      var row = field.closest('[data-ox-rcv-line]');
+      if (!row) return;
+      var count = field.value.split(/[\n,]+/).map(function (s) { return s.trim(); }).filter(Boolean).length;
+      var input = qty(row);
+      if (count) input.value = String(Math.min(Number(input.max || Infinity), count));
     });
     form.addEventListener('input', update);
     form.addEventListener('change', update);

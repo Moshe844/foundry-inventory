@@ -111,6 +111,28 @@ async function search(database,workspaceId,rawTerm,{limit=25,groupLimit=null}={}
   SELECT shown.type,shown.id,shown.title,shown.subtitle,
     CASE WHEN shown.type IN ('sku','variant') THEN COALESCE((SELECT SUM(balance.on_hand) FROM balances balance WHERE balance.workspace_id=$1 AND balance.sku_id=shown.id),0)::text||' on hand' ELSE shown.meta END AS meta,
     shown.href,shown.score,shown.group_position FROM shown ORDER BY score DESC,title,id`,[workspaceId,term,Math.min(100,Math.max(1,Number(limit)||25)),short,groupLimit==null?null:Math.min(100,Math.max(1,Number(groupLimit)||8))]);
+  // Separate words ("hex m6" for "Hex Bolt M6 x 20"): when the phrase finds no product,
+  // each word must appear somewhere in the product name, code or variant. The longest word
+  // anchors the lookup on the indexed name and code, so this stays an index read.
+  const words=[...new Set(term.toLowerCase().split(/\s+/).filter(Boolean))];
+  if(words.length>1&&!result.rows.some(row=>['sku','variant'].includes(row.type))){
+    const anchor=words.reduce((a,b)=>b.length>a.length?b:a);
+    const loose=(await database.query(`WITH anchored AS MATERIALIZED (
+      SELECT s.id FROM items i CROSS JOIN LATERAL(SELECT s.id,s.workspace_id,s.is_active FROM skus s WHERE s.item_id=i.id OFFSET 0) s
+       WHERE i.workspace_id=$1 AND i.is_active=1 AND i.name ILIKE '%'||$2||'%' AND s.workspace_id=$1 AND s.is_active=1
+      UNION SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.code ILIKE '%'||$2||'%'
+      UNION SELECT s.id FROM skus s WHERE s.workspace_id=$1 AND s.is_active=1 AND s.variant_label ILIKE '%'||$2||'%'
+      LIMIT 500)
+    SELECT CASE WHEN sku.variant_label IS NULL OR sku.variant_label='' THEN 'sku' ELSE 'variant' END AS type,sku.id,
+      CASE WHEN sku.variant_label IS NULL OR sku.variant_label='' THEN item.name ELSE item.name||' / '||sku.variant_label END AS title,
+      CASE WHEN sku.variant_label IS NULL OR sku.variant_label='' THEN 'Product · '||sku.code ELSE 'Variant · '||sku.code END AS subtitle,
+      COALESCE((SELECT SUM(b.on_hand) FROM balances b WHERE b.workspace_id=$1 AND b.sku_id=sku.id),0)::text||' on hand' AS meta,
+      '/inventory/'||item.id||'#sku-'||sku.id AS href,55 AS score
+    FROM anchored a JOIN skus sku ON sku.id=a.id AND sku.workspace_id=$1 JOIN items item ON item.id=sku.item_id AND item.workspace_id=$1
+    WHERE item.is_active=1 AND (SELECT bool_and(lower(item.name||' '||sku.code||' '||COALESCE(sku.variant_label,'')) LIKE '%'||w||'%') FROM unnest($3::text[]) w)
+    ORDER BY title,sku.id LIMIT $4`,[workspaceId,anchor,words,groupLimit==null?boundedLimit:Math.min(boundedLimit,Math.max(1,Number(groupLimit)||8))])).rows;
+    loose.forEach((row,index)=>result.rows.push({...row,group_position:index+1}));
+  }
   if(result.rows.length<limit&&term.length>=4){const near=(await database.query(`WITH item_matches AS MATERIALIZED (
  SELECT id,GREATEST(similarity(name,$2),word_similarity($2,name)) AS relevance FROM items
  WHERE workspace_id=$1 AND is_active=1 AND (name % $2 OR $2 <% name)

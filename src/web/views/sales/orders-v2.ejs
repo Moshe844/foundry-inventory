@@ -84,7 +84,7 @@
               <td><a class="ox-order" href="/orders/<%= row.id %>"><%= row.number %></a><span class="ox-show-sm ox-cell-sub"><%= row.customer %></span></td>
               <td class="ox-hide-sm"><span class="ox-cust"><span class="ox-avatar" aria-hidden="true"><%= row.initials %></span><span><%= row.customer %></span></span><% if(row.customerTerms){ %><span class="ox-cell-sub">Customer terms: <%= row.customerTerms %> · Credit limit: <%= row.customerCreditLimit %></span><% } %></td>
               <td class="ox-hide-sm ox-muted"><%= row.date %></td>
-              <td><span class="ox-badge ox-badge--<%= row.badge.tone %>"><%= row.badge.text %></span></td>
+              <td><span class="ox-badge ox-badge--<%= row.badge.tone %>"><span><% var badgeParts = String(row.badge.text).split(' · '); badgeParts.forEach(function (part, i) { %><%= part %><% if (i < badgeParts.length - 1) { %><span class="ox-badge__sep"> ·</span> <% } %><% }) %></span></span></td>
               <td class="ox-hide-sm"><% if (row.payment) { %><span class="ox-badge ox-badge--<%= row.payment.tone %>"><%= row.payment.text %></span><% } else { %><span class="ox-muted">—</span><% } %></td>
               <td class="ox-r ox-num"><%= m(row.totalMinor) %></td>
               <td class="ox-r ox-hide-sm"><% if (row.action) { %><a class="ox-btn ox-btn--sm ox-btn--<%= row.action.kind %>" href="<%= row.action.href %>" aria-label="<%= row.action.label %> <%= row.number %>"><%= row.action.label %></a><% } %></td>

@@ -399,6 +399,11 @@ async function getItem(database, workspaceId, itemId, input = {}) {
   const committedTotal = Number(positionTotal.committed || 0);
   const onOrderTotal = Number(positionTotal.on_order || 0);
   const total = Number(totalResult.rows[0].on_hand || 0);
+  // Stock that left one location for another is at neither while it travels: count it, so the totals still add up.
+  const inTransit=Number((await database.query(`SELECT COALESCE(SUM(line.shipped_quantity-line.received_quantity-line.lost_quantity-line.damaged_quantity),0) AS units
+    FROM inventory_transfer_lines line JOIN inventory_transfers transfer ON transfer.id=line.transfer_id AND transfer.workspace_id=line.workspace_id
+    JOIN skus sku ON sku.id=line.sku_id AND sku.workspace_id=line.workspace_id
+    WHERE line.workspace_id=$1 AND sku.item_id=$2 AND transfer.status IN ('SHIPPED','IN_TRANSIT','PARTIALLY_RECEIVED')`,[workspaceId,itemId])).rows[0].units||0);
   const [optionResult,lotResult,unitResult,locationTotalResult]=await Promise.all([
     database.query(`SELECT option_row.*,COALESCE(json_agg(DISTINCT value_row.value)
       FILTER (WHERE value_row.value IS NOT NULL),'[]') AS values
@@ -456,6 +461,7 @@ async function getItem(database, workspaceId, itemId, input = {}) {
       nextLotId:lotsById.size>trackingLimit?[...lotsById.keys()][trackingLimit-1]:null,
       nextSerialId:unitResult.rows.length>trackingLimit?unitResult.rows[trackingLimit-1].id:null},
     locationTotals:locationTotalResult.rows.map((row)=>({...row,total:Number(row.total)})),
+    inTransit,
     variantTotal: skuCount, variantPage: page, variantPageSize: pageSize,variantPageCount: pageCount,
     variantFiltered, variantMatchCount, variantFilters:{query:variantQuery,options:optionFilter,low:Boolean(lowIds)} };
 }

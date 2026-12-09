@@ -1,6 +1,13 @@
 'use strict';
 const {registry}=require('../assistant/postgres-capability-registry');
-const label=key=>String(key).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[._]/g,' ').replace(/^./,c=>c.toUpperCase());
+// Field names in words. A few common ones read as a person would say them.
+const WORDS={quantityUnits:'Quantity',unitCost:'Unit cost',unitPrice:'Unit price',purchaseUnits:'Packs',purchaseUnit:'Pack',unitsPerPurchaseUnit:'Units per pack',supplierSku:'Supplier code',product:'Product'};
+const label=key=>WORDS[key]||String(key).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[._]/g,' ').replace(/^./,c=>c.toUpperCase());
+// A unit cost or price held in normal currency units (0.02) reads as money ($0.02).
+const MAJOR_MONEY=new Set(['unitCost','unitPrice']);
+function majorMoney(amount,code){const currency=require('../domain/currency');try{return currency.format(Math.round(amount*10**currency.exponent(code)),code);}catch{return null;}}
+// "Lines" item 1 is "Line 1", not "Lines · 1".
+const itemLabel=(path,index)=>{const last=path.split(' · ').pop(),one=/ies$/.test(last)?last.replace(/ies$/,'y'):last.replace(/s$/,'');return (path.includes(' · ')?path.slice(0,path.lastIndexOf(' · ')+3):'')+(one||'Item')+' '+(index+1);};
 function contract(type){return registry.get(type)||registry.list('mutation').find(c=>c.legacyAction===type);}
 function impact(type){
  const c=contract(type),name=c?.name||type||'',records=c?.resultingRecords||[];
@@ -16,11 +23,13 @@ function fields(payload){
  function walk(value,path,depth){
   if(result.length>=120||depth>5||value===null||value===undefined||value==='')return;
   if(typeof value==='string'&&/^[\[{]/.test(value.trim())){try{value=JSON.parse(value);}catch{}}
-  if(Array.isArray(value)){value.forEach((v,i)=>walk(v,path+' · '+(i+1),depth+1));return;}
+  if(Array.isArray(value)){value.forEach((v,i)=>walk(v,itemLabel(path,i),depth+1));return;}
   if(typeof value==='object'){if(Object.hasOwn(value,'$step')){result.push({label:path,value:'Result of change '+(Number(value.$step)+1)});return;}
-   for(const[k,v]of Object.entries(value)){if(hidden.has(k)||/Hash$|Snapshot$|Id$/.test(k))continue;const money=/Minor$/.test(k)&&Number.isSafeInteger(Number(v));const key=label(money?k.replace(/Minor$/,''):k);if(money)result.push({label:path?path+' · '+key:key,value:require('../domain/currency').format(Number(v),value.currency||payload.currency||'USD')});else walk(v,path?path+' · '+key:key,depth+1);}return;}
+   for(const[k,v]of Object.entries(value)){if(hidden.has(k)||/Hash$|Snapshot$|Id$/.test(k))continue;const money=/Minor$/.test(k)&&Number.isSafeInteger(Number(v));const key=label(money?k.replace(/Minor$/,''):k);const major=MAJOR_MONEY.has(k)&&v!==null&&v!==''&&Number.isFinite(Number(v))?majorMoney(Number(v),value.currency||payload.currency||'USD'):null;if(major){result.push({label:path?path+' · '+key:key,value:major});continue;}if(money)result.push({label:path?path+' · '+key:key,value:require('../domain/currency').format(Number(v),value.currency||payload.currency||'USD')});else walk(v,path?path+' · '+key:key,depth+1);}return;}
   result.push({label:path,value:typeof value==='boolean'?(value?'Yes':'No'):String(value)});
  }
+ // Canonical order pricing resolves pack sizes, measured quantities and rounding.
+ // Proposal lines alone are not an authoritative order total.
  walk(payload,'',0);return result;
 }
 function summary(proposal){if(proposal.action_type==='settings.ask_preferences'){let p=proposal.payload||{};if(p.answerPreferences){try{p={...p,...JSON.parse(p.answerPreferences)};}catch{}}if(p.value&&typeof p.value==='object')p={...p,...p.value};return 'Update Ask preferences'+(p.answerStyle?': '+p.answerStyle:'.')+(p.answerLanguage?' · Language: '+p.answerLanguage:'')+(p.timeZone?' · Time zone: '+p.timeZone:'');}return proposal.summary;}

@@ -91,7 +91,9 @@ function createPostgresWarehouseRouter(database){
     const labels=require('../../warehouse/labels'),label={kind:'sku',id:sku.id,title:sku.display_name,
       subtitle:`SKU ${sku.code}`,barcode:sku.barcode||sku.code};
     return res.page('warehouse/label',{title:`Print ${label.title}`,nav:'warehouse',room:true,
-      label,barcodeSvg:labels.code128Svg(label.barcode),verified:labels.verifyRoundTrip(label)});
+      label,barcodeSvg:labels.code128Svg(label.barcode),verified:labels.verifyRoundTrip(label),
+      // Opened from the product page, so Back returns there rather than to the warehouse.
+      back:{href:'/inventory/'+sku.item_id,label:'Back to '+sku.item_name}});
   }));
   router.get('/warehouse/counts/new',requirePermission(permissions.VIEW,'see stock'),asyncRoute(async(req,res)=>{
     const q=String(req.query.q||'').trim().slice(0,120),category=String(req.query.category||'').trim().slice(0,120),locationId=String(req.query.locationId||'').slice(0,160);

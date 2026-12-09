@@ -72,6 +72,15 @@ main:has(> .ox), main:has(.ox[data-ox-page]) { background: #F4F6FB; }
 .ox-badge--rose { color: var(--ox-rose); background: var(--ox-rose-bg); }
 .ox-badge--blue { color: var(--ox-blue); background: var(--ox-blue-bg); }
 .ox-badge--grey { color: var(--ox-grey); background: var(--ox-grey-bg); }
+/* Choose the compact order list from its available space, including the sidebar on tablets. */
+.ox[data-ox-page="orders"] { container: orders-list / inline-size; }
+@container orders-list (max-width: 960px) {
+  .ox-table .ox-hide-sm { display: none !important; }
+  .ox-table .ox-show-sm { display: block; }
+  .ox-table td, .ox-table th { padding: 10px; }
+  .ox-table .ox-badge { height: auto; min-height: 24px; padding: 4px 10px; white-space: normal; line-height: 1.35; border-radius: 12px; align-items: flex-start; }
+  .ox-table .ox-badge::before { flex: none; margin-top: 5px; }
+}
 .ox-chip { display: inline-flex; min-width: 20px; height: 20px; padding: 0 6px; align-items: center; justify-content: center;
   border-radius: 999px; background: var(--ox-grey-bg); color: var(--ox-text-2); font-size: 12px; font-weight: 600;
   font-variant-numeric: tabular-nums; }
@@ -296,7 +305,9 @@ a.ox-order { font-weight: 700; color: var(--ox-text) !important; white-space: no
 .flash.ox-toast[data-ox-title]::before { content: attr(data-ox-title); display: block; font-weight: 700; font-size: 14px; margin-bottom: 2px; }
 .flash.ox-toast > * { color: #fff; }
 .flash.ox-toast.flash--error { background: #E11D48; box-shadow: 0 12px 32px rgba(225,29,72,.3); }
-.flash.ox-toast.flash--info, .flash.ox-toast.flash--warning { background: #0F172A; box-shadow: 0 12px 32px rgba(15,23,42,.3); }
+.flash.ox-toast.flash--info { background: #0F172A; box-shadow: 0 12px 32px rgba(15,23,42,.3); }
+/* Something still needs attention (a short order): orange, not the green of done. */
+.flash.ox-toast.flash--warning, .flash.ox-toast.flash--warn { background: #B45309; box-shadow: 0 12px 32px rgba(180,83,9,.3); }
 .ox-toast__x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: rgba(255,255,255,.16); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
 .ox-toast__x:hover { background: rgba(255,255,255,.28); }
 
@@ -394,6 +405,10 @@ select.ox-native { position: absolute !important; width: 1px !important; height:
   .ox-hide-sm { display: none !important; }
   .ox-show-sm { display: block; }
   .ox-table td, .ox-table th { padding: 10px; }
+  /* A long status ("Partly collected · remainder cancelled") wraps inside its badge instead of pushing Total off the screen. */
+  .ox-table .ox-badge { height: auto; min-height: 24px; padding: 4px 10px; white-space: normal; line-height: 1.35; border-radius: 12px; align-items: flex-start; }
+  .ox-table .ox-badge::before { flex: none; margin-top: 5px; }
+  .ox-badge__sep { white-space: nowrap; }
   .ox-input, .ox select, .ox textarea, .ox input { font-size: 16px !important; }
   .ox-form { grid-template-columns: minmax(0, 1fr); }
   .ox-side { position: static; }
@@ -627,6 +642,10 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-steps .is-done b::before { content: "✓ "; }
 .ox-steps .is-now { background: var(--ox-primary-soft); }
 .ox-steps .is-now b { color: #4338CA; }
+/* "301 / 500 · Dec 7": each part stays whole and any wrap falls after the dot; a step too narrow for one line puts the date under the count, without the dot. */
+.ox-steps__note { display: block; container-type: inline-size; }
+.ox-steps__n, .ox-steps__when { white-space: nowrap; }
+@container (max-width: 112px) { .ox-steps__when { display: block; } .ox-steps__sep { display: none; } }
 
 .ox-drawer { position: fixed; inset: 0 0 0 auto; width: 440px; max-width: 100%; height: 100%; max-height: none; margin: 0; padding: 0;
   border: 0; background: #fff; box-shadow: -20px 0 50px -20px rgba(16,24,40,.35); }
@@ -684,7 +703,9 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-empty-line[hidden] { display: none; }
 .ox-polines { table-layout: auto; }
 .ox-polines td.ox-line__pc { width: 100%; }
+/* The product cell takes the spare width; the cost box keeps room for a whole price ("1.15", not "1."). */
 .ox-polines .ox-price { width: 104px; text-align: right; }
+html:root body .ox .ox-polines .ox-price { min-width: 104px; }
 .ox-polines .ox-line__tot { min-width: 90px; white-space: nowrap; }
 .ox-packhint { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ox-text-3); white-space: nowrap; }
 .ox-more-line { display: inline-block; margin-top: 4px; }
@@ -911,6 +932,8 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-formcard { display: flex; flex-direction: column; gap: 14px; margin: 0 0 16px; padding-top: 18px; }
 .ox-formcard__f { display: flex; justify-content: flex-end; gap: 8px; }
 .ox-linked { margin: 0 0 16px; }
+/* Closed, History names its latest step; open, the list itself does, so the line is not shown twice. */
+.ox-history[open] > summary small { display: none; }
 .ox-field--half { max-width: 50%; }
 .ox-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .ox-grid2--cards { margin-top: 16px; gap: 16px; }
@@ -1329,6 +1352,8 @@ html:root body .ox-image-source-details[open] > summary { margin-bottom:16px; }
 html:root body .ox-imports__allowance { margin:0 0 18px; }
 html:root body .ox-imports__allowance > summary { padding:12px 0; cursor:pointer; font-weight:500; color:#475467; }
 html:root body .ox-imports__file input[type="file"] { min-width:0; width:100%; box-sizing:border-box; padding:8px; }
+/* The Browse files button is the visible control; the native input stays hidden for photos. */
+html:root body .ox-imports__file input[type="file"].visually-hidden { width:1px; height:1px; padding:0; }
 html:root body .ox-imports__file input[type="file"]::file-selector-button { border:0; border-radius:6px; margin-right:10px; padding:8px 12px; background:#EEF2FF; color:#4338CA; font:inherit; cursor:pointer; }
 html:root body .ox-imports__add > form > button.btn { min-height:44px; align-items:center; justify-content:center; }
 @media (max-width:760px) {
@@ -1412,4 +1437,12 @@ html:root body .ox .ox-step input {
   [data-ox-page="receive"] .ox-rcvlines td:nth-child(3)::before { content: 'Condition'; }
   [data-ox-page="receive"] .ox-rcvlines td:last-child::before { content: 'Put in'; }
   [data-ox-page="receive"] .ox-rcvlines td:not(.ox-line__pc)::before { display: block; font-size: 12px; color: var(--ox-text-2); }
+}
+
+/* On a phone every step shows: rows of three, not a strip cut off at the edge (the current step was hidden past it). */
+@media (max-width: 640px) {
+  html:root body .ox-steps:not(.ox-flow__steps) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html:root body .ox-steps:not(.ox-flow__steps) li { min-width: 0; padding: 10px; border-right: 1px solid var(--ox-divider); border-bottom: 1px solid var(--ox-divider); overflow-wrap: anywhere; }
+  html:root body .ox-steps:not(.ox-flow__steps) li:nth-child(3n) { border-right: 0; }
+  html:root body .ox-steps:not(.ox-flow__steps) li:nth-last-child(-n+3):nth-child(3n+1), html:root body .ox-steps:not(.ox-flow__steps) li:nth-last-child(-n+3):nth-child(3n+1) ~ li { border-bottom: 0; }
 }

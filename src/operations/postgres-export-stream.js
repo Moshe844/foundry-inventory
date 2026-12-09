@@ -17,10 +17,13 @@ function cell(value,{numeric=false}={}){
 function line(values,numericColumns=[]){return values.map((value,index)=>cell(value,{numeric:Boolean(numericColumns[index])})).join(',')+'\r\n';}
 function queries(itemIds){
  const currency=require('../domain/currency'),groups=new Map();for(const code of [...Intl.supportedValuesOf('currency'),'CLF','UYW']){const n=currency.exponent(code);if(n!==2){if(!groups.has(n))groups.set(n,[]);groups.get(n).push(code);}}
- const divisor='CASE '+[...groups].map(([n,codes])=>"WHEN p.currency IN ("+codes.map(c=>"'"+c+"'").join(',')+") THEN "+10**n).join(' ')+' ELSE 100 END';
+ // Money in normal units, rounded to the currency's own decimals ($0.05, not 0.0500000000…).
+ const divisor=column=>'CASE '+[...groups].map(([n,codes])=>"WHEN "+column+" IN ("+codes.map(c=>"'"+c+"'").join(',')+") THEN "+10**n).join(' ')+' ELSE 100 END';
+ const places=column=>'CASE '+[...groups].map(([n,codes])=>"WHEN "+column+" IN ("+codes.map(c=>"'"+c+"'").join(',')+") THEN "+n).join(' ')+' ELSE 2 END';
+ const major=(minor,column)=>`round(${minor}::numeric/(${divisor(column)}),${places(column)})`;
  const inventory=`SELECT i.name AS "Product",i.base_code AS "Item code",s.code AS "SKU",s.variant_label AS "Variant",
- i.unit_label AS "Unit",l.name AS "Location",coalesce(b.on_hand,0) AS "On hand",p.amount_minor AS "Selling price (minor)",p.amount_minor::numeric/(${divisor}) AS "Selling price",
- p.currency AS "Price currency",c.quantity_units AS "Units with recorded cost",c.total_cost_minor AS "Inventory value (minor)",a.base_currency AS "Book currency"
+ i.unit_label AS "Unit",l.name AS "Location",coalesce(b.on_hand,0) AS "On hand",p.amount_minor AS "Selling price (minor)",${major('p.amount_minor','p.currency')} AS "Selling price",
+ p.currency AS "Price currency",c.quantity_units AS "Units with recorded cost",c.total_cost_minor AS "Inventory value (minor)",${major('c.total_cost_minor','a.base_currency')} AS "Inventory value",a.base_currency AS "Book currency"
  FROM items i JOIN skus s ON s.workspace_id=i.workspace_id AND s.item_id=i.id
  LEFT JOIN balances b ON b.workspace_id=s.workspace_id AND b.sku_id=s.id
  LEFT JOIN locations l ON l.workspace_id=b.workspace_id AND l.id=b.location_id
@@ -73,7 +76,8 @@ async function download(database,workspaceId,res,{itemIds=null}={}){
   }
   const info=[['StockChief — current inventory export'],['Inventory',workspace.name],['Exported at (UTC)',new Date().toISOString()],
    ['Scope',itemIds?'Selected products in this inventory':'This inventory only; not other businesses'],
-   ['Money','Minor amounts are exact currency units (USD cents, JPY yen). Keep the currency column. Selling price is also supplied in major currency units in its own numeric column.'],
+   ['Money','In Inventory, Selling price and Inventory value are in normal currency units ($2.50). Columns ending in (minor) hold the same amounts as exact minor units (USD cents, JPY yen) for reconciliation.'],
+   ['Other files','The files after Inventory are full record copies for backup or moving systems: they keep internal ids, minor units and UTC times.'],
    ['Data','CSV files open in spreadsheet programs. All rows share one database snapshot.'],
    ['Imported source details','Additional source fields are retained in the attributes JSON column.'],[],['File','Records'],...Object.entries(counts)];
   info.push(['Custody','Rental, consignment and inspection locations are protected from ordinary sales availability. Agreement records distinguish our assets from supplier-owned goods.']);

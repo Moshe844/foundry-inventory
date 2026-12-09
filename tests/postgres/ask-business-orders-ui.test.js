@@ -137,7 +137,7 @@ test('real Chromium Ask StockChief safely prepares and executes grounded custome
     const reviewText=await page.locator('main').innerText();
     assert.match(reviewText,/sales_order\.create/);
     assert.doesNotMatch(reviewText,/\[object Object\]/,'the approval must show nested order lines');
-    assert.match(reviewText,/Lines · 1 · Quantity\s+4/);
+    assert.match(reviewText,/Line 1 · Quantity\s+4/);
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Approve only this change',exact:true}).click()]);
     const salesOrder=(await database.query(`SELECT so.*,sol.quantity_ordered,sol.unit_price_minor FROM sales_orders so
       JOIN sales_order_lines sol ON sol.sales_order_id=so.id WHERE so.workspace_id=$1`,[one.workspace_id])).rows[0];

@@ -1,6 +1,9 @@
 <div class="field" data-document-picker>
   <button class="btn" type="button" data-browse-document>Browse files</button>
-  <span class="field-help">Choose an Excel, CSV or PDF from Downloads. The file chooser above also supports photos.</span>
-  <span class="field-help" role="status" data-document-picker-status></span>
+  <% if (locals.photoInput) { %><span class="field-help">An Excel, CSV or PDF from your device. On Android, choose Files or Browse, then Downloads.</span>
+  <label class="field-help field-help__link" for="<%= photoInput %>">Choose a photo instead</label>
+  <span class="field-help" role="status" data-document-picker-status>No file chosen yet.</span>
+  <% } else { %><span class="field-help">Choose an Excel, CSV or PDF from Downloads. The file chooser above also supports photos.</span>
+  <span class="field-help" role="status" data-document-picker-status></span><% } %>
   <input type="file" data-document-fallback aria-label="Spreadsheet document selector" accept="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values,application/pdf,application/json,text/plain,application/vnd.oasis.opendocument.spreadsheet" hidden>
 </div>

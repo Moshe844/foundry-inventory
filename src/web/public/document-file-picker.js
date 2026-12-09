@@ -12,6 +12,12 @@
     const fallback = form?.querySelector('[data-document-fallback]');
     const status = form?.querySelector('[data-document-picker-status]');
     if (!input || !fallback || !status) return;
+    // Imports hides the native input behind this button: name what was chosen
+    // there too, and ask for a missing file in words rather than a browser bubble.
+    if (typeof input.addEventListener === 'function') {
+      input.addEventListener('change', () => { const file = input.files && input.files[0]; if (file) status.textContent = file.name + ' selected. Choose Read the file to preview it.'; });
+      input.addEventListener('invalid', (event) => { event.preventDefault(); status.textContent = 'Choose a file first.'; if (typeof button.focus === 'function') button.focus(); });
+    }
     let useFallback = typeof window.showOpenFilePicker !== 'function';
     function attach(file) {
       if (!file) return;

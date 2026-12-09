@@ -59,12 +59,22 @@ function createPostgresTransfersRouter(database) {
     [req.ctx.workspaceId,req.query.skuId,req.query.locationId])).rows.length;
     if(!valid)return res.status(404).json({error:'Choose a product and source from this inventory.'});
     await require('../../operations/postgres-warehouse-access').assertLocations(database,req.ctx,[req.query.locationId]);
-    return res.json(await transfers.sourceAvailable(database,req.ctx.workspaceId,req.query.skuId,req.query.locationId));
+    const result=await transfers.sourceAvailable(database,req.ctx.workspaceId,req.query.skuId,req.query.locationId);
+    // None here: name the place holding the most, so the form can start from there.
+    if(!(Number(result.available)>0)){
+      const best=(await database.query(`SELECT b.location_id FROM balances b JOIN locations l ON l.workspace_id=b.workspace_id AND l.id=b.location_id
+        WHERE b.workspace_id=$1 AND b.sku_id=$2 AND b.location_id<>$3 AND b.on_hand>0 AND l.is_active=1 AND l.custody_agreement_id IS NULL
+        ORDER BY b.on_hand DESC,l.id LIMIT 1`,[req.ctx.workspaceId,req.query.skuId,req.query.locationId])).rows[0];
+      if(best)return res.json({...result,betterLocationId:best.location_id});
+    }
+    return res.json(result);
   }));
   router.get('/transfers/new', asyncRoute(async (req, res) => {
     permissions.assertCan(req.user, permissions.REQUEST_TRANSFER, 'request an inventory transfer');
     const [locations, skus] = await Promise.all([
-      database.query(`SELECT * FROM locations WHERE workspace_id=$1 AND is_active=1 AND custody_agreement_id IS NULL ORDER BY lower(name),id`,
+      // Places holding stock come first, so "Move from" does not default to an empty one.
+      database.query(`SELECT l.*,EXISTS(SELECT 1 FROM balances b WHERE b.workspace_id=l.workspace_id AND b.location_id=l.id AND b.on_hand>0) AS has_stock
+        FROM locations l WHERE l.workspace_id=$1 AND l.is_active=1 AND l.custody_agreement_id IS NULL ORDER BY has_stock DESC,lower(l.name),l.id`,
         [req.ctx.workspaceId]),
       req.query.itemIds?database.query(`SELECT s.*,i.name AS item_name,i.tracking_mode FROM skus s JOIN items i ON i.id=s.item_id
         WHERE s.workspace_id=$1 AND s.is_active=1 AND i.is_active=1
@@ -117,7 +127,7 @@ function createPostgresTransfersRouter(database) {
   }));
   router.post('/transfers/:id/dispatch', asyncRoute(async (req, res) => {
     const transfer = await transfers.dispatch(database, req.ctx, req.params.id, req.body);
-    req.flash('success', `${transfer.transfer_number} left ${transfer.source_name}; ${transfer.totals.inTransit} units are now in transit.`);
+    req.flash('success', `${transfer.transfer_number} left ${transfer.source_name}; ${transfer.totals.inTransit} ${Number(transfer.totals.inTransit)===1?'unit is':'units are'} now on the way.`);
     return res.redirect(303, `/transfers/${transfer.id}`);
   }));
   router.post('/transfers/:id/in-transit', asyncRoute(async (req, res) => {
@@ -134,7 +144,7 @@ function createPostgresTransfersRouter(database) {
       { idempotencyKey: `${baseKey}:dispatch` });
     if (transfer.status === 'SHIPPED') transfer = await transfers.markInTransit(database, req.ctx, req.params.id,
       { idempotencyKey: `${baseKey}:in-transit` });
-    req.flash('success', `${transfer.transfer_number} left ${transfer.source_name}; ${transfer.totals.inTransit} units are now in transit.`);
+    req.flash('success', `${transfer.transfer_number} left ${transfer.source_name}; ${transfer.totals.inTransit} ${Number(transfer.totals.inTransit)===1?'unit is':'units are'} now on the way.`);
     return res.redirect(303, `/transfers/${transfer.id}`);
   }));
   router.post('/transfers/:id/receive', asyncRoute(async (req, res) => {
