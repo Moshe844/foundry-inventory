@@ -10,7 +10,7 @@ test('an explicitly resumed rejected native final returns typed feedback to the 
  process.env.STOCKCHIEF_RUNTIME_ENV='staging';Object.assign(process.env,(await require('../../scripts/provision-codex-staging').provision(db,{businessName:'Testing',emails:[email]})).environment);process.env.FOUNDRY_DATABASE_URL=cluster.connectionString;
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1",[ctx.workspaceId]);
  await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),request='Tell me this business name, without changing anything.';
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),request='Tell me this business name, without changing anything.';
  const started=await pilot.start(db,ctx,request);let calls=0;
  const fake=async(_url,init)=>{calls++;const body=JSON.parse(init.body),goal=await store.get(db,ctx,started.goalId),entry=Object.values(goal.checkpoint.harness.evidence).findLast(e=>e.name==='authorized_environment');assert(entry);
   if(calls>=2){assert(JSON.stringify(body).includes('host_verification_feedback'));assert(JSON.stringify(body).includes('EVIDENCE_POINTER_NOT_FOUND'));assert(JSON.stringify(body).includes(request));}

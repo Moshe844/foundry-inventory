@@ -53,7 +53,7 @@ test('policy fit reviews lasting effects without consuming the goal verification
   assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.stock_threshold_rules WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
  });
 
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const started=await pilot.start(db,ctx,recorded.ownerInstruction);
  let sdkCalls=0,checks=0,counted=0;
  const fake=async(_url,init)=>{

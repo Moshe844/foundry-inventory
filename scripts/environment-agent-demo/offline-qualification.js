@@ -44,6 +44,7 @@ function protocol(provider,body,turn,last,{stress=false,toolName='environment_br
 async function qualify(candidate,{stress=false,turns=12,mode='context'}={}){
  const cluster=await require('../../tests/helpers/postgres-cluster').startCluster();
  const db=require('../../src/db/postgres').openPostgres(cluster.connectionString);let relay,budget,timer;
+ const previousAiMeter=process.env.STOCKCHIEF_AI_METER;process.env.STOCKCHIEF_AI_METER='cost';
  try{
   await require('../../src/db/migrate-postgres').migratePostgres(db);await require('./run-pilot').seedPrices(db);
   const owner=await require('../../src/domain/postgres-auth-service').createBusiness(db,{name:'Offline qualifier',businessName:'Offline qualifier',
@@ -90,6 +91,6 @@ async function qualify(candidate,{stress=false,turns=12,mode='context'}={}){
    control:events.filter(e=>e.kind==='model_control'),
    context:events.filter(e=>['wire_context','working_context'].includes(e.kind)),
    blocked:events.filter(e=>e.kind==='model_call_blocked'),unresolved:budget.status().unresolved,paidCalls:0};
- }finally{clearTimeout(timer);await relay?.close();budget?.close();await db.close();await cluster.stop();}
+ }finally{if(previousAiMeter===undefined)delete process.env.STOCKCHIEF_AI_METER;else process.env.STOCKCHIEF_AI_METER=previousAiMeter;clearTimeout(timer);await relay?.close();budget?.close();await db.close();await cluster.stop();}
 }
 module.exports={qualify};

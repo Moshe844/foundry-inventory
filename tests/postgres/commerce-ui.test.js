@@ -142,7 +142,7 @@ test('real Chromium runs PostgreSQL purchasing, receiving, supplier money, custo
     // The pickup confirmation and the order's books card (wording from 87b90589/791f7d8b).
     const pickedUp=await page.locator('main').innerText();
     assert.match(pickedUp,/Picked up\. Stock, the books and the invoice are updated\./);
-    assert.match(pickedUp,/The sale went on the books automatically: revenue, the customer receivable, product cost, and inventory value\./);
+    assert.match(pickedUp,/Net sale \$60\.00 − product cost \$32\.00 = gross profit \$28\.00\./);
     assert.equal(Number((await database.query('SELECT on_hand FROM balances WHERE workspace_id=$1 AND sku_id=$2 AND location_id=$3',
       [ctx.workspaceId,item.skuIds[0],location.id])).rows[0].on_hand),6);
     await page.locator('details#money > summary').click();

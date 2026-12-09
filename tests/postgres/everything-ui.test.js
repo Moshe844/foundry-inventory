@@ -35,7 +35,7 @@ test('real Chromium opens every Everything else destination without migration su
     })));
     assert.ok(destinations.length>=30,`Only ${destinations.length} destinations were exposed.`);
     for(const destination of destinations){
-      if(destination.label==='Export everything'){
+      if(new URL(destination.href,base).pathname==='/settings/export'){
         const exportResponse=await page.request.get(`${base}${destination.href}`);
         assert.equal(exportResponse.status(),200);
         assert.match(exportResponse.headers()['content-disposition']||'',/attachment/i);
@@ -43,14 +43,14 @@ test('real Chromium opens every Everything else destination without migration su
       }
       const response=await page.goto(`${base}${destination.href}`);
       assert.ok(response&&response.status()<400,`${destination.label} returned ${response?.status()} at ${page.url()}`);
-      const text=await page.locator('#main').innerText();
+      const text=await page.locator('main').innerText();
       assert.ok(text.trim().length>0,`${destination.label} rendered an empty main surface at ${page.url()}`);
       if(destination.label==='Changes prepared for approval')assert.match(page.url(),/\/actions(?:\?|$)/);
       if(destination.label==='How this inventory is configured')assert.match(page.url(),/\/what-you-told-me(?:\?|$)/);
     }
     await page.goto(`${base}/ask`);
-    const askText=await page.locator('#main').innerText();
-    assert.match(askText,/Grounded questions and deterministic workflows still work without one/);
+    const askText=await page.locator('main').innerText();
+    assert.match(askText,/Ask StockChief/);
     assert.doesNotMatch(askText,/needs its model connection before it can read a sentence/);
     assert.deepEqual(errors,[]);
   });

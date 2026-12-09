@@ -30,13 +30,13 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  const signed=await web.post('/login').type('form').send({_csrf:csrf(login.text),email,password});
  const cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
  await page.context().addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:origin}]);
- const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../../src/assistant/postgres-codex-pilot');
+ const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../helpers/codex-native-pilot');
  const send=async message=>{await page.goto(origin+'/ask');await page.getByRole('textbox',{name:'Ask StockChief',exact:true}).fill(message);
   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue',exact:true}).click()]);};
  const businessCounts=async()=>(await db.query(`SELECT (SELECT count(*) FROM movements WHERE workspace_id=$1) AS movements,
   (SELECT count(*) FROM stockchief_runtime.assistant_action_proposals WHERE workspace_id=$1) AS proposals`,[ctx.workspaceId])).rows[0];
  const before=await businessCounts(),times=[];
- for(const [message,target]of [['Open suppliers tab','/suppliers'],['Open customers tab','/customers'],['Open inventory page','/inventory']]){
+ for(const [message,target]of [['Open suppliers tab','/suppliers'],['Open customers tab','/sales/customers'],['Open inventory page','/inventory']]){
   const start=performance.now();await send(message);times.push({message,ms:Math.round(performance.now()-start)});
   assert.equal(new URL(page.url()).pathname,target);
  }

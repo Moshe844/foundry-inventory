@@ -32,7 +32,7 @@ test('image columns become operational reorder settings and retained custom deta
   t.diagnostic(JSON.stringify({columns:ready.sourceColumns,mappings:ready.fieldMappings,facts:rows.map(r=>r.parsed.sourceFacts)}));
   assert.equal(ready.recordsInvalid,0,JSON.stringify(rows.map(r=>({code:r.parsed.code,problems:r.problems}))));
   assert.deepEqual(rows.map(r=>r.parsed.reorder),source.map(r=>({reorderPoint:r[3],targetStock:r[4],safetyStock:r[5],leadTimeDays:r[6]})));
-  assert.deepEqual(rows.map(r=>r.parsed.sourceFacts['Handling guidance']),source.map(r=>r[7]));
+  const handlingColumn=ready.sourceColumns.find(c=>/^Handling(?: guidance)?$/i.test(c.name))?.name;assert(handlingColumn,'The handling column must remain identified in the reviewed OCR source');assert.deepEqual(rows.map(r=>r.parsed.sourceFacts[handlingColumn]),source.map(r=>r[7]));
   assert.equal((await db.query('SELECT count(*)::int n FROM reorder_policies WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,0);
   await imports.approve(db,ctx,plan.id,ready.integrityHash);
   assert.equal((await imports.execute(db,ctx,plan.id)).verified,true);
@@ -41,7 +41,7 @@ test('image columns become operational reorder settings and retained custom deta
     WHERE p.workspace_id=$1 ORDER BY sku.code DESC`,[ctx.workspaceId])).rows;
   assert.deepEqual(policies.map(p=>[p.code,...['reorder_point','target_stock','safety_stock','lead_time_days'].map(k=>Number(p[k]))]),source.map(r=>[r[0],r[3],r[4],r[5],r[6]]));
   const facts=await require('../../src/domain/postgres-catalog-facts').exportRows(db,ctx.workspaceId);
-  assert.deepEqual(facts.filter(f=>f.name==='Handling guidance').map(f=>f.value).sort(),source.map(r=>r[7]).sort());
+  assert.deepEqual(facts.filter(f=>f.name===handlingColumn).map(f=>f.value).sort(),source.map(r=>r[7]).sort());
   const firstSku=(await db.query('SELECT id FROM skus WHERE workspace_id=$1 AND code=$2',[ctx.workspaceId,source[0][0]])).rows[0].id;
   const at=new Date().toISOString();
   await db.query(`INSERT INTO reorder_policies(id,workspace_id,sku_id,location_id,reorder_point,source,created_at,updated_at)

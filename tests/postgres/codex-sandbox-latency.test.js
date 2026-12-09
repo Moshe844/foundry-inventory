@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 test('actual Docker spare removes creation from the request path and never shares scratch files',{timeout:90000},async t=>{
- const image=process.env.STOCKCHIEF_DEMO_IMAGE;if(!image)throw Error('IMMUTABLE_LOCAL_IMAGE_REQUIRED');
+ const image=process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||process.env.STOCKCHIEF_DEMO_IMAGE;if(!image)throw Error('IMMUTABLE_LOCAL_IMAGE_REQUIRED');
  const {prepareSandbox}=require('../../scripts/environment-agent-demo/codex-runtime'),{createPool}=require('../../scripts/environment-agent-demo/codex-sandbox-pool');
  const start=Date.now(),cold=await prepareSandbox(image),coldMs=Date.now()-start;let first,second;
  const pool=createPool({image});t.after(async()=>{await Promise.allSettled([cold.sandbox.close(),first?.sandbox.close(),second?.sandbox.close()]);await pool.close();});

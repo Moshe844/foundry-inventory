@@ -1,5 +1,7 @@
 'use strict';
 process.env.NODE_ENV='test';
+// This retained raw-cost transport fixture predates prepaid customer credits.
+process.env.STOCKCHIEF_AI_METER='cost';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {randomUUID}=require('node:crypto'),base='../../scripts/environment-agent-demo/';
 const goals=require('../../src/assistant/postgres-goal-store'),wire=require(base+'codex-wire');

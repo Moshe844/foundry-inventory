@@ -63,7 +63,7 @@ test('repaired gateway preserves approvals and durable state for numeric operati
     return {data,usage:pricedUsage()};
    }};
    const injected={query:async(sql,args)=>{
-    if(phase===3&&verificationReads===0&&/\bbalances\b/i.test(sql)){verificationReads++;throw Object.assign(new Error('Transient connection reset'),{code:'08006'});}
+    if(phase===3&&verificationReads===0&&/\bAS products_ever\b/i.test(sql)){verificationReads++;throw Object.assign(new Error('Transient connection reset'),{code:'08006'});}
     return db.query(sql,args);
    }};
    const transientDb={...db,query:(sql,args)=>require('../../scripts/environment-agent-demo/read-recovery').query(injected,sql,args,()=>retries++)};

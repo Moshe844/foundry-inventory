@@ -179,7 +179,7 @@ function createSession({database,ctx,goalId,runToken,candidate,authorize,verifyO
    // durable navigation/receipt observations. They grant no later authority;
    // every model, tool and business boundary still performs its fresh checks.
    const resumed=Boolean(h.native?.codex?.threadId);
-   const initialContracts=resumed?null:require('./gateway').initialContractsSnapshot(access.catalogue,access.actor);
+   const initialContracts=resumed?null:require('./gateway').initialContractsSnapshot(access.catalogue,access.actor,{clock:access.environment?.clock||null});
    const executionState=resumed?await executionSnapshot(h,goal,client,access):null;
    const initialNavigation=resumed?null:await navigationSnapshot(h,goal,client,access);
    const saved=await loadSnapshot(h,goal,client,access);

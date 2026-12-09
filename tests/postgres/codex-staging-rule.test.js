@@ -24,7 +24,7 @@ test('recorded zero-argument rule call completes through budgeted helpers, appro
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Test shelf',kind:'warehouse'});
  const inventory=require('../../src/domain/postgres-inventory-engine');
  for(const item of items)await inventory.receive(db,ctx,{skuId:item.skuIds[0],locationId:place.id,quantity:10,reference:'FIXTURE',idempotencyKey:item.itemId});
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const original='Set up a warning whenever one of my products falls below 10 units, and make sure the warning actually works.';
  const response=await pilot.start(db,ctx,original);
  let sdkCalls=0,helperCalls=0,counted=0;

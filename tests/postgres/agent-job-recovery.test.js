@@ -9,7 +9,7 @@ test('pre-claim dead jobs stop visibly and resume the same goal without resettin
  const ctx={workspaceId:owner.workspaceId,actorId:owner.userId};process.env.STOCKCHIEF_RUNTIME_ENV='staging';
  Object.assign(process.env,(await require('../../scripts/provision-codex-staging').provision(db,{businessName:'Recovery business',emails:[email]})).environment);
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,approval_reference='OFFLINE_NO_MODELS' WHERE workspace_id=$1",[ctx.workspaceId]);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),jobs=require('../../src/operations/postgres-job-queue');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),jobs=require('../../src/operations/postgres-job-queue');
  const started=await pilot.start(db,ctx,'Investigate current supplier deliveries without changing anything.'),original=await store.get(db,ctx,started.goalId);
  assert.equal((await store.progress(db,ctx,original.id)).worker_available,false);
  await db.query('UPDATE stockchief_runtime.codex_pilots SET worker_seen_at=now(),worker_identity=$2 WHERE workspace_id=$1',[ctx.workspaceId,'offline-worker']);

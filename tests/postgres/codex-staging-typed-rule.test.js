@@ -19,7 +19,7 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Typed shelf',kind:'warehouse'});
  const inventory=require('../../src/domain/postgres-inventory-engine');
  for(const item of items)await inventory.receive(db,ctx,{skuId:item.skuIds[0],locationId:place.id,quantity:10,reference:'FIXTURE',idempotencyKey:item.itemId});
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const original='Set up a warning whenever one of my products falls below 10 units, and make sure the warning actually works.';
  const changes=codes.map(sku=>({domain:'stock_alert',operation:'set',sku,notificationThreshold:10,notificationMetric:'on_hand',notificationComparator:'below'}));
  assert(JSON.stringify(changes).length<2000,'Existing argument-size ceiling is unchanged');

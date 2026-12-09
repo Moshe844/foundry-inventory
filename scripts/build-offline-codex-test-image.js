@@ -2,7 +2,7 @@
 // CI-only dependency preparation. Tests still run the immutable image without
 // network, host mounts or credentials through the existing certified sandbox.
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const version=require('./environment-agent-demo/codex-wire').VERSION;
+const policy=require('./environment-agent-demo/codex-wire'),version=policy.VERSION;
 const root=path.resolve(__dirname,'..'),directory=path.join(root,'data/environment-agent-demo/offline-ci-build');
 fs.mkdirSync(directory,{recursive:true});
 const run=(args,options={})=>execFileSync('docker',args,{windowsHide:true,timeout:360000,encoding:'utf8',...options});
@@ -25,7 +25,7 @@ const image=fs.readFileSync(idfile,'utf8').trim();
 if(!/^sha256:[a-f0-9]{64}$/.test(image))throw Error('IMMUTABLE_IMAGE_REQUIRED');
 const cli=run(['run','--rm','--network','none','--read-only','--entrypoint','/opt/codex/vendor/x86_64-unknown-linux-musl/bin/codex',image,'--version']).trim();
 if(!cli.endsWith(version))throw Error('CLI_VERSION_MISMATCH');
-const manifest=path.join(root,'data/environment-agent-demo/codex-sdk-sol-high');fs.mkdirSync(manifest,{recursive:true});
-fs.writeFileSync(path.join(manifest,'runtime.json'),JSON.stringify({image,sdkVersion:version,cli}));
-if(process.env.GITHUB_ENV)fs.appendFileSync(process.env.GITHUB_ENV,'STOCKCHIEF_OFFLINE_CODEX_IMAGE='+image+'\n');
-console.log(JSON.stringify({image,sdkVersion:version,cli,paidCalls:0}));
+for(const name of ['codex-sdk-sol-high','codex-sdk-approval-handoff','codex-operator-context-20261015']){const manifest=path.join(root,'data/environment-agent-demo',name);fs.mkdirSync(manifest,{recursive:true});fs.writeFileSync(path.join(manifest,'runtime.json'),JSON.stringify({image,sdkVersion:version,cli,profile:policy.PROFILE.id,model:policy.MODEL,effort:policy.EFFORT}));}
+if(process.env.GITHUB_ENV)fs.appendFileSync(process.env.GITHUB_ENV,'STOCKCHIEF_OFFLINE_CODEX_IMAGE='+image+'\nSTOCKCHIEF_DEMO_IMAGE='+image+'\n');
+async function certify(){const sandbox=await require('./environment-agent-demo/sandbox').createSandbox({image,runtimeFiles:require('./environment-agent-demo/codex-image-contract').expectedFiles()});try{const proof=await sandbox.certify();fs.writeFileSync(path.join(root,'data/environment-agent-demo/sandbox-certificate.json'),JSON.stringify({...proof,sourceHash:require('./environment-agent-demo/certification').sourceHash(),testOnly:true}));console.log(JSON.stringify({image,sdkVersion:version,cli,isolationCertified:proof.passed,paidCalls:0}));}finally{await sandbox.close();}}
+certify().catch(error=>{console.error(error);process.exitCode=1;});

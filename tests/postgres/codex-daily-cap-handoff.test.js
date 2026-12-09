@@ -10,7 +10,7 @@ test('recorded daily-cap stop retains its typed reason and evidence, blocks upst
  process.env.STOCKCHIEF_RUNTIME_ENV='staging';Object.assign(process.env,(await require('../../scripts/provision-codex-staging').provision(db,{businessName:'Daily-cap fixture',emails:[email]})).environment);
  process.env.FOUNDRY_DATABASE_URL=cluster.connectionString;process.env.STOCKCHIEF_AI_MAX_MODEL_ATTEMPTS_PER_DAY='1';process.env.STOCKCHIEF_CODEX_MODEL_POLICY=JSON.stringify({default:{initialTier:'fast',profiles:{fast:'sol-low'}}});
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=1000000,approval_reference='OFFLINE ONLY' WHERE workspace_id=$1",[ctx.workspaceId]);await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),conversation=require('../../src/assistant/agent-conversation');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),conversation=require('../../src/assistant/agent-conversation');
  const response=await pilot.start(db,ctx,'Read only: how many active products exist?');let calls=0;
  const fake=async(_url,init)=>{const body=JSON.parse(init.body);calls++;
   if(calls===1)return require('../helpers/codex-offline-response')(body,calls,

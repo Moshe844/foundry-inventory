@@ -16,7 +16,7 @@ test('actual pinned SDK preserves the recorded two responses then unknown third-
  // The current credit-only commercial transport requires an actual funded
  // included allowance, even when the provider and its responses are fake.
  await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE')",[randomUUID(),owner.accountId]);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),conversation=require('../../src/assistant/agent-conversation');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),conversation=require('../../src/assistant/agent-conversation');
  const started=await pilot.start(db,ctx,'Prepare a purchase order after inspecting the authorized inventory and application, without committing the proposed order.');let calls=0;
  const options={image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE,apiKey:'FAKE',countInput:async()=>({object:'response.input_tokens',input_tokens:200}),fetchImpl:async(_url,init)=>{
   calls++;assert.equal(typeof init.headers['x-client-request-id'],'string');const body=JSON.parse(init.body);

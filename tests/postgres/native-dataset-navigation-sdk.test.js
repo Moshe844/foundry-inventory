@@ -10,7 +10,7 @@ test('actual Codex SDK opens a governed report link absent from its starting scr
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1",[ctx.workspaceId]);await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
  const product=await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:'Report-only product '+randomUUID(),baseCode:randomUUID(),trackingMode:'quantity'});
  await db.query('UPDATE items SET is_active=0 WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,product.itemId]);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),started=await pilot.start(db,ctx,'Inspect the reported record without changing anything.');let calls=0,proof;
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),started=await pilot.start(db,ctx,'Inspect the reported record without changing anything.');let calls=0,proof;
  function find(v){if(typeof v==='string'){try{const hit=find(JSON.parse(v));if(hit)return hit;}catch{}const match=v.match(/LINK_PROOF=(\{[^\r\n]*\})/);if(match)return JSON.parse(match[1]);}else if(v&&typeof v==='object')for(const child of Object.values(v)){const hit=find(child);if(hit)return hit;}return null;}
  const fake=async(_url,init)=>{const body=JSON.parse(init.body);
   if(body.text?.format?.name==='native_answer_scope_fit_v2'){

@@ -2,9 +2,10 @@
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const base='../../scripts/environment-agent-demo/',goals=require('../../src/assistant/postgres-goal-store');
-const recordedDirectory='data/environment-agent-demo/codex-sdk-sol-high-lifecycle-live-2026-10-12';
+const recordedDirectory=process.env.STOCKCHIEF_RECORDED_APPROVAL_DIRECTORY||'data/environment-agent-demo/codex-sdk-sol-high-lifecycle-live-2026-10-12';
+const recordedAvailable=['attempt/goal.json','summary.json','proposed-live-task.json','attempt/trace.jsonl'].every(name=>fs.existsSync(path.join(recordedDirectory,name)));
 const artifactDirectory='data/environment-agent-demo/codex-sdk-approval-handoff';
-test('actual recorded live boundary: SDK pauses at persisted approval despite 24 requests/30 tools, disconnection and stopped spending; approval/execution/resumption is idempotent',{timeout:180000},async t=>{
+test('actual recorded live boundary: SDK pauses at persisted approval despite 24 requests/30 tools, disconnection and stopped spending; approval/execution/resumption is idempotent',{timeout:180000,skip:!process.env.STOCKCHIEF_RECORDED_APPROVAL_DIRECTORY&&!recordedAvailable&&'Requires private captured approval-run artifacts: set STOCKCHIEF_RECORDED_APPROVAL_DIRECTORY'},async t=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'stockchief-approval-boundary-')),cleanup=[];
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
  t.after(async()=>{for(const close of cleanup.reverse())await close();await db.close();await cluster.stop();fs.rmSync(temp,{recursive:true,force:true});delete process.env.STOCKCHIEF_CODEX_SDK_DEMO;});

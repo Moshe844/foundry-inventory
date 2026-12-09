@@ -38,7 +38,8 @@ test('migrated event-feed clients retain native PostgreSQL inventory semantics a
     const branch=await locations.createLocation(database,ctx,{name:'Branch store',kind:'store'});
     const item=await catalog.createItem(database,ctx,{name:'Legacy Filter',baseCode:'LF-100',trackingMode:'quantity',unitLabel:'unit'});
     const skuId=item.skuIds[0];
-    await inventory.receive(database,ctx,{skuId,locationId:main.id,quantity:30,reference:'OPENING',idempotencyKey:'legacy-opening'});
+    await require('../../src/accounting/postgres-ledger').configure(database,ctx,{currency:'USD',startDate:'2026-01-01'});
+    await require('../../src/accounting/postgres-stock-receipt').receive(database,ctx,{skuId,locationId:main.id,quantity:30,unitCost:'1.00',reference:'OPENING',idempotencyKey:'legacy-opening'});
     const supplier=await commerce.createSupplier(database,ctx,{name:'Legacy Supply',email:'legacy-supply@example.test'});
     const at=nowIso();
     await database.query(`INSERT INTO supplier_items
@@ -58,12 +59,12 @@ test('migrated event-feed clients retain native PostgreSQL inventory semantics a
       {eventId:'legacy-sale',type:'sale',supplierCode:'LEGACY-FILTER',supplierName:'Legacy Supply',
         locationName:'Main warehouse',quantity:3,occurredAt:'2026-09-20T12:00:00.000Z'},
       {eventId:'legacy-damage',type:'damage',skuCode:'LF-100',locationName:'Main warehouse',quantity:2},
-      {eventId:'legacy-count',type:'count',skuCode:'LF-100',locationName:'Main warehouse',countedQty:20},
+      {eventId:'legacy-count',type:'count',skuCode:'LF-100',locationName:'Main warehouse',countedQty:20,occurredAt:new Date().toISOString()},
       {eventId:'legacy-transfer',type:'transfer',skuCode:'LF-100',fromLocationName:'Main warehouse',
         toLocationName:'Branch store',quantity:7},
     ]};
     const accepted=await fetch(`${base}/api/v1/feed/events`,{method:'POST',headers,body:JSON.stringify(batch)});
-    assert.equal(accepted.status,200);const acceptedBody=await accepted.json();
+    const acceptedBody=await accepted.json();assert.equal(accepted.status,200,JSON.stringify(acceptedBody));
     assert.deepEqual({accepted:acceptedBody.accepted,replayed:acceptedBody.replayed,rejected:acceptedBody.rejected},
       {accepted:4,replayed:0,rejected:0});
     assert.deepEqual(acceptedBody.results.map((entry)=>entry.type),['issue','issue','adjust','transfer']);

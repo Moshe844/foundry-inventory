@@ -35,7 +35,7 @@ for(const mode of ['original','inherited','commercial'])test('actual Staging SDK
  const item=await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:sku,baseCode:sku,trackingMode:'quantity'});
  const loc=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:location,kind:'warehouse'});
  const variant=(await db.query('SELECT id,code FROM skus WHERE item_id=$1',[item.itemId])).rows[0];
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  await require('../../src/assistant/postgres-service').ask(db,ctx,'Open suppliers tab');
  const response=await pilot.start(db,ctx,`Receive 3 ${variant.code} at ${location}, reference OFFLINE-STAGING, after approval, then verify the current stock.`,{page:{path:'/inventory'}});
  const steps=[{capability:'inventory.receive',arguments:[{name:'sku',value:variant.code},{name:'location',value:location},{name:'quantity',value:3},{name:'reference',value:'OFFLINE-STAGING'}],dependsOn:[]}];

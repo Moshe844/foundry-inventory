@@ -36,7 +36,7 @@ test('durable receipts, scope-safe recovery and final verification work without 
   const replay=await run.session.execute('business_operations',{steps},()=>{throw new Error('Must not duplicate a committed effect');});
   assert.equal(replay.replayed,true);assert.equal(replay.canonicalReceipt.operations[0].status,'EXECUTED');
   const result=await worker.run({...run,candidate:'openai',goal:run.held.original_request,budget:{status:()=>({stopped:true})},browser:{}});
-  assert.match(result.answer,/catalog.create_item/);assert.match(result.answer,/RECEIPT-PART/);
+  assert.match(result.answer,/Create product.*RECEIPT-PART/);assert.match(result.answer,/RECEIPT-PART/);
   assert.match(result.answer,/every part.*not been established/);
   const durable=await goals.get(db,ctx,run.held.id);
   assert.equal(durable.status,'BLOCKED');assert.equal(durable.checkpoint.harness.completionSource,'partial_verified_receipt');
@@ -68,6 +68,7 @@ test('durable receipts, scope-safe recovery and final verification work without 
   const fresh=await attach(run.held);let text='',offset=0;
   do{const page=await fresh.session.evidence({id:visible.evidenceId,offset});
    assert.equal(page.offsetUnit,'record');for(const record of page.records){
+    if(record.path.includes('/_stockchief'))continue; // Issued transport references are metadata, not report text.
     assert.equal(record.path,'/rows/0/name');assert.equal(record.start,text.length);text+=record.text;
    }offset=page.nextOffset;}while(offset!==null);
   assert.equal(text,output.rows[0].name);
