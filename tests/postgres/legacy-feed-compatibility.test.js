@@ -91,8 +91,8 @@ test('migrated event-feed clients retain native PostgreSQL inventory semantics a
       AND connector_id=$2 AND external_event_id='legacy-unknown'`,[ctx.workspaceId,feed.connection.id])).rows[0].status,'REJECTED');
     assert.deepEqual(await balances(),{[main.id]:13,[branch.id]:7});
     await page.goto(`${base}/settings/connections/${feed.connection.id}`);
-    assert.match(await page.locator('main').innerText(),/Needs attention/);
-    assert.match(await page.locator('main').innerText(),/did not match a product/i);
+    assert.match(await page.locator('main').innerText(),/The last update failed/);
+    assert.match((await database.query('SELECT last_error FROM workspace_connectors WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,feed.connection.id])).rows[0].last_error,/did not match a product/i,'The canonical error remains recorded while the page uses its safe operational summary');
 
     const recovered=await fetch(`${base}/api/v1/feed/events`,{method:'POST',headers,
       body:JSON.stringify({eventId:'legacy-return',type:'customer_return',skuCode:'LF-100',

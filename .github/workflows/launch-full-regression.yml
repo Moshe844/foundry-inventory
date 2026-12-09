@@ -57,7 +57,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p output/full-launch-ci
-          node --test --test-concurrency=2 --test-reporter=tap --test-shard="$PG_SHARD/8" tests/postgres/*.test.js 2>&1 | tee output/full-launch-ci/postgres.log
+          # The 30-minute click crawl already has its own required customer-navigation
+          # job on this exact PR revision. Manual full runs still include it here.
+          node -e 'const fs=require("node:fs"); for(const file of fs.readdirSync("tests/postgres").filter(f=>f.endsWith(".test.js")).sort()){if(process.env.GITHUB_EVENT_NAME==="pull_request"&&file==="customer-click-destinations.test.js")continue; console.log("tests/postgres/"+file);}' > output/full-launch-ci/postgres-files.txt
+          mapfile -t tests < output/full-launch-ci/postgres-files.txt
+          test "${#tests[@]}" -gt 0
+          node --test --test-concurrency=2 --test-reporter=tap --test-shard="$PG_SHARD/8" "${tests[@]}" 2>&1 | tee output/full-launch-ci/postgres.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

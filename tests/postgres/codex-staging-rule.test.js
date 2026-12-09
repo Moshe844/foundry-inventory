@@ -19,6 +19,9 @@ test('recorded zero-argument rule call completes through budgeted helpers, appro
  await db.query(`UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,
   approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1`,[ctx.workspaceId]);
  await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
+ // Exercise the real prepaid-credit guard with an explicitly funded offline fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+
  const codes=['ALPHA-'+randomUUID().slice(0,6),'BETA-'+randomUUID().slice(0,6)];
  const items=[];for(const code of codes)items.push(await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:code,baseCode:code,trackingMode:'quantity'}));
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Test shelf',kind:'warehouse'});

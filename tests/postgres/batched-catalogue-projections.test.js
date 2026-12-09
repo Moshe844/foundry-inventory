@@ -29,6 +29,13 @@ test('catalogue statements batch search and exact SKU rollups without losing con
  const one=db.transaction(async c=>{await c.query("INSERT INTO skus(id,workspace_id,item_id,code,variant_label,position,is_active,created_at) VALUES('batch-concurrent-a',$1,$2,'CONCURRENT-A','A',1000,1,now())",[ctx.workspaceId,parent]);signal();await hold;},{isolation:'READ COMMITTED'});
  try{await inserted;const two=db.transaction(c=>c.query("INSERT INTO skus(id,workspace_id,item_id,code,variant_label,position,is_active,created_at) VALUES('batch-concurrent-b',$1,$2,'CONCURRENT-B','B',1001,1,now())",[ctx.workspaceId,parent]),{isolation:'READ COMMITTED'});await new Promise(r=>setTimeout(r,50));release();await Promise.all([one,two]);}finally{release();await one;}
  await verify();assert.equal((await db.query('SELECT sku_count::int n FROM item_catalog_rollups WHERE workspace_id=$1 AND item_id=$2',[ctx.workspaceId,parent])).rows[0].n,12);
+ // A new earliest variant updates the locked summary; removing it repairs it.
+ await db.query("INSERT INTO skus(id,workspace_id,item_id,code,position,is_active,created_at) VALUES('batch-new-first',$1,$2,'NEW-FIRST',-99999,1,now())",[ctx.workspaceId,parent]);await verify();
+ await db.query("DELETE FROM skus WHERE workspace_id=$1 AND id='batch-new-first'",[ctx.workspaceId]);await verify();
+ // A missing derived row must recover the existing first variant, even when
+ // the next insert sorts after every previously saved variant.
+ await db.query('DELETE FROM item_catalog_rollups WHERE workspace_id=$1 AND item_id=$2',[ctx.workspaceId,parent]);
+ await db.query("INSERT INTO skus(id,workspace_id,item_id,code,position,is_active,created_at) VALUES('batch-repaired-summary',$1,$2,'AFTER-REPAIR',99999,1,now())",[ctx.workspaceId,parent]);await verify();
  await db.query('DELETE FROM skus WHERE workspace_id=$1 AND id=ANY($2::text[])',[ctx.workspaceId,ids.slice(0,10)]);await verify();
  const oldRowTriggers=(await db.query(`SELECT tgname FROM pg_trigger WHERE NOT tgisinternal AND (tgtype & 1)=1 AND tgfoid=ANY(ARRAY[
   'stockchief_search_item_trigger()'::regprocedure,'stockchief_search_sku_trigger()'::regprocedure,

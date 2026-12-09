@@ -53,6 +53,8 @@ test('policy fit reviews lasting effects without consuming the goal verification
   assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.stock_threshold_rules WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
  });
 
+ // Native transport still reserves real included credits for this offline paid fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
  const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const started=await pilot.start(db,ctx,recorded.ownerInstruction);
  let sdkCalls=0,checks=0,counted=0;

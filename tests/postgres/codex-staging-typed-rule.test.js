@@ -19,6 +19,8 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Typed shelf',kind:'warehouse'});
  const inventory=require('../../src/domain/postgres-inventory-engine');
  for(const item of items)await inventory.receive(db,ctx,{skuId:item.skuIds[0],locationId:place.id,quantity:10,reference:'FIXTURE',idempotencyKey:item.itemId});
+ // Native transport still reserves real included credits for this offline paid fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
  const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const original='Set up a warning whenever one of my products falls below 10 units, and make sure the warning actually works.';
  const changes=codes.map(sku=>({domain:'stock_alert',operation:'set',sku,notificationThreshold:10,notificationMetric:'on_hand',notificationComparator:'below'}));

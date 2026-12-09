@@ -17,6 +17,9 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  await db.query(`UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,
   approval_reference='OFFLINE ONLY' WHERE workspace_id=$1`,[ctx.workspaceId]);
  await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
+ // Exercise the real prepaid-credit guard with an explicitly funded offline fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+
  await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:'Offline navigation item',baseCode:'NAV-'+randomUUID().slice(0,8),trackingMode:'quantity'});
  const app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:randomUUID(),
   aiProvider:{complete:async()=>{throw Error('NO_LIVE_CALLS');}}});cleanup.push(()=>app.locals.sessionStore.close());

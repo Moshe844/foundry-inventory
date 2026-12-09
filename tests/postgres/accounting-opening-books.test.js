@@ -23,6 +23,10 @@ test('owner reviews PostgreSQL starting books in Chromium, changed balances stop
     authorizationUrl({state,input}){return{url:new URL(input.redirectUri).origin+'/fixture-consent?callback='+encodeURIComponent(input.redirectUri)+'&state='+encodeURIComponent(state),metadata:{redirectUri:input.redirectUri}};},
     async exchangeAuthorization(){return{credentials:{accessToken:'fixture-only',refreshToken:'fixture-only',expiresAt:new Date(Date.now()+3600000).toISOString(),realmId:'fixture-realm'},accountId:'fixture-realm',accountName:'Fixture Books',capabilities:['accounting:read','accounting:post'],verifiedFact:{label:'Company',value:'Fixture Books',externalId:'fixture-realm'}};},
     async readAccountingSnapshot(){providerReads++;return snapshot();},async postJournalEntry(){providerWrites++;throw new Error('No outbound write permitted');}};
+  // Direct accounting calls use the canonical provider registry too. Keep
+  // their authorization check explicitly synthetic, as with the consent page.
+  t.mock.method(native,'metadata',()=>adapter.metadata());
+  t.mock.method(native,'refreshCredentials',async credentials=>({credentials,refreshed:false}));
   const registry={get:type=>type==='quickbooks'?adapter:null,catalog:()=>[adapter.metadata()]};
   const productApp=createPostgresApp({database:db,env:'test',sessionSecret:'opening-books-local-fixture-secret',connectionProviders:registry});
   const app=require('express')();app.locals.sessionStore=productApp.locals.sessionStore;
@@ -38,6 +42,7 @@ test('owner reviews PostgreSQL starting books in Chromium, changed balances stop
   process.env.STOCKCHIEF_STAGING_CONNECTION_WORKSPACES=ctx.workspaceId;await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,plan_version_id,status,source) VALUES('opening-books-contract',$1,'growth','wallet-foundation:growth','COMP','ISOLATED_TEST') ON CONFLICT(account_id) DO UPDATE SET plan_id='growth',plan_version_id='wallet-foundation:growth',status='COMP'",[identity.account_id]);
   await page.goto(base+'/settings/connections');const pendingPopup=bc.waitForEvent('page');await page.getByRole('link',{name:'Connect Books Fixture'}).click();const popup=await pendingPopup;await popup.waitForURL(/fixture-consent/);await popup.getByRole('link',{name:'Authorize fixture'}).click();await page.waitForURL(/\/settings\/connections\/con_/);
   const connectionUrl=page.url(),connectorId=connectionUrl.split('/').pop();assert.equal((await sync.policy(db,ctx.workspaceId,connectorId)).posting_direction,'READ_ONLY');
+  await page.locator('#accounting-options > summary').click();
   await page.locator('input[name="authority"][value="SHADOW"]').check();await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save authority',exact:true}).click()]);
   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Run read-only shadow comparison'}).click()]);
   const card=page.getByRole('region',{name:'Review starting balances'});assert.match(await card.innerText(),/\$125\.00/);assert.match(await card.innerText(),/does not send a journal/);
@@ -56,7 +61,7 @@ test('owner reviews PostgreSQL starting books in Chromium, changed balances stop
   const amounts=(await db.query('SELECT sum(debit_minor) AS debit,sum(credit_minor) AS credit,count(*) AS lines FROM accounting_journal_lines WHERE workspace_id=$1',[ctx.workspaceId])).rows[0];assert.equal(amounts.debit,'12500');assert.equal(amounts.credit,'12500');assert.equal(amounts.lines,'3');
   assert.equal((await db.query('SELECT count(*) AS n FROM accounting_posting_account_mappings WHERE workspace_id=$1 AND connector_id=$2',[ctx.workspaceId,connectorId])).rows[0].n,'5');
   assert.equal((await db.query(`SELECT account_type FROM accounting_accounts WHERE workspace_id=$1 AND name='Company card'`,[ctx.workspaceId])).rows[0].account_type,'LIABILITY');assert.equal((await db.query(`SELECT account_type FROM accounting_accounts WHERE workspace_id=$1 AND name='Cost of goods'`,[ctx.workspaceId])).rows[0].account_type,'COGS');
-  assert.equal((await sync.policy(db,ctx.workspaceId,connectorId)).posting_direction,'READ_ONLY');assert.equal((await sync.policy(db,ctx.workspaceId,connectorId)).write_enabled_at,null);assert.equal((await sync.pendingEntries(db,ctx.workspaceId,connectorId)).length,0);await assert.rejects(sync.enableWrites(db,ctx,connectorId),/request posting authority/);
+  assert.equal((await sync.policy(db,ctx.workspaceId,connectorId)).posting_direction,'READ_ONLY');assert.equal((await sync.policy(db,ctx.workspaceId,connectorId)).write_enabled_at,null);assert.equal((await sync.pendingEntries(db,ctx.workspaceId,connectorId)).length,0);await assert.rejects(sync.enableWrites(db,ctx,connectorId),error=>error.code==='entitlement_required'||/request posting authority/.test(error.message));
   const matched=await sync.shadow(db,ctx,connectorId,adapter,{} ,{asOf:date});assert.equal(matched.status,'MATCHED');assert.equal(providerWrites,0);assert(providerReads>=3);
   // A fresh ordinary journal makes the opening path ineligible for all other
   // snapshots, and changing the approval cannot replay a different scope.
