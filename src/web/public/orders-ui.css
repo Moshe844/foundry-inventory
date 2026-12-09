@@ -396,6 +396,10 @@ select.ox-native { position: absolute !important; width: 1px !important; height:
   .ox-hide-sm { display: none !important; }
   .ox-show-sm { display: block; }
   .ox-table td, .ox-table th { padding: 10px; }
+  /* A long status ("Partly collected · remainder cancelled") wraps inside its badge instead of pushing Total off the screen. */
+  .ox-table .ox-badge { height: auto; min-height: 24px; padding: 4px 10px; white-space: normal; line-height: 1.35; border-radius: 12px; align-items: flex-start; }
+  .ox-table .ox-badge::before { flex: none; margin-top: 5px; }
+  .ox-badge__sep { white-space: nowrap; }
   .ox-input, .ox select, .ox textarea, .ox input { font-size: 16px !important; }
   .ox-form { grid-template-columns: minmax(0, 1fr); }
   .ox-side { position: static; }
@@ -629,6 +633,10 @@ div.ox-order { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 
 .ox-steps .is-done b::before { content: "✓ "; }
 .ox-steps .is-now { background: var(--ox-primary-soft); }
 .ox-steps .is-now b { color: #4338CA; }
+/* "301 / 500 · Dec 7": each part stays whole and any wrap falls after the dot; a step too narrow for one line puts the date under the count, without the dot. */
+.ox-steps__note { display: block; container-type: inline-size; }
+.ox-steps__n, .ox-steps__when { white-space: nowrap; }
+@container (max-width: 112px) { .ox-steps__when { display: block; } .ox-steps__sep { display: none; } }
 
 .ox-drawer { position: fixed; inset: 0 0 0 auto; width: 440px; max-width: 100%; height: 100%; max-height: none; margin: 0; padding: 0;
   border: 0; background: #fff; box-shadow: -20px 0 50px -20px rgba(16,24,40,.35); }

@@ -57,7 +57,7 @@
     <div class="ox-note ox-note--grey">Cancelled<%= order.cancelReason ? ': ' + order.cancelReason : '.' %><% if (order.receivedUnits) { %> The <%= order.receivedUnits %> unit<%= order.receivedUnits === 1 ? '' : 's' %> already received stay in stock.<% } %></div>
   <% } else { %>
     <ol class="ox-steps" aria-label="Where this order stands">
-      <% V.steps.forEach(function (s) { %><li class="<%= s.done ? 'is-done' : '' %> <%= s.now ? 'is-now' : '' %>"<%- s.now ? ' aria-current="step"' : '' %>><b><%= s.label %></b><%= s.note %></li><% }) %>
+      <% V.steps.forEach(function (s) { %><li class="<%= s.done ? 'is-done' : '' %> <%= s.now ? 'is-now' : '' %>"<%- s.now ? ' aria-current="step"' : '' %>><b><%= s.label %></b><% if (s.when) { %><span class="ox-steps__note"><span class="ox-steps__n"><%= s.count %><span class="ox-steps__sep"> ·</span></span> <span class="ox-steps__when"><%= s.when %></span></span><% } else { %><%= s.note %><% } %></li><% }) %>
     </ol>
     <% if (V.draft) { %><p class="ox-fine ox-fine--top">Nothing has been sent to <%= order.supplierName %>.<% if (!order.hasCosts) { %> Add the missing price below, then approve.<% } else { %> Approving records the order; you send it to them.<% } %></p><% } %>
   <% } %>

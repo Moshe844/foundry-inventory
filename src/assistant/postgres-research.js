@@ -55,7 +55,7 @@ function evidenceRows(results){
   return results.flatMap(({query,result})=>(result.rows||[]).slice(0,20).map((row)=>{
     const entries=Object.entries(row).filter(([key])=>key!=='href');
     return {source:query.view,record:String(entries[0]?.[1]??''),
-      details:entries.slice(1).map(([key,value])=>`${key}: ${value}`).join(' · ').slice(0,500),
+      details:require('./evidence-text').line(entries.slice(1),500),
       ...(row.href?{href:row.href}:{})};
   })).slice(0,60);
 }

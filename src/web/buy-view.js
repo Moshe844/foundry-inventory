@@ -244,7 +244,9 @@ async function purchaseOrderView(database, workspaceId, page, can, today = isoDa
     { key: 'draft', label: 'Draft', note: day(order.createdAt) || 'Started', done: true },
     { key: 'approve', label: 'Approve', note: at('approved') || (draft ? 'You' : '—'), done: !draft },
     { key: 'sent', label: 'Sent', note: at('ordered') || at('placed') || 'to supplier', done: ['ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(status) },
-    { key: 'received', label: 'Received', note: `${order.receivedUnits} / ${order.orderedUnits}${lastReceipt && order.receivedUnits ? ' · ' + lastReceipt : ''}`, done: order.orderedUnits > 0 && order.outstandingUnits === 0 },
+    // count and when are shown apart so a narrow step can put the date on its own line.
+    { key: 'received', label: 'Received', note: `${order.receivedUnits} / ${order.orderedUnits}${lastReceipt && order.receivedUnits ? ' · ' + lastReceipt : ''}`,
+      count: `${order.receivedUnits} / ${order.orderedUnits}`, when: lastReceipt && order.receivedUnits ? lastReceipt : null, done: order.orderedUnits > 0 && order.outstandingUnits === 0 },
     { key: 'billed', label: 'Billed', note: billed ? money(billed, order.currency) : '—', done: supplierBills.length > 0 && !unbilled },
     { key: 'paid', label: 'Paid', note: billSummary.paidMinor ? money(billSummary.paidMinor, order.currency) : '—', done: supplierBills.length > 0 && !unbilled && billSummary.owedMinor === 0 },
   ];
