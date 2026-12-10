@@ -70,12 +70,13 @@ async function api(credentials, path, options = {}) {
     // Self-hosted stores control their error bodies. Do not persist reflected
     // keys, provider bodies or authorization headers in logs or usage receipts.
     const known=error instanceof DomainError;
-    const status=known?error.status:([400,401,403,404,409,422,429,503].includes(Number(error.status))?Number(error.status):503);
+    const status=known?error.status:([400,401,403,404,406,409,422,429,503].includes(Number(error.status))?Number(error.status):503);
     const resource=path.startsWith('/products')?'products':path.startsWith('/data/currencies')||path.startsWith('/settings/general/woocommerce_currency')?'currency':path.startsWith('/webhooks')?'webhooks':'api';
     const messages={401:'WooCommerce did not authorize this request. Check that the keys belong to this store and their WordPress user has access.',
       403:'WooCommerce denied access. Check the key permissions and the store’s API security settings.',
       404:resource==='currency'?'The store’s currency could not be read from its WooCommerce API. This attempt did not import products.':
         'The requested WooCommerce information is not available. Check the store address and its REST API setup.',
+      406:resource==='webhooks'?'Your store rejected webhook setup (HTTP 406). Ask its hosting provider to review the security rule for the WooCommerce webhooks API, then retry event setup.':'Your store rejected this WooCommerce API request (HTTP 406). Ask its hosting provider to review the matching API security rule.',
       409:'WooCommerce reported a conflicting request. Its result must be checked before the operation is repeated.'};
     const safe=new DomainError(known?error.message:messages[status]||'WooCommerce could not complete this API request. Check its REST API access.',
       {status,code:known?error.code:'woocommerce_request_rejected'});
