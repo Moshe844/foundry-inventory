@@ -26,11 +26,14 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  const novel='/screen-'+randomUUID(),label='Workspace review '+randomUUID().slice(0,6);
  // A real rendered route absent from every destination registry.
  app.get(novel,(req,res)=>res.page('attention/ask-capabilities',{title:label,groups:[],query:'',total:0,visibleCount:0}));
+ // Install the fixture route before the app factory's terminal 404 handler.
+ const stack=app._router?.stack||app.router.stack,novelRoute=stack.pop(),errorIndex=stack.findLastIndex(layer=>layer.handle.length===4);assert(errorIndex>0);stack.splice(errorIndex-1,0,novelRoute);
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});cleanup.push(()=>new Promise(resolve=>server.close(resolve)));
  const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await require('playwright').chromium.launch();cleanup.push(()=>browser.close());
  const page=await browser.newPage(),web=request.agent(app),login=await web.get('/login');
  const signed=await web.post('/login').type('form').send({_csrf:csrf(login.text),email,password});
+ const customPage=await web.get(novel).expect(200);assert.equal(customPage.headers['x-stockchief-page'],'1');
  const cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
  await page.context().addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:origin}]);
  const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../helpers/codex-native-pilot');

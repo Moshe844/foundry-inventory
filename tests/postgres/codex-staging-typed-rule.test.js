@@ -26,8 +26,9 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
  const changes=codes.map(sku=>({domain:'stock_alert',operation:'set',sku,notificationThreshold:10,notificationMetric:'on_hand',notificationComparator:'below'}));
  assert(JSON.stringify(changes).length<2000,'Existing argument-size ceiling is unchanged');
  assert.deepEqual(require('../../src/assistant/postgres-capability-registry').registry.get('policy.propose').fields,[],'Existing Ask retains its original planner contract');
- const started=await pilot.start(db,ctx,original);let sdkCalls=0,checks=0,counted=0;
+ const started=await pilot.start(db,ctx,original);let sdkCalls=0,checks=0,counted=0,scopeCalls=0;
  const fake=async(_url,init)=>{const body=JSON.parse(init.body);
+  if(body.text?.format?.name==='native_answer_scope_fit_v2'){scopeCalls++;return Response.json({id:'scope-'+scopeCalls,object:'response',status:'completed',model:body.model,output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({grounded:true,complete:true,missingOutcomes:[],reason:''})}]}],usage:{input_tokens:200,output_tokens:40,total_tokens:240}});}
   if(body.text?.format?.type==='json_schema'&&!body.stream){
    assert.equal(body.text.format.name,'postgres_operating_instruction_effect_fit','No second model reinterpretation of the goal');checks++;
    const input=JSON.parse(body.input[0].content);assert.equal(input.ownerInstruction,original);assert.equal(input.enforcedEffects.length,2);
@@ -38,18 +39,18 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
    `text(await tools.mcp__stockchief__environment_interfaces({search:'',offset:0,names:['policy.propose']}));text(await tools.mcp__stockchief__environment_browser({action:'inspect',ref:null,value:null}));text(await tools.mcp__stockchief__business_operations({stepsJson:JSON.stringify([{capability:'policy.propose',arguments:[{name:'ruleChanges',value:${JSON.stringify(JSON.stringify(changes))}}],dependsOn:[]}])}));`);
   if(sdkCalls===2)return require('../helpers/codex-offline-response')(body,2,'text(await tools.mcp__stockchief__business_operations({stepsJson:JSON.stringify([{capability:"read.operating_rules",arguments:[],dependsOn:[]}])}));');
   assert.equal(sdkCalls,3);
-  const goal=await store.get(db,ctx,started.goalId),entry=Object.values(goal.checkpoint.harness.evidence).findLast(e=>e.name==='business_operations'),evidence=JSON.parse(entry.text);
-  return require('../helpers/codex-offline-response').final(body,3,JSON.stringify({status:'completed',outcome:'answer',answer:'The approved stock warnings are active for both existing products.',claims:[{evidenceId:entry.id,path:'/outcomes/0/result/status',value:evidence.outcomes[0].result.status}]}));
+  const goal=await store.get(db,ctx,started.goalId),entry=Object.values(goal.checkpoint.harness.evidence).findLast(e=>e.name==='business_operations'),evidence=require('../../scripts/environment-agent-demo/source-references').present(entry,JSON.parse(entry.text));
+  return require('../helpers/codex-offline-response').final(body,3,JSON.stringify({version:3,status:'completed',outcome:'answer',answer:'The approved stock warnings are active for both existing products at 10 units.',claims:evidence.outcomes[0].result.rows.flatMap(row=>['threshold','monitoringEnabled'].map(field=>({sourceRef:row[evidence._stockchiefSources.valueField][field],historical:false,value:row[field]})))}));
  };
- const options={image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(require('node:fs').readFileSync('data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json')).image,apiKey:'FAKE',fetchImpl:fake,countInput:async()=>{counted++;return {object:'response.input_tokens',input_tokens:200};}};
+ const options={image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(require('node:fs').readFileSync('data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json')).image,apiKey:'FAKE',fetchImpl:async(...args)=>{try{return await fake(...args);}catch(error){t.diagnostic(error.stack);throw error;}},countInput:async()=>{counted++;return {object:'response.input_tokens',input_tokens:200};}};
  const first=await pilot.run(db,ctx,started.goalId,options);assert.equal(first.status,'WAITING_APPROVAL',JSON.stringify({status:first.status,answer:first.answer,interruption:first.checkpoint.harness?.interruption,failure:first.checkpoint.harness?.failure}));assert.equal(checks,1);assert.equal(sdkCalls,1);
  const prepared=await store.get(db,ctx,started.goalId),discovery=Object.values(prepared.checkpoint.harness.evidence).find(e=>e.name==='environment_interfaces');
  const contract=JSON.parse(discovery.text).operations[0];assert(contract.fields.ruleChanges.jsonSchema.items.properties.domain.enum.includes('stock_alert'));
  assert.match(contract.fields.ruleChanges.jsonSchema.items.properties.location.description,/entire business/,'The embedded SDK must receive the same omitted-location semantics as the canonical rule interpreter');
  await t.test('native rule approval stays with its request after a newer question, with no duplicate legacy rule card',async u=>{
-  const next=await store.create(db,ctx,'Read my current products.');await db.query(`UPDATE stockchief_runtime.assistant_goals SET status='COMPLETED',checkpoint=checkpoint||'{"runtime":"codex-staging"}'::jsonb WHERE id=$1`,[next.id]);
+  const next=await store.create(db,ctx,'Read my current products.');await db.query("UPDATE stockchief_runtime.assistant_goals SET status='COMPLETED',checkpoint=checkpoint||$2::jsonb WHERE id=$1",[next.id,JSON.stringify({runtime:'codex-staging',chatId:(await store.get(db,ctx,started.goalId)).checkpoint.chatId||started.goalId})]);
   const app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:randomUUID(),aiProvider:{complete:async()=>{throw Error('NO_MODELS');}}});u.after(()=>app.locals.sessionStore.close());
-  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});u.after(()=>new Promise(resolve=>server.close(resolve)));
+  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});u.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
   const browser=await require('playwright').chromium.launch({headless:true});u.after(()=>browser.close());const page=await browser.newPage();
   const agent=require('supertest').agent(app),login=await agent.get('/login'),token=/name="_csrf" value="([^"]+)"/.exec(login.text)[1];
   const signed=await agent.post('/login').type('form').send({_csrf:token,email,password});const cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
@@ -75,8 +76,8 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
  const alerts=require('../../src/manager/postgres-stock-threshold-alerts');assert.equal((await alerts.evaluate(db,{workspaceId:ctx.workspaceId})).alerted,0);
  await inventory.issue(db,ctx,{skuId:items[0].skuIds[0],locationId:place.id,quantity:1,reasonCode:'other',reference:'BOUNDARY',idempotencyKey:'typed-boundary'});
  assert.equal((await alerts.evaluate(db,{workspaceId:ctx.workspaceId})).alerted,1);assert.equal((await alerts.evaluate(db,{workspaceId:ctx.workspaceId})).alerted,0);
- const completed=await pilot.run(db,ctx,started.goalId,options);assert.equal(completed.status,'COMPLETED',JSON.stringify({status:completed.status,answer:completed.answer,interruption:completed.checkpoint.harness?.interruption,failure:completed.checkpoint.harness?.failure}));assert.equal(checks,1);assert.equal(sdkCalls,3);assert.equal(counted,4);
- assert.equal((await db.query('SELECT count(*) AS n FROM commercial_model_cost_holds WHERE goal_id=$1',[started.goalId])).rows[0].n,'4');
+ const completed=await pilot.run(db,ctx,started.goalId,options);assert.equal(completed.status,'COMPLETED',JSON.stringify({status:completed.status,answer:completed.answer,interruption:completed.checkpoint.harness?.interruption,failure:completed.checkpoint.harness?.failure}));assert.equal(checks,1);assert.equal(sdkCalls,3);assert.equal(scopeCalls,1);assert.equal(counted,5);
+ assert.equal((await db.query('SELECT count(*) AS n FROM commercial_model_cost_holds WHERE goal_id=$1',[started.goalId])).rows[0].n,'5');
  await t.test('typed proposals cannot inject a tenant, omit the stock measure or substitute purchasing authority',async()=>{
   const claim=await store.claim(db,ctx,(await store.create(db,ctx,original)).id);let fitCalls=0;
   const provider=require('../../src/commercial/relay-provider').register({name:'openai',model:'gpt-6.1-sol',complete:async request=>{assert.equal(request.schemaName,'postgres_operating_instruction_effect_fit');fitCalls++;return {data:{equivalent:false,difference:'Automatic purchasing was not requested.'}};}});
