@@ -6,7 +6,21 @@ const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const sandboxQualification=require('./cardknox-sandbox-qualification');
 function enabled(account,amountMinor=0){return process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED==='true'||Boolean(sandboxQualification.evidence(account,amountMinor));}
 async function owner(db,ctx){if((await db.query('SELECT role FROM users WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,ctx.actorId])).rows[0]?.role!=='owner')throw new ValidationError('Only an owner may change the merchant account.');}
-async function describe(db,workspaceId){const r=(await db.query("SELECT a.* FROM payment_connect_accounts a JOIN workspace_connectors c ON c.workspace_id=a.workspace_id AND c.id=a.connector_id WHERE a.workspace_id=$1 AND a.provider='cardknox' AND c.status='connected'",[workspaceId])).rows[0];return {connected:Boolean(r),provider:'cardknox',chargesEnabled:Boolean(r&&Number(r.charges_enabled)&&enabled(r)),liveMode:r?Boolean(Number(r.livemode)):false};}
+async function describe(db,workspaceId){
+ const r=(await db.query(`SELECT a.*,
+   (SELECT max(e.processed_at) FROM cardknox_checkout_sessions s
+     JOIN cardknox_payment_attempts t ON t.workspace_id=s.workspace_id AND t.session_id=s.id AND t.status='APPROVED'
+     JOIN payment_provider_events e ON e.workspace_id=s.workspace_id AND e.request_id=s.request_id
+       AND e.provider='cardknox' AND e.external_payment_id=t.external_payment_id
+     JOIN accounting_payments p ON p.workspace_id=e.workspace_id AND p.id=e.payment_id AND p.status='POSTED'
+     WHERE s.workspace_id=a.workspace_id AND s.connector_id=a.connector_id
+       AND s.merchant_account_id=a.provider_account_id) AS verified_payment_at
+   FROM payment_connect_accounts a JOIN workspace_connectors c ON c.workspace_id=a.workspace_id AND c.id=a.connector_id
+   WHERE a.workspace_id=$1 AND a.provider='cardknox' AND c.status='connected'`,[workspaceId])).rows[0];
+ return {connected:Boolean(r),connectorId:r?.connector_id||null,provider:'cardknox',
+   chargesEnabled:Boolean(r&&Number(r.charges_enabled)&&enabled(r)),liveMode:r?Boolean(Number(r.livemode)):false,
+   lastVerifiedPaymentAt:r?.verified_payment_at||null};
+}
 async function connect(db,ctx,input,options={}){
  await owner(db,ctx);
  const apiKey=requireText(input.apiKey,'Sola API key',{max:250}),ifieldsKey=requireText(input.ifieldsKey,'Public iFields key',{max:250});

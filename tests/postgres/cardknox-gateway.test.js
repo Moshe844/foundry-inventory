@@ -7,6 +7,8 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
  let outsideCalls=0;const fetchMock=t.mock.method(globalThis,'fetch',async()=>{outsideCalls++;throw Error('connection setup must not contact a provider');});
  const saved=await gateway.connect(db,ctx,{apiKey:'private-fixture-key-one',ifieldsKey:'public-fixture-ifields',testMode:'true'});
  fetchMock.mock.restore();assert.equal(outsideCalls,0);assert.deepEqual(saved,{connected:true,credentialsSaved:true,transactionVerified:false});
+ assert.equal((await gateway.describe(db,ctx.workspaceId)).lastVerifiedPaymentAt,null,'Saving keys is not a verified payment');
+ assert.equal((await gateway.describe(db,'another-workspace')).lastVerifiedPaymentAt,null,'Payment proof is tenant-scoped');
  await t.test('only the owner can connect; credentials are encrypted and never inherited',async()=>{
   const rows=(await db.query("SELECT ciphertext FROM connection_credentials WHERE workspace_id=$1 AND credential_kind='provider'",[ctx.workspaceId])).rows;assert.ok(rows.every(r=>!r.ciphertext.includes('private-fixture')));
   await assert.rejects(gateway.connect(db,{workspaceId:ctx.workspaceId,actorId:'other-tenant-user'},{apiKey:'other',ifieldsKey:'public'}),/Only an owner/);
@@ -20,6 +22,7 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
   let calls=0;const sale=async(held,input)=>{assert.equal(held.cardknoxApiKey,'private-fixture-key-one');assert.equal(input.amountMinor,1200);calls++;return {xResult:'A',xRefNum:'sola-test-transaction-1',xAuthAmount:'12.00',xCurrency:'USD'};};
   await Promise.all([gateway.pay(db,first.token,tokens,{sale}),gateway.pay(db,first.token,tokens,{sale})]);await gateway.pay(db,first.token,{}, {sale});assert.equal(calls,1);
   const row=await payments.get(db,ctx.workspaceId,first.row.id);assert.equal(row.status,'PAID');assert.equal(row.paidMinor,1200);
+  assert.ok((await gateway.describe(db,ctx.workspaceId)).lastVerifiedPaymentAt,'An approved, reconciled receipt proves the current merchant');
   const posted=(await db.query("SELECT count(*) n,sum(amount_minor) amount FROM accounting_payments WHERE workspace_id=$1 AND method='cardknox' AND direction='CUSTOMER_RECEIPT'",[ctx.workspaceId])).rows[0];assert.equal(Number(posted.n),1);assert.equal(Number(posted.amount),1200);
   const localCosts=(await db.query("SELECT amount_minor,detail FROM commercial_cost_events WHERE workspace_id=$1 AND provider='cardknox' AND operation='payment_webhook_reconciliation'",[ctx.workspaceId])).rows;
   assert.equal(localCosts.length,1,'Repeated confirmed receipt delivery records one local reconciliation cost');
@@ -79,6 +82,7 @@ test('Sola adapter uses isolated encrypted merchant keys and canonical payment a
  await t.test('merchant changes invalidate older payment links instead of using a new merchant key',async()=>{
   const mismatch=await request('sola-receipt-mismatch');const result=await gateway.pay(db,mismatch.token,tokens,{sale:async()=>({xResult:'A',xRefNum:'review-reference',xAmount:'12.00',xCurrency:'USD',xInvoice:'different-invoice'})});assert.equal(result.status,'UNKNOWN');assert.equal((await payments.get(db,ctx.workspaceId,mismatch.row.id)).paidMinor,0);
   await gateway.connect(db,ctx,{apiKey:'private-fixture-key-two',ifieldsKey:'public-fixture-second',testMode:'true'},{verify:async()=>{}});
+  assert.equal((await gateway.describe(db,ctx.workspaceId)).lastVerifiedPaymentAt,null,'Rotating merchant keys cannot inherit the previous merchant payment proof');
   await assert.rejects(gateway.session(db,second.token),/expired or the merchant disconnected/);
  });
 });

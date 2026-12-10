@@ -392,6 +392,7 @@ function createPostgresConnectionsRouter(database,options={}){
       canManageCommerce:req.user.role==='owner',
       commercePositions:await require('../../connections/postgres-commerce-sync').list(database,req.ctx.workspaceId,connection.id),
       canDiscover:Boolean(adapter?.discover)&&!isMailbox,isMailbox,mailboxLastPollAt,pendingWebhooks,catalogueReview,connectionProof,connectionIssues,
+      cardknoxProof:connection.provider_type==='cardknox'?await require('../../payments/postgres-cardknox').describe(database,req.ctx.workspaceId):null,
       catalogueExpanded:req.query.reviewProducts==='1'||req.query.refresh==='queued'||Object.keys(req.query).some(key=>key.startsWith('catalogue')||['matchQ','afterType','afterExternalId'].includes(key)),
       accountingExpanded:req.query.reviewAccounting==='1',
       mailPreparation:isMailbox?await require('../../connections/postgres-mail-preparation').state(database,req.ctx,connection.id,

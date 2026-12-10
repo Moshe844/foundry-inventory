@@ -290,7 +290,8 @@ async function runtimeSweep(job,client,options={}){
     const syncPolicy=require('../connections/synchronization-policy').describe(connector,adapter,now);
     const fingerprint=`connector-stale:${connector.id}`;
     const grace=['gmail','microsoft365'].includes(connector.provider_type)?2:1;
-    const stale=Date.parse(connector.evidence_at)+syncPolicy.effectiveMinutes*Math.max(2,grace)*60_000<now;
+    const stale=require('../connections/connection-kind').expectsRecurringActivity(connector)
+      &&Date.parse(connector.evidence_at)+syncPolicy.effectiveMinutes*Math.max(2,grace)*60_000<now;
     if(stale){
       staleConnectors+=1;
       await client.query(`INSERT INTO connection_issues(id,workspace_id,connector_id,issue_type,fingerprint,title,detail,
