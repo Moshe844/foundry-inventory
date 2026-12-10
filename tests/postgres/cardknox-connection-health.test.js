@@ -1,0 +1,33 @@
+'use strict';
+process.env.NODE_ENV='test';
+const test=require('node:test'),assert=require('node:assert/strict');
+test('quiet on-demand merchant accounts recover only their false stale-feed issue',{timeout:120000},async t=>{
+ const f=await require('../helpers/postgres-shipping-fixture').fixture(t),{db,ctx}=f;
+ const previous=process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED;process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED='false';t.after(()=>{previous===undefined?delete process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED:process.env.STOCKCHIEF_CARDKNOX_PAYMENTS_ENABLED=previous;});
+ const gateway=require('../../src/payments/postgres-cardknox'),connections=require('../../src/connections/postgres-service');
+ await gateway.connect(db,ctx,{apiKey:'health-fixture-private-key',ifieldsKey:'health-fixture-public-key',testMode:'true'});
+ const account=await gateway.describe(db,ctx.workspaceId),id=account.connectorId,old='2026-01-01T00:00:00.000Z';
+ await db.query('UPDATE workspace_connectors SET created_at=$3,last_activity_at=NULL,last_synced_at=NULL WHERE workspace_id=$1 AND id=$2',[ctx.workspaceId,id,old]);
+ await db.query(`INSERT INTO connection_issues(id,workspace_id,connector_id,issue_type,fingerprint,title,detail,resolution_hint,status,created_at,updated_at)
+  VALUES('false-merchant-stale',$1,$2,'stale_connection',$3,'Stopped updating','Old catalogue-feed warning','Review the connection','OPEN',$4,$4)`,[ctx.workspaceId,id,'connector-stale:'+id,old]);
+ const sweep=await require('../../src/operations/postgres-runtime-handlers').runtimeSweep({payload:{now:Date.now()}},db);
+ assert.equal((await db.query("SELECT status FROM connection_issues WHERE id='false-merchant-stale'")).rows[0].status,'RESOLVED');
+ const current=await connections.get(db,ctx.workspaceId,id);
+ assert.equal(current.publicStatus,'Connected');assert(!connections.publicHealth(current).reasons.includes('ACTIVITY_OVERDUE'));
+ assert.equal(current.last_synced_at,null,'Recovery must not invent a provider sync');
+ assert.equal((await gateway.describe(db,ctx.workspaceId)).lastVerifiedPaymentAt,null,'Recovery must not invent payment proof');
+ assert.equal(Number((await db.query('SELECT count(*) n FROM payment_provider_events WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n),0);
+ await db.query("UPDATE workspace_connectors SET last_error='A real gateway error' WHERE workspace_id=$1 AND id=$2",[ctx.workspaceId,id]);
+ await require('../../src/operations/postgres-runtime-handlers').runtimeSweep({payload:{now:Date.now()}},db);
+ assert.equal((await connections.get(db,ctx.workspaceId,id)).publicStatus,'Needs attention','Recorded errors remain visible');
+ assert.ok(sweep.recoveredConnectors>=1);
+ const app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:'merchant-health'});
+ f.cleanup(()=>app.locals.sessionStore.close());
+ const request=require('supertest').agent(app),login=await request.get('/login');
+ const csrf=html=>html.match(/name="_csrf" value="([^"]+)"/)[1];
+ await request.post('/login').type('form').send({_csrf:csrf(login.text),email:f.email,password:f.password}).expect(302);
+ const page=await request.get('/settings/connections/'+id).expect(200);
+ assert.match(page.text,/Confirm a payment to verify setup/);assert.match(page.text,/Saving keys does not prove/);
+ assert.match(page.text,/No confirmed payment for the current merchant keys/);assert.match(page.text,/Payment processing is not enabled/);
+ assert.doesNotMatch(page.text,/Waiting for first sync|Receive and process a provider event|health-fixture-private-key/);
+});

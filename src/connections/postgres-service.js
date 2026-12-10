@@ -28,8 +28,8 @@ function publicHealth(row,now=Date.now()){
   const effectiveMinutes=require('./synchronization-policy').describe(row,null,now).effectiveMinutes;
   // Carrier accounts receive shipment events and are checked when used; they
   // do not have a periodic product-catalogue feed. Real errors still surface.
-  const shipping=require('./connection-kind').isShipping(row);
-  if(!shipping&&!row.paused_at&&Number.isFinite(evidence)&&expectedMinutes>0&&evidence+effectiveMinutes*Math.max(2,grace)*60000<now)reasons.push('ACTIVITY_OVERDUE');
+  const recurring=require('./connection-kind').expectsRecurringActivity(row);
+  if(recurring&&!row.paused_at&&Number.isFinite(evidence)&&expectedMinutes>0&&evidence+effectiveMinutes*Math.max(2,grace)*60000<now)reasons.push('ACTIVITY_OVERDUE');
   return {status:row.status==='disconnected'?'Disconnected':row.paused_at?
     (parseJson(row.config,{}).syncDisabled===true?'Sync off':'Paused'):reasons.length?'Needs attention':'Connected',
     reasons,lastRecordedActivityAt:Number.isFinite(evidence)?new Date(evidence).toISOString():null,

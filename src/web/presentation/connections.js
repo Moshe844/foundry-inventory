@@ -1,6 +1,7 @@
 'use strict';
 const {isShipping}=require('../../connections/connection-kind');
 function activityLabel(connection,relativeTime){
+ if(connection.provider_type==='cardknox')return 'Payments are checked when used';
  if(isShipping(connection)){
   if(connection.last_activity_at)return 'Last shipment update '+relativeTime(connection.last_activity_at);
   const config=connection.config&&typeof connection.config==='object'?connection.config:require('../../connections/postgres-service').parseJson(connection.config,{});

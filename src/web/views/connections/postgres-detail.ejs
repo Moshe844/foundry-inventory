@@ -1,5 +1,7 @@
 <%
   const accounting=connection.accounting||null;
+  const isCardknox=connection.provider_type==='cardknox';
+  const paymentProof=isCardknox&&locals.cardknoxProof?.connectorId===connection.id?locals.cardknoxProof:null;
   const displayStatus=helpers.connectionPresentation.status(connection);
   const providerName=provider?.name||connection.display_name||connection.provider_type;
   const needsAuthorization=connection.setup_status==='REAUTHORIZATION_REQUIRED'||connection.status==='disconnected';
@@ -15,8 +17,8 @@
 <% const logo=helpers.connectionPresentation.logo(connection.provider_type);
    const statusTone=displayStatus==='Connected'?'is-ok':displayStatus==='Error'?'is-bad':'is-wait';
    // Only completed provider evidence counts: a mailbox check that finished, or an event that was processed.
-   const checkLabel=isMailbox?'Last completed mailbox check':accounting?'Company verified':'Last provider event processed';
-   const lastCheck=isMailbox?(mailboxLastPollAt?helpers.timeAgo(mailboxLastPollAt):'No mailbox check has completed yet'):accounting?(accounting.policy.verified_at?helpers.timeAgo(accounting.policy.verified_at):'Verification needed'):(proof.event_at?helpers.dateTime(proof.event_at):'No provider event has been processed yet'); %>
+   const checkLabel=isCardknox?'Last confirmed payment':isMailbox?'Last completed mailbox check':accounting?'Company verified':'Last provider event processed';
+   const lastCheck=isCardknox?(paymentProof?.lastVerifiedPaymentAt?helpers.dateTime(paymentProof.lastVerifiedPaymentAt):'No confirmed payment for the current merchant keys'):isMailbox?(mailboxLastPollAt?helpers.timeAgo(mailboxLastPollAt):'No mailbox check has completed yet'):accounting?(accounting.policy.verified_at?helpers.timeAgo(accounting.policy.verified_at):'Verification needed'):(proof.event_at?helpers.dateTime(proof.event_at):'No provider event has been processed yet'); %>
 <div class="cx">
 <header class="cx-head">
   <div class="cx-head__top page-head">
@@ -26,13 +28,26 @@
     <% if(isMailbox){ %><a class="cx-btn cx-btn--primary" href="/mail">Open Mail</a><% } %>
   </div>
   <dl class="cx-facts">
-    <div><dt>Account</dt><dd><%= connection.provider_account_name||'Not returned yet' %></dd></div>
+    <div><dt>Account</dt><dd><%= isCardknox?(paymentProof?.liveMode?'Live merchant keys':'Test merchant keys'):connection.provider_account_name||'Not returned yet' %></dd></div>
     <div><dt><%= checkLabel %></dt><dd><%= lastCheck %></dd></div>
-    <% if(!isMailbox){ %><div><dt>Last sync</dt><dd><%= connection.last_synced_at?helpers.timeAgo(connection.last_synced_at):'Not yet' %></dd></div><% } %>
+    <% if(!isMailbox&&!isCardknox){ %><div><dt>Last sync</dt><dd><%= connection.last_synced_at?helpers.timeAgo(connection.last_synced_at):'Not yet' %></dd></div><% } %>
     <% if(connection.actionableIssues){ %><div><dt>Needs you</dt><dd class="cx-facts__bad"><a href="#connection-issues"><%= connection.actionableIssues %> <%= Number(connection.actionableIssues)===1?'problem':'problems' %></a></dd></div><% } %>
     <% if(accounting&&connection.catalogueSetupIssues){ %><div><dt>Optional inventory setup</dt><dd><a href="?reviewProducts=1#catalogue-review"><%= helpers.connectionPresentation.matchingSummary(connection) %></a></dd></div><% } %>
   </dl>
-<% if(!accounting){ %>
+<% if(isCardknox){ %>
+<section class="setup-journey section" aria-label="Payment verification">
+  <div class="setup-journey__head"><div class="setup-journey__head-copy"><span class="setup-journey__eyebrow">Payment setup</span>
+    <h2><%= paymentProof?.lastVerifiedPaymentAt?'Payment recorded and reconciled':'Confirm a payment to verify setup' %></h2>
+    <p>Payments are checked when used. This account has no recurring product or inventory feed; quiet periods do not mean it stopped working.</p>
+  </div></div>
+  <div class="setup-steps">
+    <div class="setup-step <%= paymentProof?.connected?'setup-step--done':'setup-step--current' %>"><span class="setup-step__number">1</span><div><strong>Save merchant keys</strong><p>Saving keys does not prove that the gateway can accept a payment.</p></div><span class="setup-step__state"><%= paymentProof?.connected?'Saved':'Not saved' %></span></div>
+    <div class="setup-step <%= paymentProof?.chargesEnabled?'setup-step--done':'setup-step--current' %>"><span class="setup-step__number">2</span><div><strong>Payment processing</strong><p><%= paymentProof?.chargesEnabled?'The current release allows payment requests for this account.':'Payment processing is not enabled for this account in the current release.' %></p></div><span class="setup-step__state"><%= paymentProof?.chargesEnabled?'Enabled':'Not enabled' %></span></div>
+    <div class="setup-step <%= paymentProof?.lastVerifiedPaymentAt?'setup-step--done':'setup-step--current' %>"><span class="setup-step__number">3</span><div><strong>Confirm and reconcile a payment</strong><p><%= paymentProof?.lastVerifiedPaymentAt?'A gateway-approved payment for these merchant keys was posted to the matching customer account.':'A gateway-approved payment must match the request and post to the customer account before this step is verified.' %><%= paymentProof&&!paymentProof.liveMode?' This is a test account; live settlement is not verified.':'' %></p></div><span class="setup-step__state"><%= paymentProof?.lastVerifiedPaymentAt?'Verified':'Not yet' %></span></div>
+  </div>
+</section>
+<% } %>
+<% if(!accounting&&!isCardknox){ %>
 <section class="setup-journey section">
   <div class="setup-journey__head"><div class="setup-journey__head-copy"><span class="setup-journey__eyebrow">Is it working?</span>
     <h2><%= proven?'Account and activity verified':'Verify setup before relying on automatic updates' %></h2>
