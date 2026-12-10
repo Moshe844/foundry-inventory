@@ -2,6 +2,9 @@ name: Remaining connector qualification
 on:
   pull_request:
     paths:
+      - src/connections/providers/woocommerce.js
+      - tests/unit/woocommerce-currency-discovery.test.js
+      - tests/postgres/woocommerce-authorization.test.js
       - src/connections/providers/clover.js
       - src/connections/clover-review-pilot.js
       - src/connections/launch-policy.js
@@ -118,6 +121,8 @@ jobs:
           set -euo pipefail
           mkdir -p output/remaining-connectors
           node --test --test-force-exit tests/postgres/xero-customer-rollout.test.js 2>&1 | tee output/remaining-connectors/xero-customers.log
+          node --test tests/unit/woocommerce-currency-discovery.test.js
+          node --test --test-force-exit tests/postgres/woocommerce-authorization.test.js
           node --test tests/unit/xero-customer-write-authority.test.js tests/unit/postgres-connection-status.test.js tests/unit/xero-token-lifecycle.test.js tests/unit/quickbooks-token-lifecycle.test.js tests/unit/quickbooks-feature-changes.test.js tests/unit/provider-streaming-discovery.test.js tests/unit/quickbooks-oauth-security.test.js tests/unit/quickbooks-request-diagnostics.test.js tests/unit/provider-http.test.js tests/unit/accounting-review-pilot.test.js tests/unit/clover-review-pilot.test.js tests/unit/remaining-provider-authorization.test.js tests/unit/mission9-provider-contracts.test.js tests/unit/integration-quickbooks-contract.test.js tests/unit/accounting-catalog-contract.test.js tests/unit/commercial-network.test.js 2>&1 | tee output/remaining-connectors/contracts.log
       - name: All-plan consent, preserved credentials, webhook isolation and accounting authority
         run: |

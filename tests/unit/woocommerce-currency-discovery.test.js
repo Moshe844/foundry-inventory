@@ -27,3 +27,10 @@ test('unavailable currency endpoints retain the precise safe failure instead of 
  transport(t,p=>p.endsWith('/products')?json([]):json({message:'Reflected '+credentials.consumerSecret},404));
  await assert.rejects(woo.verifyReadOnly({credentials}),e=>{assert.equal(e.status,404);assert.equal(e.providerResource,'currency');assert.match(e.message,/currency/);assert(!e.message.includes(credentials.consumerSecret));assert(!e.message.includes('Check the key'));return true;});
 });
+
+test('a store security rejection retains HTTP 406 and safe webhook guidance without retries or reflected secrets',async t=>{
+ const original=network.fetchStore,calls=[];t.after(()=>{network.fetchStore=original;});
+ network.fetchStore=async(value,options)=>{const u=new URL(value);assert.equal(u.origin,'https://currency-fixture.example.test');assert.equal(u.pathname,'/shop/wp-json/wc/v3/webhooks');calls.push(options.method||'GET');return options.method==='POST'?new Response('<html>Mod_Security '+credentials.consumerKey+' '+credentials.consumerSecret+'</html>',{status:406,headers:{'content-type':'text/html'}}):json([]);};
+ await assert.rejects(woo.registerWebhooks({credentials:{...credentials,webhookSecret:'private-webhook-signing-secret'},webhookUrl:'https://app.stockchief.example/api/webhooks/test'}),e=>{assert.equal(e.status,406);assert.equal(e.httpStatus,406);assert.equal(e.providerResource,'webhooks');assert.match(e.message,/hosting provider.*security rule.*webhooks API/);assert(!e.transient);assert.equal(e.providerBody,undefined);assert.equal(e.cause,undefined);for(const secret of [credentials.consumerKey,credentials.consumerSecret,'private-webhook-signing-secret'])assert(!JSON.stringify(e).includes(secret));return true;});
+ assert.deepEqual(calls,['GET','POST'],'A rejected creation must not fall back to another endpoint or automatically repeat');
+});
