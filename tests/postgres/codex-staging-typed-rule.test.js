@@ -54,7 +54,7 @@ test('embedded SDK prepares discovered typed rules with one intent check and can
   const agent=require('supertest').agent(app),login=await agent.get('/login'),token=/name="_csrf" value="([^"]+)"/.exec(login.text)[1];
   const signed=await agent.post('/login').type('form').send({_csrf:token,email,password});const cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
   await page.context().addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:`http://127.0.0.1:${server.address().port}`}]);
-  await page.goto(`http://127.0.0.1:${server.address().port}/ask`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/ask?goal=${started.goalId}`);
   const button=page.getByRole('button',{name:'Approve this change'});assert.equal(await button.count(),1);assert.equal(await button.evaluate(el=>Boolean(el.closest('.rm-history'))),false);
   assert.equal(await page.getByText('I read that as a standing rule. Is this right?',{exact:true}).count(),0,'Native proposal is not appended as the answer to an unrelated new question');
   const said=(await page.locator('.rm-turn--you .rm-turn__said').allTextContents()).map(s=>s.trim());assert.deepEqual(said,[original,'Read my current products.']);

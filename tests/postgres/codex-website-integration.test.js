@@ -58,7 +58,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  // restricted browser. Only this offline provider fixture supplies decisions.
  const run=await pilot.run(db,ctx,requested.id,{apiKey:'FAKE',
   image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(require('node:fs').readFileSync('data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json')).image,
-  countInput:async()=>({object:'response.input_tokens',input_tokens:200}),fetchImpl:async(_url,init)=>{
+  countInput:async()=>({object:'response.input_tokens',input_tokens:200}),fetchImpl:async(_url,init)=>{try{
    const body=JSON.parse(init.body);nativeCalls++;
    if(nativeCalls===1)return require('../helpers/codex-offline-response')(body,nativeCalls,
     `const b=ALL_TOOLS.find(t=>t.name.endsWith('__environment_browser'));text(await tools[b.name]({action:'inspect',ref:null,value:null}));`);
@@ -67,7 +67,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
    const observed=JSON.parse(entry.text),screen=observed.screen||observed,prefix=observed.screen?'/screen':'';
    assert(Array.isArray(screen.controls),'The recorded browser observation contains live controls: '+JSON.stringify(Object.keys(screen)));
    if(nativeCalls<4){
-    const target=screen.controls.find(c=>c.href===(nativeCalls===2?'/purchasing':'/suppliers'));assert(target,JSON.stringify(screen.controls.map(c=>({label:c.label,href:c.href}))));
+    const target=screen.controls.find(c=>nativeCalls===2?['/buy','/purchasing'].includes(c.href):c.href==='/suppliers')||screen.controls.find(c=>nativeCalls===2?/^(?:Buy|Purchasing)(?:$|\s)/.test(c.label):/^Suppliers(?:$|\s)/.test(c.label));assert(target,JSON.stringify(screen.controls.map(c=>({label:c.label,href:c.href}))));
     return require('../helpers/codex-offline-response')(body,nativeCalls,
      `const b=ALL_TOOLS.find(t=>t.name.endsWith('__environment_browser'));text(await tools[b.name](${JSON.stringify({action:'click',ref:target.ref,value:null})}));`);
    }
@@ -79,7 +79,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
     'Recorded title-only final cannot falsely claim user-browser completion');
    return require('../helpers/codex-offline-response').final(body,nativeCalls,JSON.stringify({...recordedFinal,outcome:'navigation',
     navigation:{evidenceId:entry.id,path:prefix+'/url'}}));
-  }});
+  }catch(error){t.diagnostic(error.stack);throw error;}}});
  assert.equal(run.status,'WAITING_EVENT',JSON.stringify({failure:run.checkpoint.harness.failure,interruption:run.checkpoint.harness.interruption,nativeCalls}));assert.equal(nativeCalls,4);
  assert.equal(new URL(page.url()).pathname,'/ask','Private browser arrival is not user-browser arrival');
  await page.getByRole('textbox',{name:'Ask StockChief',exact:true}).fill('');

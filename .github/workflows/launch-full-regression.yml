@@ -53,6 +53,13 @@ jobs:
       - name: Build pinned offline agent test runtime
         timeout-minutes: 8
         run: node scripts/build-offline-codex-test-image.js
+      - name: Verify native agent approval and financial boundaries first
+        if: matrix.shard == 6
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p output/full-launch-ci
+          node --test --test-concurrency=2 --test-reporter=tap tests/postgres/codex-daily-cap-handoff.test.js tests/postgres/codex-rejected-final-resumption.test.js tests/postgres/codex-staging-typed-rule.test.js tests/postgres/codex-website-integration.test.js tests/postgres/native-dataset-navigation-sdk.test.js tests/postgres/environment-agent-codex-sdk.test.js tests/postgres/codex-native-report-correction.test.js tests/postgres/codex-commercial-headroom.test.js 2>&1 | tee output/full-launch-ci/native-regression.log
       - name: Run every PostgreSQL test file in this shard
         run: |
           set -euo pipefail

@@ -89,7 +89,7 @@ test('actual Codex SDK in network-none Docker: governed MCP, native restart, and
  const charges=(await db.query('SELECT model,status,maximum_minor,actual_minor FROM commercial_model_cost_holds WHERE goal_id=$1',[held.id])).rows;
  assert.equal(charges.length,5);assert(charges.every(h=>h.model===wire.MODEL&&h.status==='SETTLED'&&Number(h.maximum_minor)<=30));
  assert.equal((await goals.get(db,ctx,held.id)).checkpoint.harness.codexRequests,5,'native compaction counts as a model request');
- const journalAfterCompaction=await session.evidenceIndex();assert.deepEqual(journalAfterCompaction.filter(entry=>entry.name==='environment_browser').map(entry=>entry.id).sort(),browserEvidence.map(entry=>entry.id).sort());
+ const journalAfterCompaction=await session.evidenceIndex();assert.deepEqual(journalAfterCompaction.filter(entry=>entry.tool==='environment_browser').map(entry=>entry.id).sort(),browserEvidence.map(entry=>entry.id).sort());
  assert.equal((await session.evidence({id:journalAfterCompaction[0].id,offset:0})).sha256,journalAfterCompaction[0].sha256);
  // The real commercial layer must refuse an over-cap count before generation.
  countTokens=(300000-3000*wire.PRICES.output)/wire.PRICES.input+1;

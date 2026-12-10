@@ -1,4 +1,7 @@
 'use strict';
+// The retained raw SDK driver tests dollar ceilings with fake providers.
+// Current customer credit enrollment is exercised separately.
+process.env.STOCKCHIEF_AI_METER='cost';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const fixtures=require('../../scripts/environment-agent-demo/embedded-certification-fixtures');
 // Mechanical verifier controls only; these actions NEVER earn model success.

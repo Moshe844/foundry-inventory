@@ -14,13 +14,14 @@ test('recorded daily-cap stop retains its typed reason and evidence, blocks upst
  await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
 
  const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),conversation=require('../../src/assistant/agent-conversation');
- const response=await pilot.start(db,ctx,'Read only: how many active products exist?');let calls=0;
- const fake=async(_url,init)=>{const body=JSON.parse(init.body);calls++;
+ const response=await pilot.start(db,ctx,'Read only: how many active products exist?');let calls=0,scopeCalls=0;
+ const fake=async(_url,init)=>{const body=JSON.parse(init.body);if(body.text?.format?.name==='native_answer_scope_fit_v2'){scopeCalls++;return Response.json({id:'offline-scope-review',object:'response',status:'completed',model:body.model,output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({grounded:true,complete:true,missingOutcomes:[],reason:''})}]}],usage:{input_tokens:200,output_tokens:40,total_tokens:240}});}calls++;
   if(calls===1)return require('../helpers/codex-offline-response')(body,calls,
    `text(await tools.mcp__stockchief__business_operations({stepsJson:JSON.stringify([{capability:'read.inventory_summary',arguments:[],dependsOn:[]}])}));`);
   assert.equal(calls,2,'The blocked admission cannot contact the provider and resumption needs one final response');
   const goal=await store.get(db,ctx,response.goalId),entry=Object.values(goal.checkpoint.harness.evidence).find(e=>e.name==='business_operations'),value=JSON.parse(entry.text).outcomes[0].result.rows[0].products;
-  return require('../helpers/codex-offline-response').final(body,calls,JSON.stringify({status:'completed',outcome:'answer',answer:'There are '+value+' active products.',claims:[{evidenceId:entry.id,path:'/outcomes/0/result/rows/0/products',value}]}));
+  const shown=require('../../scripts/environment-agent-demo/source-references').present(entry,JSON.parse(entry.text)),sourceRef=shown.outcomes[0].result.rows[0][shown._stockchiefSources.valueField].products;
+  return require('../helpers/codex-offline-response').final(body,calls,JSON.stringify({version:3,status:'completed',outcome:'answer',answer:'There are '+value+' active products.',claims:[{sourceRef,historical:false,value}]}));
  };
  // Synthetic provider usage is fixed at 200 tokens. Local conservative token
  // admission has its own real-policy tests; this fixture isolates daily caps.
@@ -36,11 +37,11 @@ test('recorded daily-cap stop retains its typed reason and evidence, blocks upst
  assert.equal(Number((await db.query('SELECT attempts FROM commercial_model_daily_attempts WHERE account_id=$1',[owner.accountId])).rows[0].attempts),1);
  // Local fixture represents explicit operator authorization. The runtime does
  // not change this limit, reset the counter, replace the thread or refill money.
- process.env.STOCKCHIEF_AI_MAX_MODEL_ATTEMPTS_PER_DAY='2';await pilot.resume(db,ctx,response.goalId);await pilot.run(db,ctx,response.goalId,options);
- const completed=await store.get(db,ctx,response.goalId);assert.equal(completed.status,'COMPLETED');assert.equal(calls,2);assert.equal(completed.id,stopped.id);assert.equal(completed.checkpoint.harness.native.codex.threadId,thread);
+ process.env.STOCKCHIEF_AI_MAX_MODEL_ATTEMPTS_PER_DAY='3';await pilot.resume(db,ctx,response.goalId);await pilot.run(db,ctx,response.goalId,options);
+ const completed=await store.get(db,ctx,response.goalId);assert.equal(completed.status,'COMPLETED',JSON.stringify({failure:completed.checkpoint.harness?.failure,verification:completed.checkpoint.harness?.verificationFailure,interruption:completed.checkpoint.harness?.interruption}));assert.equal(calls,2);assert.equal(scopeCalls,1,'The resumed factual answer still buys its independent scope verification');assert.equal(completed.id,stopped.id);assert.equal(completed.checkpoint.harness.native.codex.threadId,thread);
  assert(evidenceIds.every(id=>completed.checkpoint.harness.evidence[id]));assert.equal(Number(completed.budget_minor),100);
  assert.equal(Number((await db.query('SELECT count(*) AS n FROM movements WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n),0);
  assert.equal(Number((await db.query('SELECT count(*) AS n FROM stockchief_runtime.assistant_action_proposals WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n),0);
- assert.equal(countBodies.length,3,'Each attempted model call has one local admission with no token-count HTTP retry');
+ assert.equal(countBodies.length,4,'Each attempted model call has one local admission with no token-count HTTP retry');
  t.diagnostic(JSON.stringify({providerCalls:2,blockedUpstreamCalls:0,sameNativeThread:true,counterNotReset:true,noBusinessEffects:true}));
 });

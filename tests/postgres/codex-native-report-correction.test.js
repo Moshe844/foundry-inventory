@@ -29,13 +29,13 @@ test('the recorded unissued reference is rejected and corrected by the same nati
   {name:'request ceiling',patch:{codexRequests:24},code:recorded.failure},
   {name:'spending gate',patch:{admissionBlock:{code:'REQUEST_COST_LIMIT'}},code:recorded.failure},
   {name:'already used across restart',patch:{verificationCorrections:1},code:recorded.failure},
-  {name:'changed business facts',patch:{},code:'CURRENT_RECORDS_CHANGED'},
+  {name:'changed business facts',patch:{},code:'CURRENT_RECORDS_CHANGED',correctable:true},
   {name:'revoked evidence authority',patch:{},code:'CURRENT_AUTHORITY_REQUIRED'}
  ]){
   const claimed=await store.claim(db,ctx,(await store.create(db,ctx,'Negative report correction '+scenario.name)).id),gateway=require('../../scripts/environment-agent-demo/gateway').createGateway({database:db,ctx,goal:claimed.original_request,goalId:claimed.id,runToken:claimed.run_token}),session=require('../../scripts/environment-agent-demo/session').createSession({database:db,ctx,goalId:claimed.id,runToken:claimed.run_token,candidate:'codex',authorize:gateway.authorize});
   await session.load();await db.query("UPDATE stockchief_runtime.assistant_goals SET checkpoint=jsonb_set(checkpoint,'{harness}',(checkpoint->'harness')||$4::jsonb) WHERE workspace_id=$1 AND actor_user_id=$2 AND id=$3",[ctx.workspaceId,ctx.actorId,claimed.id,JSON.stringify(scenario.patch)]);
   const result=await session.finish(async()=>({verified:false,answer:'Unverified result remains blocked.',verificationFailure:scenario.code,report:{status:'blocked',answer:'Unverified result remains blocked.'}}),{allowReportCorrection:true});
-  const stopped=await store.get(db,ctx,claimed.id);assert.equal(stopped.status,'BLOCKED',scenario.name);assert(!result?.needsCorrection,scenario.name);assert.equal(stopped.checkpoint.harness.failure.requiresUserInput,false);assert.equal(calls,2);
+  let stopped=await store.get(db,ctx,claimed.id);if(scenario.correctable){assert.equal(result.needsCorrection,true);assert.equal(stopped.status,'RUNNING');assert.equal(stopped.checkpoint.harness.verificationCorrections,1);const repeated=await session.finish(async()=>({verified:false,answer:'Current records still need verification.',verificationFailure:scenario.code,report:{status:'blocked',answer:'Current records still need verification.'}}),{allowReportCorrection:true});assert(!repeated?.needsCorrection,'The durable one-correction limit must survive a repeated stale report');stopped=await store.get(db,ctx,claimed.id);}else assert(!result?.needsCorrection,scenario.name);assert.equal(stopped.status,'BLOCKED',scenario.name);assert.equal(stopped.checkpoint.harness.failure.requiresUserInput,false);assert.equal(calls,2);
  }
  // Reproduce the other side of this exact boundary: the SDK's paid final is
  // durably checkpointed, but the host process stops before verification.
