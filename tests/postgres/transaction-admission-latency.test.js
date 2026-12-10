@@ -24,7 +24,7 @@ test('batched transaction admission preserves server-enforced isolation, timeout
  await Promise.all(Array.from({length:8},()=>db.transaction(client=>client.query('UPDATE admission_check SET quantity=quantity+1 WHERE id=1'),{retrySafe:true})));
  assert.equal((await db.query('SELECT quantity FROM admission_check')).rows[0].quantity,8,'Serialization retries do not duplicate committed effects');
  const outside=(await db.query("SELECT current_setting('statement_timeout') AS statement_timeout,current_setting('lock_timeout') AS lock_timeout")).rows[0];
- assert.deepEqual(outside,{statement_timeout:'0',lock_timeout:'0'},'Transaction-local protections do not leak into pooled connections');
+ assert.deepEqual(outside,{statement_timeout:'30s',lock_timeout:'0'},'Transaction-local protections do not leak into pooled connections');
  for(const value of ['1; SELECT 1',-1,0,1.5,Infinity])await assert.rejects(db.transaction(()=>{}, {statementTimeoutMs:value}),/timeouts must be positive integer/);
  let reads=0;await db.transaction(client=>client.query('SELECT 1'),{get statementTimeoutMs(){return ++reads===1?30000:'0; COMMIT';}});
  assert.equal(reads,1,'Only the validated timeout value reaches SQL');

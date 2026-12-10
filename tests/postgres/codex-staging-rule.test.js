@@ -19,12 +19,15 @@ test('recorded zero-argument rule call completes through budgeted helpers, appro
  await db.query(`UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,
   approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1`,[ctx.workspaceId]);
  await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
+ // Exercise the real prepaid-credit guard with an explicitly funded offline fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+
  const codes=['ALPHA-'+randomUUID().slice(0,6),'BETA-'+randomUUID().slice(0,6)];
  const items=[];for(const code of codes)items.push(await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:code,baseCode:code,trackingMode:'quantity'}));
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Test shelf',kind:'warehouse'});
  const inventory=require('../../src/domain/postgres-inventory-engine');
  for(const item of items)await inventory.receive(db,ctx,{skuId:item.skuIds[0],locationId:place.id,quantity:10,reference:'FIXTURE',idempotencyKey:item.itemId});
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store');
  const original='Set up a warning whenever one of my products falls below 10 units, and make sure the warning actually works.';
  const response=await pilot.start(db,ctx,original);
  let sdkCalls=0,helperCalls=0,counted=0;

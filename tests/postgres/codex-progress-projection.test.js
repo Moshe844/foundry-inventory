@@ -29,9 +29,9 @@ test('customer progress never transports the growing native journal and retains 
  assert(!JSON.stringify(response.body).includes(secret));assert(Buffer.byteLength(JSON.stringify(response.body))<10000);
  const answered=await store.create(db,ctx,'Read the warehouse record.');
  await db.query(`UPDATE stockchief_runtime.assistant_goals SET status='COMPLETED',answer='The warehouse is recorded.',
-   checkpoint=checkpoint||$2::jsonb WHERE id=$1`,[answered.id,JSON.stringify({answerSources:['/inventory?location=checked-record']})]);
+   checkpoint=checkpoint||$2::jsonb WHERE id=$1`,[answered.id,JSON.stringify({answerSources:[{href:'/inventory?location=checked-record',kind:'record',label:'Recorded warehouse'}]})]);
  const answeredProgress=await web.get('/ask/goals/'+answered.id).expect(200);
- assert.deepEqual(answeredProgress.body.answerSources,['/inventory?location=checked-record']);
+ assert.deepEqual(answeredProgress.body.sources,[{href:'/inventory?location=checked-record',kind:'record',label:'Recorded warehouse'}]);
  const subscribed=await db.query(`INSERT INTO account_subscriptions(id,account_id,plan_id,plan_version_id,status)
    SELECT $1,$2,'growth',id,'ACTIVE' FROM commercial_plan_versions WHERE plan_id='growth' AND status='ACTIVE'`,
    [randomUUID(),owner.accountId]);
@@ -49,7 +49,7 @@ test('customer progress never transports the growing native journal and retains 
    const adaptive=await require('../../src/assistant/postgres-goal-controller').start(db,ctx,'Check current recorded units.',{provider:model});
    assert.equal(adaptive.goalStatus,'COMPLETED');
    const adaptiveProgress=await web.get('/ask/goals/'+adaptive.goalId).expect(200);
-   assert.deepEqual(adaptiveProgress.body.answerSources,['/inventory']);
+   assert.deepEqual(adaptiveProgress.body.sources.map(source=>source.href),['/inventory']);
  }finally{
    for(const [key,value] of [['STOCKCHIEF_ADAPTIVE_ASK',priorAdaptive],['STOCKCHIEF_ADAPTIVE_ASK_WORKSPACES',priorWorkspaces]])
      if(value===undefined)delete process.env[key];else process.env[key]=value;

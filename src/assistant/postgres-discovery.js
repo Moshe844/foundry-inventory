@@ -40,16 +40,18 @@ function discoveryFor(contract){
 }
 
 async function available(database,ctx){
-  const actor=(await database.query('SELECT role,permissions FROM users WHERE workspace_id=$1 AND id=$2',
+  const actor=(await database.query(`SELECT u.role,u.permissions,w.owner_account_id FROM users u
+    JOIN workspaces w ON w.id=u.workspace_id WHERE u.workspace_id=$1 AND u.id=$2`,
     [ctx.workspaceId,ctx.actorId])).rows[0];
   if(!actor)return [];
   const agent=require('../commercial/agent-plan');
-  const [factsResult,scope,agentState]=await Promise.all([database.query(`SELECT
+  const scope={accountId:actor.owner_account_id,workspaceId:ctx.workspaceId};
+  const [factsResult,agentState]=await Promise.all([database.query(`SELECT
     (SELECT COUNT(*)::int FROM items WHERE workspace_id=$1 AND is_active=1) AS products,
     (SELECT COUNT(*)::int FROM suppliers WHERE workspace_id=$1 AND status='active') AS suppliers,
     (SELECT COUNT(*)::int FROM workspace_connectors WHERE workspace_id=$1 AND status='connected'
       AND paused_at IS NULL AND provider_type IN ('gmail','microsoft365')) AS mailboxes`,
-  [ctx.workspaceId]),entitlements.ownerScopeForWorkspace(database,ctx.workspaceId),agent.accountState(database,ctx.workspaceId)]);
+  [ctx.workspaceId]),agent.accountState(database,ctx.workspaceId)]);
   const facts=factsResult.rows[0];
   const readPermissions=require('./postgres-control-plane').READ_PERMISSIONS;
   const entries=[],permitted=[];

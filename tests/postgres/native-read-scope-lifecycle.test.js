@@ -9,8 +9,11 @@ test('actual SDK read-only delivery checks scope, preserves reference correction
  const email=randomUUID()+'@example.test',owner=await require('../../src/domain/postgres-auth-service').createBusiness(db,{name:'Scope owner',businessName:'Testing',email,password:'Offline!'+randomUUID()}),ctx={workspaceId:owner.workspaceId,actorId:owner.userId};
  process.env.STOCKCHIEF_RUNTIME_ENV='staging';Object.assign(process.env,(await require('../../scripts/provision-codex-staging').provision(db,{businessName:'Testing',emails:[email]})).environment);process.env.FOUNDRY_DATABASE_URL=cluster.connectionString;process.env.STOCKCHIEF_CODEX_MODEL_POLICY=JSON.stringify({default:{initialTier:'fast',profiles:{fast:'sol-low'}}});
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=1000000,approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1",[ctx.workspaceId]);await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
+ // Exercise the real prepaid-credit guard with an explicitly funded offline fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+
  const place=await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Unfamiliar shelf '+randomUUID().slice(0,6),kind:'warehouse'});
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),response=require('../helpers/codex-offline-response');
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),response=require('../helpers/codex-offline-response');
  // Exact diagnostic from the recorded paid failure. Length is presentation,
  // not a missing decision; its original wire response stays durably settled.
  const recordedReason='The complete attention list supports 27 approval items, 3 messages, 2 connection issues, and 2 stock alerts. All 11 provider-effect records succeeded, and the answer appropriately limits its interruption finding to those records. The evidence shows only read operations.';

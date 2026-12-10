@@ -2,7 +2,8 @@
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const base='../../scripts/environment-agent-demo/',goals=require('../../src/assistant/postgres-goal-store'),wire=require(base+'codex-wire');
-test('recorded live context: actual SDK discovers changing worksheet, restarts, natively compacts, obtains canonical approval and verifies PostgreSQL',{timeout:240000},async t=>{
+const recordedGoal=process.env.STOCKCHIEF_RECORDED_LIFECYCLE_GOAL||'data/environment-agent-demo/codex-sdk-sol-high/attempt/goal.json';
+test('recorded live context: actual SDK discovers changing worksheet, restarts, natively compacts, obtains canonical approval and verifies PostgreSQL',{timeout:240000,skip:!process.env.STOCKCHIEF_RECORDED_LIFECYCLE_GOAL&&!fs.existsSync(recordedGoal)&&'Requires private captured native history: set STOCKCHIEF_RECORDED_LIFECYCLE_GOAL'},async t=>{
  const out=path.resolve(process.env.STOCKCHIEF_CODEX_ARTIFACT_DIR||'data/environment-agent-demo/codex-sdk-lifecycle-audit');
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'stockchief-codex-lifecycle-')),cleanup=[];
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);
@@ -21,7 +22,7 @@ test('recorded live context: actual SDK discovers changing worksheet, restarts, 
  // Restore the actual failed run's native JSONL and journal, not a fabricated
  // short history. All records in it were disposable fixtures. Fresh task data
  // and fresh browser handles are supplied only by this separate test environment.
- const recorded=JSON.parse(fs.readFileSync('data/environment-agent-demo/codex-sdk-sol-high/attempt/goal.json'));
+ const recorded=JSON.parse(fs.readFileSync(recordedGoal));
  const state=recorded.checkpoint.harness.native.codex;
  const recordedObservation=Object.values(recorded.checkpoint.harness.evidence).findLast(e=>e.name==='environment_browser');assert(recordedObservation?.sha256);
  await session.checkpoint({codex:state});
@@ -55,7 +56,7 @@ test('recorded live context: actual SDK discovers changing worksheet, restarts, 
  const environment=await fixtures.environment(db,f,inspection);cleanup.push(()=>environment.close());
  const chromium=await require('playwright').chromium.launch({headless:true});cleanup.push(()=>chromium.close());
  const browser=await require(base+'browser').createBrowserTools(chromium,{origin:environment.origin,audit});cleanup.push(()=>browser.close());
- const image=JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;process.env.STOCKCHIEF_CODEX_SDK_DEMO='1';
+ const image=process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;process.env.STOCKCHIEF_CODEX_SDK_DEMO='1';
  const options={candidate:'codex',session,transport,budget,gateway,browser,codexImage:image,audit,offlineOnly:true,credentials:{openai:'FAKE'},resumeContext:task.prompt};
  const firstResult=await require(base+'codex-runtime').run(options);assert(firstResult.answer.includes('incomplete'));assert.equal(requests.length,2);
  const countBeforeReplay=counts.length;

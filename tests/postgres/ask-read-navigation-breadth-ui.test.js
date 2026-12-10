@@ -38,7 +38,9 @@ test('real browser traverses every registered page and asks every registered rea
       assert.equal(input.schemaName,'stockchief_capability_plan');
       const message=JSON.parse(input.prompt).message;
       assert.ok(cases.has(message),`No browser fixture for ${message}`);
-      return {data:{steps:[{capability:cases.get(message),arguments:[],dependsOn:[],continuesPending:false}],
+      const selected=cases.get(message),capability=typeof selected==='string'?selected:selected.capability;
+      const arguments_=typeof selected==='string'?[]:Object.entries(selected.args).map(([name,value])=>({name,value:String(value)}));
+      return {data:{steps:[{capability,arguments:arguments_,dependsOn:[],continuesPending:false}],
         clarifyingQuestion:''},usage:pricedUsage()};
     }};
     const app=createPostgresApp({database,env:'test',sessionSecret:'ask-breadth-secret',aiProvider:provider});
@@ -56,8 +58,13 @@ test('real browser traverses every registered page and asks every registered rea
     await Promise.all([page.waitForURL(`${base}/onboarding`),
       page.getByRole('button',{name:'Create account'}).click()]);
     await require('../helpers/postgres-model-fixture').fundAllWorkspaces(database);
+    // This walk exercises all registered reads, including the advanced operational reviews.
+    await database.query("UPDATE account_subscriptions SET plan_id='pro',plan_version_id=(SELECT id FROM commercial_plan_versions WHERE plan_id='pro' AND status='ACTIVE' ORDER BY version_number DESC LIMIT 1)");
     const workspaceId=(await database.query(`SELECT w.id FROM workspaces w JOIN users u ON u.workspace_id=w.id
       JOIN accounts a ON a.id=u.account_id WHERE a.email='ask-breadth@example.test'`)).rows[0].id;
+    const actorId=(await database.query("SELECT id FROM users WHERE workspace_id=$1 AND role='owner'",[workspaceId])).rows[0].id;
+    await require('../../src/domain/postgres-catalog-service').createItem(database,{workspaceId,actorId},
+      {name:'Conversion sample',baseCode:'ASK-KG',trackingMode:'quantity',unitLabel:'kg'});
     const businessCounts=async()=>(await database.query(`SELECT
       (SELECT COUNT(*)::int FROM items WHERE workspace_id=$1) AS items,
       (SELECT COUNT(*)::int FROM sales_orders WHERE workspace_id=$1) AS orders,
@@ -104,30 +111,57 @@ test('real browser traverses every registered page and asks every registered rea
       assert.equal(interaction?.status,'ANSWERED');
       assert.match(interaction?.intent?.controlPlane?.capability,/^navigate\./);
     }
+    // Missing read inputs must become a saved, specific conversation question, not a lost POST.
+    for(const name of ['read.unit_conversion','read.agent_review']){
+      const message=`Check ${name} without any product or review details`;cases.set(message,name);
+      await page.goto(`${base}/ask`);await page.getByRole('textbox',{name:'Ask StockChief'}).fill(message);
+      await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue'}).click()]);
+      const turn=(await database.query('SELECT status,answer,intent FROM stockchief_runtime.assistant_interactions WHERE workspace_id=$1 AND message=$2',[workspaceId,message])).rows[0];
+      assert.equal(turn?.status,'CLARIFY',`${name} must keep its missing-input question`);
+      assert.equal(turn.intent?.controlPlane?.capability,name);
+      assert.match(turn.answer,/Which (product|inventory or business review) do you mean/);
+    }
+    const invalidConversion='Convert the unknown SKU from grams to stocking units';
+    cases.set(invalidConversion,{capability:'read.unit_conversion',args:{sku:'NOT-IN-THIS-BUSINESS',unitQuantity:'1000',fromUnit:'g'}});
+    await page.goto(`${base}/ask`);await page.getByRole('textbox',{name:'Ask StockChief'}).fill(invalidConversion);
+    await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue'}).click()]);
+    const invalidTurn=(await database.query('SELECT status,answer FROM stockchief_runtime.assistant_interactions WHERE workspace_id=$1 AND message=$2',[workspaceId,invalidConversion])).rows[0];
+    assert.equal(invalidTurn?.status,'CLARIFY');assert.match(invalidTurn.answer,/Choose one active SKU/);
     let readsChecked=0,allowanceStops=0;
     for(const contract of registry.list('read')){
+      await t.test(contract.name,async()=>{
+      readsChecked++;
       const message={
         'read.business_analysis':'How have customer orders changed this month compared with last month?',
         'read.general_knowledge':'Explain what a stock reorder point means in general.',
       }[contract.name]||`Tell me the verified ${contract.name} information for this business`;
-      cases.set(message,contract.name);
+      const args={'read.unit_conversion':{sku:'ASK-KG',unitQuantity:'1000',fromUnit:'g'},
+        'read.agent_review':{agentJob:'stock-by-location'}}[contract.name];
+      cases.set(message,args?{capability:contract.name,args}:contract.name);
       await page.goto(`${base}/ask`);
       await page.getByRole('textbox',{name:'Ask StockChief'}).fill(message);
       await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue'}).click()]);
-      const interaction=(await database.query(`SELECT status,answer,intent FROM stockchief_runtime.assistant_interactions
+      const interaction=(await database.query(`SELECT status,answer,intent,evidence FROM stockchief_runtime.assistant_interactions
         WHERE workspace_id=$1 AND message=$2 ORDER BY created_at DESC,id DESC LIMIT 1`,
       [workspaceId,message])).rows[0];
       assert.ok(interaction,`${contract.name} did not persist an Ask response`);
       // This walk asks dozens of questions, so the fixture's allowance can run out near the end. That stop must be stated, and rare.
-      if(interaction.status==='CLARIFY'&&/safe AI cost limit/.test(interaction.answer)){allowanceStops++;readsChecked++;continue;}
+      if(interaction.status==='CLARIFY'&&/safe AI cost limit/.test(interaction.answer)){allowanceStops++;return;}
+      if(contract.adaptiveOnly){
+        assert.equal(interaction.status,'CLARIFY',`${contract.name} requires an authorized native agent goal`);
+        assert.notEqual(interaction.intent?.controlPlane?.capability,contract.name,'A normal conversation must not bypass the native goal boundary');
+        return;
+      }
       // Some questions are answered by a zero-model read of the same records.
-      const answeredBy={'read.inventory':'read.inventory_summary','read.payables':'read.custom_report','read.receivables':'read.custom_report'}[contract.name]||contract.name;
+      // The seeded conversion product makes inventory a product read; the empty-catalogue shortcut no longer applies.
+      const answeredBy={'read.payables':'read.custom_report','read.receivables':'read.custom_report'}[contract.name]||contract.name;
       assert.equal(interaction.intent?.controlPlane?.capability,answeredBy,
         `${contract.name} was not the capability used for this answer`);
       assert.equal(interaction.status,'ANSWERED',
         `${contract.name} did not produce a verified read answer`);
       assert.ok((await page.locator('main').innerText()).length>0,`${contract.name} empty answer`);
-      readsChecked++;
+      if(contract.name==='read.unit_conversion')assert.equal(String(interaction.evidence[0]['Stock quantity']),'1','1000 grams converts to one stocking kilogram');
+      });
     }
     assert.equal(pagesChecked,registry.list('navigation').filter(row=>row.destinationId).length);
     assert.equal(readsChecked,registry.list('read').length);

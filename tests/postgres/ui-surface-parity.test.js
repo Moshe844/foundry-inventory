@@ -13,16 +13,20 @@ const SURFACES=['/onboarding','/inventory','/purchasing','/orders','/money','/au
   '/settings/connections','/settings/shipping','/mail','/ask','/everything','/autopilot',
   '/warehouse','/planning','/imports/start'];
 
-function appRoutes(app){
+function appRoutes(app,additionalRouters=[]){
   const routes=[];
-  function visit(stack){
+  function visit(stack,prefix=''){
     for(const layer of stack||[]){
       if(layer.route){for(const pathname of [layer.route.path].flat())for(const method of Object.keys(layer.route.methods))
-        routes.push({pathname,method:method.toUpperCase()});}
-      else if(layer.handle?.stack)visit(layer.handle.stack);
+        routes.push({pathname:prefix+pathname,method:method.toUpperCase()});}
+      else if(layer.handle?.stack){
+        let mount='';
+        if(!layer.regexp.fast_slash){const suffix='\\/?(?=\\/|$)';mount=layer.regexp.source.replace(/^\^/,'');assert(mount.endsWith(suffix),'Unrecognised route mount: '+mount);mount=mount.slice(0,-suffix.length).replaceAll('\\/','/');assert(/^\/[A-Za-z0-9_/-]*$/.test(mount),'Only literal mounts are inferred: '+mount);}
+        visit(layer.handle.stack,prefix+mount);
+      }
     }
   }
-  visit(app._router.stack);
+  visit(app._router.stack);for(const router of additionalRouters)visit(router.stack);
   return routes;
 }
 
@@ -40,7 +44,8 @@ test('PostgreSQL core pages render and expose only live local navigation and for
     const database=openPostgres(cluster.connectionString,{applicationName:'stockchief-postgres-surface-parity'});
     await migratePostgres(database);
     const app=createPostgresApp({database,env:'test',sessionSecret:'postgres-surface-parity-secret'});
-    const routes=appRoutes(app);
+    // Warehouse protection dispatches through its own registered Router.
+    const routes=appRoutes(app,[require('../../src/web/routes/postgres-warehouse-stock').createRouter(database)]);
     const server=await new Promise((resolve)=>{const started=app.listen(0,'127.0.0.1',()=>resolve(started));});
     const browser=await chromium.launch();
     context.after(async()=>{await browser.close();await new Promise((resolve)=>server.close(resolve));
@@ -61,7 +66,7 @@ test('PostgreSQL core pages render and expose only live local navigation and for
     for(const surface of [...new Set([...SURFACES,...listed])]){
       const response=await page.goto(`${base}${surface}`);
       assert.ok(response&&response.status()<400,`${surface} returned ${response?.status()}`);
-      assert.ok((await page.locator('#main').innerText()).trim(),`${surface} was empty`);
+      assert.ok((await page.locator('main').innerText()).trim(),`${surface} was empty`);
       interactionProof.push(await require('../helpers/browser-control-contract').inspect(page,{origin:base,routes,routeExists,source:surface}));
       const controls=await page.locator('a[href^="/"],form[action^="/"]').evaluateAll((nodes)=>nodes.map((node)=>({
         method:node.tagName==='FORM'?String(node.method||'GET').toUpperCase():'GET',
@@ -89,15 +94,15 @@ test('PostgreSQL core pages render and expose only live local navigation and for
     await page.getByRole('textbox',{name:'Description',exact:true}).fill('Consulting service');
     await page.getByLabel('Unit amount').fill('150.00');
     await Promise.all([page.waitForURL(`${base}/accounting/receivables`),page.getByRole('button',{name:'Record invoice'}).click()]);
-    assert.match(await page.locator('#main').innerText(),/INV-0001/);
+    assert.match(await page.locator('main').innerText(),/INV-0001/);
     await page.goto(`${base}/sales/customers/${customer.id}`);
-    assert.match(await page.locator('#main').innerText(),/INV-0001|150\.00|Surface Customer/);
+    assert.match(await page.locator('main').innerText(),/INV-0001|150\.00|Surface Customer/);
     await page.getByLabel('Email').fill('changed-customer@example.test');
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save customer'}).click()]);
     assert.equal((await database.query('SELECT email FROM customers WHERE id=$1',[customer.id])).rows[0].email,
       'changed-customer@example.test');
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Archive customer'}).click()]);
-    assert.match(await page.locator('#main').innerText(),/Archived/);
+    assert.match(await page.locator('main').innerText(),/Archived/);
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Restore customer'}).click()]);
     await page.goto(`${base}/accounting/payables/new`);
     await page.locator('select[name="counterpartyId"]').selectOption(supplier.id);
@@ -124,7 +129,7 @@ test('PostgreSQL core pages render and expose only live local navigation and for
     await page.getByLabel('Name',{exact:true}).fill('Surface Bank');
     await page.getByLabel('Ledger account').selectOption(payment.cash_account_id);
     await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Add account'}).click()]);
-    assert.match(await page.locator('#main').innerText(),/Surface Bank/);
+    assert.match(await page.locator('main').innerText(),/Surface Bank/);
     await page.getByText('Surface Bank',{exact:true}).click();
     await require('../helpers/browser-control-contract').reveal(page,page.getByText('Fallback: enter one statement line manually'));
     await page.getByLabel('Amount shown by the bank').fill('20.00');

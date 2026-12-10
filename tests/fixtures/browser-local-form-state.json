@@ -1,9 +1,9 @@
 {
-  "recordedCase": "browser-027, live Staging, 2026-10-16",
+  "recordedCase": "browser-027, live Staging, 2026-10-16; control text refreshed for the current form on 2026-12-09",
   "originalFailure": "CURRENT_RECORDS_CHANGED",
   "beforeText": [
-    "This item comes in options such as size or colour",
-    "Each option combination is counted separately. It still works with any of the choices above.",
+    "This item has multiple options",
+    "Use your own names, such as flavor, scent, material, weight, voltage or pack size. Each combination is counted separately. Up to three options work with any tracking method above.",
     "Quantity", "Individual units", "Lots / batches"
   ],
   "afterText": [

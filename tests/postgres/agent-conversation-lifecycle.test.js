@@ -2,7 +2,7 @@
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),request=require('supertest'),fs=require('node:fs'),path=require('node:path');
 const {randomUUID}=require('node:crypto'),trace=require('../fixtures/recorded-sales-clarification.json');
-const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../../src/assistant/postgres-codex-pilot');
+const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../helpers/codex-native-pilot');
 const csrf=html=>/name="_csrf" value="([^"]+)"/.exec(html)?.[1];
 test('recorded clarification and unfamiliar multi-turn domains traverse the real website, SDK, approvals and PostgreSQL',{timeout:300000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString),cleanup=[];

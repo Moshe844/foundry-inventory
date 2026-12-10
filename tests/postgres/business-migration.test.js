@@ -95,6 +95,6 @@ test('the complete SQLite business moves atomically into constrained PostgreSQL'
   assert.equal((await postgres.query('SELECT COUNT(*) AS count FROM movements')).rows[0].count, '2');
 
   await assert.rejects(postgres.query(`INSERT INTO balances(workspace_id, sku_id, location_id, on_hand, updated_at)
-    VALUES ('missing-workspace', 'missing-sku', 'missing-location', 1, '2026-09-23T00:00:00.000Z')`), /foreign key/i);
+    VALUES ('missing-workspace', 'missing-sku', 'missing-location', 1, '2026-09-23T00:00:00.000Z')`), /product in the same inventory/i);
   await assert.rejects(postgres.query('UPDATE movements SET quantity_delta = 999'), /immutable/i);
 });

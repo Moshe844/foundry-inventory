@@ -8,7 +8,9 @@ test('the recorded unissued reference is rejected and corrected by the same nati
  const owner=await require('../../src/domain/postgres-auth-service').createBusiness(db,{name:'Report correction owner',businessName:recorded.claim.value,email,password:'Offline!'+randomUUID()}),ctx={workspaceId:owner.workspaceId,actorId:owner.userId};
  process.env.STOCKCHIEF_RUNTIME_ENV='staging';Object.assign(process.env,(await require('../../scripts/provision-codex-staging').provision(db,{businessName:recorded.claim.value,emails:[email]})).environment);process.env.FOUNDRY_DATABASE_URL=cluster.connectionString;
  await db.query("UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,approval_reference='OFFLINE FAKE PROVIDER ONLY' WHERE workspace_id=$1",[ctx.workspaceId]);await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
- const pilot=require('../../src/assistant/postgres-codex-pilot'),store=require('../../src/assistant/postgres-goal-store'),request='Tell me the recorded business name without making changes.',started=await pilot.start(db,ctx,request);let calls=0,scopeCalls=0,thread,budget;
+ // Native transport still reserves real included credits for this offline paid fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+ const pilot=require('../helpers/codex-native-pilot'),store=require('../../src/assistant/postgres-goal-store'),request='Tell me the recorded business name without making changes.',started=await pilot.start(db,ctx,request);let calls=0,scopeCalls=0,thread,budget;
  const reviewResponse=body=>Response.json({id:'offline-reference-review',object:'response',status:'completed',model:body.model,output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({grounded:true,complete:true,missingOutcomes:[],reason:''})}]}],usage:{input_tokens:200,output_tokens:40,total_tokens:240}});
  const fake=async(_url,init)=>{const body=JSON.parse(init.body);
   if(body.text?.format?.name==='native_answer_scope_fit_v2'){scopeCalls++;assert.equal(calls,2,'No review spend before reference correction');const input=JSON.parse(body.input[0].content);assert.equal(input.proposedAnswer,'The recorded business is '+recorded.claim.value+'.');return reviewResponse(body);}
@@ -27,13 +29,13 @@ test('the recorded unissued reference is rejected and corrected by the same nati
   {name:'request ceiling',patch:{codexRequests:24},code:recorded.failure},
   {name:'spending gate',patch:{admissionBlock:{code:'REQUEST_COST_LIMIT'}},code:recorded.failure},
   {name:'already used across restart',patch:{verificationCorrections:1},code:recorded.failure},
-  {name:'changed business facts',patch:{},code:'CURRENT_RECORDS_CHANGED'},
+  {name:'changed business facts',patch:{},code:'CURRENT_RECORDS_CHANGED',correctable:true},
   {name:'revoked evidence authority',patch:{},code:'CURRENT_AUTHORITY_REQUIRED'}
  ]){
   const claimed=await store.claim(db,ctx,(await store.create(db,ctx,'Negative report correction '+scenario.name)).id),gateway=require('../../scripts/environment-agent-demo/gateway').createGateway({database:db,ctx,goal:claimed.original_request,goalId:claimed.id,runToken:claimed.run_token}),session=require('../../scripts/environment-agent-demo/session').createSession({database:db,ctx,goalId:claimed.id,runToken:claimed.run_token,candidate:'codex',authorize:gateway.authorize});
   await session.load();await db.query("UPDATE stockchief_runtime.assistant_goals SET checkpoint=jsonb_set(checkpoint,'{harness}',(checkpoint->'harness')||$4::jsonb) WHERE workspace_id=$1 AND actor_user_id=$2 AND id=$3",[ctx.workspaceId,ctx.actorId,claimed.id,JSON.stringify(scenario.patch)]);
   const result=await session.finish(async()=>({verified:false,answer:'Unverified result remains blocked.',verificationFailure:scenario.code,report:{status:'blocked',answer:'Unverified result remains blocked.'}}),{allowReportCorrection:true});
-  const stopped=await store.get(db,ctx,claimed.id);assert.equal(stopped.status,'BLOCKED',scenario.name);assert(!result?.needsCorrection,scenario.name);assert.equal(stopped.checkpoint.harness.failure.requiresUserInput,false);assert.equal(calls,2);
+  let stopped=await store.get(db,ctx,claimed.id);if(scenario.correctable){assert.equal(result.needsCorrection,true);assert.equal(stopped.status,'RUNNING');assert.equal(stopped.checkpoint.harness.verificationCorrections,1);const repeated=await session.finish(async()=>({verified:false,answer:'Current records still need verification.',verificationFailure:scenario.code,report:{status:'blocked',answer:'Current records still need verification.'}}),{allowReportCorrection:true});assert(!repeated?.needsCorrection,'The durable one-correction limit must survive a repeated stale report');stopped=await store.get(db,ctx,claimed.id);}else assert(!result?.needsCorrection,scenario.name);assert.equal(stopped.status,'BLOCKED',scenario.name);assert.equal(stopped.checkpoint.harness.failure.requiresUserInput,false);assert.equal(calls,2);
  }
  // Reproduce the other side of this exact boundary: the SDK's paid final is
  // durably checkpointed, but the host process stops before verification.

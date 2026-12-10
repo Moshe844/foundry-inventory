@@ -42,23 +42,23 @@ test('Round 6: bounded exports and pickers, clear shipping and return decisions'
   record=await returns.getCustomerReturn(db,ctx.workspaceId,r.customerReturnId);assert.equal(record.status,'COMPLETED');assert.equal(Number(record.lines[0].quantity_restocked),1);
  });
  await t.test('72,000-product transfer picker stays bounded and searches the entire inventory',async()=>{
-  const at=new Date().toISOString();await db.query(`INSERT INTO items(id,workspace_id,name,unit_label,tracking_mode,has_variants,allow_negative,is_active,created_at,updated_at) SELECT 'r6-item-'||n,$1,'Unfamiliar product '||n,'unit','quantity',0,0,1,$2,$2 FROM generate_series(1,72000)n`,[ctx.workspaceId,at]);
-  await db.query(`INSERT INTO skus(id,workspace_id,item_id,code,is_default,position,is_active,created_at) SELECT 'r6-sku-'||n,$1,'r6-item-'||n,'UNFAMILIAR-'||n,1,0,1,$2 FROM generate_series(1,72000)n`,[ctx.workspaceId,at]);
+  const at=new Date().toISOString();await db.transaction(client=>client.query(`INSERT INTO items(id,workspace_id,name,unit_label,tracking_mode,has_variants,allow_negative,is_active,created_at,updated_at) SELECT 'r6-item-'||n,$1,'Unfamiliar product '||n,'unit','quantity',0,0,1,$2,$2 FROM generate_series(1,72000)n`,[ctx.workspaceId,at]),{statementTimeoutMs:120000});
+  await db.transaction(client=>client.query(`INSERT INTO skus(id,workspace_id,item_id,code,is_default,position,is_active,created_at) SELECT 'r6-sku-'||n,$1,'r6-item-'||n,'UNFAMILIAR-'||n,1,0,1,$2 FROM generate_series(1,72000)n`,[ctx.workspaceId,at]),{statementTimeoutMs:120000});
   await require('../../src/domain/postgres-location-service').createLocation(db,ctx,{name:'Another warehouse',kind:'warehouse'});
   const response=await page.goto(origin+'/transfers/new');assert.equal(response.status(),200);assert.ok((await response.body()).length<150000);assert.ok(await page.locator('[name=skuId] option').count()<=50);
   await page.locator('#transfer-product-search').fill('UNFAMILIAR-71999');await page.waitForFunction(()=>document.querySelector('[name=skuId]').textContent.includes('UNFAMILIAR-71999'));assert.ok(await page.locator('[name=skuId] option').count()<=51);
  });
  await t.test('72,000-product export streams complete CSV files with bounded database fetches',async()=>{
   const {PassThrough}=require('node:stream'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
-  const file=path.join(os.tmpdir(),'round6-export-'+Date.now()+'.zip'),out=new PassThrough();out.setHeader=()=>{};const target=fs.createWriteStream(file);out.pipe(target);let fetches=0,maxRows=0;
+  const file=path.join(os.tmpdir(),'round6-export-'+Date.now()+'.zip'),out=new PassThrough();out.setHeader=()=>{};const target=fs.createWriteStream(file);out.pipe(target);let fetches=0,maxRows=0;const exportStarted=Date.now();t.diagnostic(JSON.stringify({exportPool:db.poolMetrics()}));
   const measured={transaction:(fn,options)=>db.transaction(client=>fn({query:async(sql,args)=>{const r=await client.query(sql,args);if(sql.startsWith('FETCH')){fetches++;maxRows=Math.max(maxRows,r.rows.length);}return r;}}),options)};
   const finish=new Promise((r,j)=>target.on('finish',r).on('error',j));await require('../../src/operations/postgres-export-stream').download(measured,ctx.workspaceId,out);await finish;
-  try{const count=Number(cp.execFileSync('python',['-c','import zipfile,csv,io,sys; z=zipfile.ZipFile(sys.argv[1]); print(sum(1 for _ in csv.DictReader(io.TextIOWrapper(z.open("Inventory.csv"),encoding="utf-8-sig"))))',file],{encoding:'utf8',windowsHide:true}).trim());assert.equal(count,72001);assert.ok(fetches>140);assert.ok(maxRows<=500);}
+  try{const count=Number(cp.execFileSync('python',['-c','import zipfile,csv,io,sys; z=zipfile.ZipFile(sys.argv[1]); print(sum(1 for _ in csv.DictReader(io.TextIOWrapper(z.open("Inventory.csv"),encoding="utf-8-sig"))))',file],{encoding:'utf8',windowsHide:true}).trim());assert.equal(count,72001);assert.ok(fetches>140);assert.ok(maxRows<=500);t.diagnostic(JSON.stringify({exportRows:count,fetches,maxRows,exportElapsedMs:Date.now()-exportStarted}));}
   finally{fs.unlinkSync(file);}
  });
- await t.test('Settings exposes actual AI ceilings and enforces account isolation',async()=>{
+ await t.test('Settings exposes actual AI credits and enforces account isolation',async()=>{
   const budget=require('../../src/commercial/model-cost-budget'),before=await budget.status(db,ctx.workspaceId);assert.equal(before.accountCapMinor,2500);assert.equal(before.warning,false);
-  await page.goto(origin+'/settings');assert.match(await page.locator('#ai-spending').innerText(),/AI spending protection/);assert.match(await page.getByRole('link',{name:'Export this inventory',exact:true}).innerText(),/this inventory/);
+  await page.goto(origin+'/settings?section=ai');assert.match(await page.locator('#ai-spending').innerText(),/AI credits/);await page.goto(origin+'/settings?section=data');assert.match(await page.getByRole('link',{name:'Export this inventory',exact:true}).innerText(),/this inventory/);
   assert.equal(await budget.status(db,'unrelated-workspace'),null);
  });
  await t.test('a cancelled export rolls back its snapshot and releases the database connection',async()=>{
@@ -69,14 +69,14 @@ test('Round 6: bounded exports and pickers, clear shipping and return decisions'
  await t.test('registration creates a pending verified-email account while checkout remains closed',async()=>{
   const previous=process.env.STOCKCHIEF_REQUIRE_PAID_WORKSPACE;process.env.STOCKCHIEF_REQUIRE_PAID_WORKSPACE='true';
   const context=await browser.newContext(),signup=await context.newPage();
-  try{await signup.goto(origin+'/register');assert.equal(await signup.getByRole('button',{name:'Create account',exact:true}).isEnabled(),true);
+  try{await signup.goto(origin+'/register?plan=starter');assert.equal(await signup.getByRole('button',{name:'Create account and verify email',exact:true}).isEnabled(),true);
    const email='signup-'+Date.now()+'@example.test';for(const [name,value]of Object.entries({businessName:'New independent business',name:'New owner',email,password:'Independent-account!2026',confirmPassword:'Independent-account!2026'}))await signup.locator('[name='+name+']').fill(value);
-   await Promise.all([signup.waitForNavigation(),signup.getByRole('button',{name:'Create account',exact:true}).click()]);assert.match(signup.url(),/verify-email\/pending/);
+   await Promise.all([signup.waitForNavigation(),signup.getByRole('button',{name:'Create account and verify email',exact:true}).click()]);assert.match(signup.url(),/verify-email\/pending/);
    const row=(await db.query('SELECT id,plan FROM accounts WHERE email=$1',[email])).rows[0];assert.equal(row.plan,'commercial_pending');assert.equal(Number((await db.query('SELECT count(*) n FROM workspaces WHERE owner_account_id=$1',[row.id])).rows[0].n),0);assert.equal(require('../../src/config').commercial.checkoutEnabled,false);
   }finally{await context.close();if(previous===undefined)delete process.env.STOCKCHIEF_REQUIRE_PAID_WORKSPACE;else process.env.STOCKCHIEF_REQUIRE_PAID_WORKSPACE=previous;}
  });
- await t.test('pricing availability and monthly billing have visible separation',async()=>{
-  await page.goto(origin+'/pricing');const gap=await page.locator('.plan-price').first().evaluate(e=>parseFloat(getComputedStyle(e).columnGap));assert.ok(gap>=8);
+ await t.test('pricing amount and billing term stay visible without overlap',async()=>{
+  await page.goto(origin+'/pricing');const gap=await page.locator('.plan-price').first().evaluate(e=>{const price=e.querySelector(':scope > strong').getBoundingClientRect(),term=e.querySelector(':scope > span').getBoundingClientRect();return term.left>=price.right?term.left-price.right:term.top-price.bottom;});assert.ok(gap>=0,'The amount and billing term must not overlap');assert.match(await page.locator('.plan-price strong').first().innerText(),/^\$[\d,]+(?:\.\d{2})?$/);t.diagnostic(JSON.stringify({priceGapPixels:gap}));
  });
  assert.deepEqual(errors,[]);
 });

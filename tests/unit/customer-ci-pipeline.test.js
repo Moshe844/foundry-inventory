@@ -5,6 +5,44 @@ function runBlocks(workflow){const lines=workflow.split(/\r?\n/);return lines.fl
  const body=[];for(let next=index+1;next<lines.length&&lines[next].startsWith('          ');next++)body.push(lines[next].slice(10));
  return [body.join('\n')+'\n'];
 });}
+
+test('full launch qualification covers every PostgreSQL file across required gates and preserves failing shard verdicts',()=>{
+ const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/launch-full-regression.yml'),'utf8');
+ assert.match(workflow,/shard: \[1, 2, 3, 4, 5, 6, 7, 8\]/);
+ assert.match(workflow,/run: node scripts\/build-offline-codex-test-image\.js/);
+ assert.doesNotMatch(workflow,/continue-on-error|test-force-exit|test-skip-pattern/);
+ assert.match(workflow,/RESULT: \$\{\{ needs\.postgres\.result \}\}/);
+ assert.match(workflow,/needs: \[postgres, auxiliary\]/);
+ assert.match(workflow,/AUXILIARY_RESULT: \$\{\{ needs\.auxiliary\.result \}\}/);
+ assert.match(workflow,/test "\$AUXILIARY_RESULT" = success/);
+ assert.match(workflow,/tests\/certification\/\*\.test\.js tests\/custody\/\*\.test\.js tests\/live\/\*\.test\.js/);
+ const block=runBlocks(workflow).find(body=>body.includes('postgres-files.txt'));
+ assert(block);assert(block.includes('--test-shard="$PG_SHARD/8" "${tests[@]}"'));
+ const customer=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/customer-navigation.yml'),'utf8');
+ const pkg=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../package.json'),'utf8'));
+ assert(pkg.scripts['test:customer-navigation:links'].includes('tests/postgres/customer-click-destinations.test.js'));
+ assert.match(customer,/npm run test:customer-navigation:links/,'The separated crawl remains a required real test');
+ for(const file of ['ask-discovery-ui.test.js','ask-physical-financial-bridge-ui.test.js','ask-read-navigation-breadth-ui.test.js'])assert(pkg.scripts['test:ask-regression'].includes(file));
+ assert.match(customer,/run: npm run test:ask-regression/);
+ const shell=process.platform==='win32'?path.join(process.env.ProgramFiles||'C:/Program Files','Git/bin/bash.exe'):'/bin/bash';
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'stockchief-full-launch-ci-'));
+ try{
+  fs.mkdirSync(path.join(directory,'tests/postgres'),{recursive:true});
+  for(const file of ['a.test.js','customer-click-destinations.test.js','z.test.js'])fs.writeFileSync(path.join(directory,'tests/postgres',file),'');
+  const executable="'"+process.execPath.replaceAll('\\','/')+"'";
+  const enumerate=block.slice(0,block.indexOf('node --test')).replace(/^node /gm,executable+' ');
+  for(const event of ['pull_request','workflow_dispatch']){
+   const run=cp.spawnSync(shell,['-c',enumerate],{cwd:directory,env:{...process.env,GITHUB_EVENT_NAME:event},encoding:'utf8',windowsHide:true});
+   assert.ifError(run.error);assert.equal(run.status,0,run.stderr);
+   const files=fs.readFileSync(path.join(directory,'output/full-launch-ci/postgres-files.txt'),'utf8').trim().split(/\r?\n/);
+   assert.deepEqual(files,event==='pull_request'?['tests/postgres/a.test.js','tests/postgres/z.test.js']:['tests/postgres/a.test.js','tests/postgres/customer-click-destinations.test.js','tests/postgres/z.test.js']);
+  }
+  const command=block.replace(/node --test[^\n]*? 2>&1/,'(exit 19) 2>&1').replace(/^node /gm,executable+' ');assert.notEqual(command,block);
+  const result=cp.spawnSync(shell,['-c',command],{cwd:directory,env:{...process.env,GITHUB_EVENT_NAME:'pull_request'},encoding:'utf8',windowsHide:true});
+  assert.ifError(result.error);assert.equal(result.status,19,'A failing full-suite shard must fail even when tee succeeds');
+ }finally{assert.equal(path.dirname(path.resolve(directory)),path.resolve(os.tmpdir()));assert(path.basename(directory).startsWith('stockchief-full-launch-ci-'));fs.rmSync(directory,{recursive:true,force:true});}
+});
+
 test('the actual required CI logging pipeline propagates a failing test command',()=>{
  const workflow=fs.readFileSync(path.resolve(__dirname,'../../.github/workflows/customer-navigation.yml'),'utf8');
  assert.doesNotMatch(workflow,/continue-on-error/,'Every failed group must still fail the release');

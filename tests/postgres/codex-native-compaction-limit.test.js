@@ -1,7 +1,7 @@
 'use strict';
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib'),{randomUUID,createHash}=require('node:crypto');
-test('the actual recorded native compaction limit stays funded, reports its cause, and resumes the same journal through native compaction',{timeout:240000},async t=>{
+test('the actual recorded native compaction limit stays funded, reports its cause, and resumes the same journal through native compaction',{timeout:240000,skip:!process.env.STOCKCHIEF_RECORDED_COMPACTION_GOAL&&'Requires the private recorded goal supplied through STOCKCHIEF_RECORDED_COMPACTION_GOAL; synthetic substitution is forbidden'},async t=>{
  const recordedPath=process.env.STOCKCHIEF_RECORDED_COMPACTION_GOAL;
  assert(recordedPath,'This integration regression requires the private recorded native goal; never substitute a small invented history.');
  const recorded=JSON.parse(fs.readFileSync(recordedPath)),original=recorded.checkpoint.harness,fixture=require('../fixtures/codex-compaction-output-limit.json');

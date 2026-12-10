@@ -27,7 +27,7 @@ test('settings tabs, plan-aware imports and immediate team removal work in the b
   const ent=require('../../src/commercial/entitlements'),scope=await ent.ownerScopeForWorkspace(db,ctx.workspaceId);
   for(const meter of policy.meters){const actual=await ent.meterState(db,scope,meter.meter);assert.equal(meter.remaining,actual.remaining,plan+' '+meter.meter);}
   assert.equal(policy.handwriting,plan!=='starter');
-  await page.goto(base+'/onboarding?add=1');assert.match(await page.locator('.setup-plan-allowance').innerText(),new RegExp(plan,'i'));
+  await page.goto(base+'/onboarding?add=1');await page.locator('.setup-allowance>summary').click();assert.match(await page.locator('.setup-plan-allowance').innerText(),new RegExp(plan,'i'));
   const boxes=await page.locator('.setup-source-card:not(.setup-source-card--file)').evaluateAll(es=>es.map(e=>({height:e.getBoundingClientRect().height,button:e.querySelector('button').getBoundingClientRect().top})));
   assert(Math.abs(boxes[0].height-boxes[1].height)<2);assert(Math.abs(boxes[0].button-boxes[1].button)<2);
   await page.locator('[data-setup-details]>summary').click();

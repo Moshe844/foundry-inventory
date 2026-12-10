@@ -84,7 +84,7 @@ test('committed intermediate effects survive later workflow states while current
  await tools.context.addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:origin}]);
  await tools.restore(origin+'/orders/'+order);
  await tools.page.getByText('Reference: '+reference,{exact:true}).evaluate(el=>el.remove());
- await tools.page.getByText('Money',{exact:true}).last().evaluate(el=>{el.closest('details').open=true;});
+ await tools.page.locator('details#money > summary').click();
  const oldPage=await tools.inspect();
  const freshPage=await tools.verifyObservation(origin+'/orders/'+order,oldPage);
  const status=Object.entries(oldPage.textBlocks).find(([,text])=>text==='Collected');assert(status,'Actual recorded order status is present');

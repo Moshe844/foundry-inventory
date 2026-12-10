@@ -93,13 +93,15 @@ test('paid subscriptions constrain real standing rules, PO creation and queued w
   const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
   const browser=await require('playwright').chromium.launch();
   try {
-    const page=await browser.newPage();
+    const page=await browser.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);
     await page.goto('http://127.0.0.1:'+server.address().port+'/supplier/order/'+token);
     assert.ok(await page.getByRole('heading',{name:/Purchase order/}).isVisible());
     await page.getByRole('button',{name:'Confirm this order'}).click();
     await page.getByText('Your response was saved.').waitFor();
+    await page.waitForLoadState('domcontentloaded');
     await page.locator('input[type=file]').setInputFiles({name:'invoice.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nBrowser fixture')});
-    await page.getByRole('button',{name:'Upload document'}).click();
+    let upload;try{[upload]=await Promise.all([page.waitForResponse(response=>response.request().method()==='POST'&&response.url().includes('/supplier/order/'+token+'/file/'),{timeout:15000}),page.getByRole('button',{name:'Upload document'}).click()]);}catch(error){t.diagnostic(JSON.stringify({path:new URL(page.url()).pathname,content:await page.locator('main').innerText()}));throw error;}
+    assert.equal(upload.status(),200,'Supplier PDF upload must succeed');
     await page.getByText('Your document was received.').waitFor();
     assert.equal((await links.responses(db,ctx.workspaceId,executed.purchase_order_id)).length,5);
   } finally {

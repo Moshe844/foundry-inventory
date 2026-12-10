@@ -1,7 +1,7 @@
 'use strict';process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),{chromium}=require('playwright');
 test('shared presentation preserves business values while supplier creation, dates and order detail work',{timeout:240000},async t=>{
- const f=await require('../helpers/postgres-shipping-fixture').fixture(t,{units:8}),{db,ctx}=f;
+ const f=await require('../helpers/postgres-shipping-fixture').fixture(t,{units:8,timeZone:'America/New_York'}),{db,ctx}=f;
  const app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:'presentation-only-fixture'}),server=await new Promise(r=>{const s=app.listen(0,'127.0.0.1',()=>r(s));}),browser=await chromium.launch(),context=await browser.newContext({timezoneId:'America/New_York'}),page=await context.newPage(),origin='http://127.0.0.1:'+server.address().port,errors=[];
  f.cleanup(async()=>{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));await app.locals.sessionStore.close();});page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);
  await db.query("UPDATE workspaces SET time_zone='America/New_York' WHERE id=$1",[ctx.workspaceId]);

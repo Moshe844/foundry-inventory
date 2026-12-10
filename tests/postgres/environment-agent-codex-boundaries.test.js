@@ -1,4 +1,7 @@
 'use strict';
+// The retained raw SDK driver tests dollar ceilings with fake providers.
+// Current customer credit enrollment is exercised separately.
+process.env.STOCKCHIEF_AI_METER='cost';
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const base='../../scripts/environment-agent-demo/',goals=require('../../src/assistant/postgres-goal-store'),wire=require(base+'codex-wire');
@@ -25,7 +28,7 @@ test('native admission, delivery, termination and accounting reject safely witho
   const gateway=require(base+'gateway').createGateway({database:db,ctx,goal:goal.original_request,goalId:goal.id,runToken:goal.run_token,provider:{complete:async()=>{throw Error('PAID_MODEL_FORBIDDEN');}}});
   const session=require(base+'session').createSession({database:db,ctx,goalId:goal.id,runToken:goal.run_token,candidate:'codex',authorize:gateway.authorize,verifyOutcome:verifier});
   const transport=relay.grant({candidate:'codex',provider:'openai',task:goal.id,ctx,goalId:goal.id,fundingKey:'fake',authorize:gateway.authorize,wireProfile:'codex',requestGate:()=>session.codexRequest()});
-  transport.setNativeSession(session);return {goal,gateway,session,transport};}
+  await session.load();transport.setNativeSession(session);return {goal,gateway,session,transport};}
  const request={model:wire.MODEL,reasoning:{effort:wire.EFFORT},input:[{role:'user',content:'Investigate current records.'}]};
  const call=(x,body=request)=>fetch(x.transport.openaiBaseURL+'/responses',{method:'POST',headers:{authorization:`Bearer ${x.transport.token}`,'content-type':'application/json'},body:JSON.stringify(body)});
  await t.test('legacy overrides and cross-tenant session binding cannot enter the native path',async()=>{
@@ -34,9 +37,9 @@ test('native admission, delivery, termination and accounting reject safely witho
   assert.equal((await call(x,{...request,max_output_tokens:3001})).status,403);assert.equal(counterCalls,0);assert.equal(providerCalls,0);
  });
  await t.test('native empty output is settled and delivered unchanged; restart replays it without buying another response',async()=>{
-  const x=await attach();empty=true;assert.equal((await call(x)).status,200);assert.equal(x.transport.lastResponse().empty,true);
+  const x=await attach();empty=true;var response=await call(x);assert.equal(response.status,200,JSON.stringify({body:await response.text(),block:x.transport.lastBlock()}));assert.equal(x.transport.lastResponse().empty,true);
   const before=[providerCalls,counterCalls,budget.status().committed];
-  const renewed=require(base+'session').createSession({database:db,ctx,goalId:x.goal.id,runToken:x.goal.run_token,candidate:'codex',authorize:x.gateway.authorize});x.transport.setNativeSession(renewed);
+  const renewed=require(base+'session').createSession({database:db,ctx,goalId:x.goal.id,runToken:x.goal.run_token,candidate:'codex',authorize:x.gateway.authorize});await renewed.load();x.transport.setNativeSession(renewed);
   assert.equal((await call(x)).status,200);assert.deepEqual([providerCalls,counterCalls,budget.status().committed],before);
   assert.equal((await call(x,{...request,input:[...request.input,{role:'user',content:'Continue within the same authorized budget.'}]})).status,200);
   assert.equal(providerCalls,before[0]+1,'native continuation remains subject to all financial holds');empty=false;
@@ -60,7 +63,7 @@ test('native admission, delivery, termination and accounting reject safely witho
   await assert.rejects(x.provider.complete(helperRequest),e=>e.code==='CODEX_REQUEST_COST_CEILING');assert.equal(providerCalls,before);count=10000;
   x=await helper();await db.query('UPDATE stockchief_runtime.assistant_goals SET budget_minor=0.01 WHERE id=$1',[x.goal.id]);
   await assert.rejects(x.provider.complete(helperRequest));assert.equal(providerCalls,before);
-  x=await helper();await db.query(`UPDATE stockchief_runtime.assistant_goals SET checkpoint=jsonb_set(checkpoint,'{harness}', '{"candidate":"codex","sequence":0,"calls":{},"native":{},"codexRequests":24}'::jsonb) WHERE id=$1`,[x.goal.id]);
+  x=await helper();await db.query(`UPDATE stockchief_runtime.assistant_goals SET checkpoint=jsonb_set(checkpoint,'{harness}', (checkpoint->'harness')||'{"candidate":"codex","sequence":0,"calls":{},"native":{},"codexRequests":24}'::jsonb) WHERE id=$1`,[x.goal.id]);
   await assert.rejects(x.provider.complete(helperRequest),e=>e.code==='DURABLE_MODEL_REQUEST_LIMIT');assert.equal(providerCalls,before);
   x=await helper();await x.session.helperDelivery().codexPending('unknown-helper');
   await assert.rejects(x.provider.complete(helperRequest),e=>e.code==='CODEX_RESPONSE_RECONCILIATION_REQUIRED');assert.equal(providerCalls,before);

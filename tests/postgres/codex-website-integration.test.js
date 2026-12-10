@@ -17,26 +17,32 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  await db.query(`UPDATE stockchief_runtime.codex_pilots SET enabled=true,stopped=false,ceiling_micro_usd=500000,
   approval_reference='OFFLINE ONLY' WHERE workspace_id=$1`,[ctx.workspaceId]);
  await require('../../scripts/environment-agent-demo/run-pilot').seedPrices(db);
+ // Exercise the real prepaid-credit guard with an explicitly funded offline fixture.
+ await db.query("INSERT INTO account_subscriptions(id,account_id,plan_id,status,billing_interval,source) VALUES($1,$2,'growth','COMP','CUSTOM','OFFLINE_FIXTURE') ON CONFLICT(account_id) DO NOTHING",[randomUUID(),owner.accountId]);
+
  await require('../../src/domain/postgres-catalog-service').createItem(db,ctx,{name:'Offline navigation item',baseCode:'NAV-'+randomUUID().slice(0,8),trackingMode:'quantity'});
  const app=require('../../src/postgres-app').createPostgresApp({database:db,env:'test',sessionSecret:randomUUID(),
   aiProvider:{complete:async()=>{throw Error('NO_LIVE_CALLS');}}});cleanup.push(()=>app.locals.sessionStore.close());
  const novel='/screen-'+randomUUID(),label='Workspace review '+randomUUID().slice(0,6);
  // A real rendered route absent from every destination registry.
  app.get(novel,(req,res)=>res.page('attention/ask-capabilities',{title:label,groups:[],query:'',total:0,visibleCount:0}));
+ // Install the fixture route before the app factory's terminal 404 handler.
+ const stack=app._router?.stack||app.router.stack,novelRoute=stack.pop(),errorIndex=stack.findLastIndex(layer=>layer.handle.length===4);assert(errorIndex>0);stack.splice(errorIndex-1,0,novelRoute);
  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});cleanup.push(()=>new Promise(resolve=>server.close(resolve)));
  const origin=`http://127.0.0.1:${server.address().port}`;
  const browser=await require('playwright').chromium.launch();cleanup.push(()=>browser.close());
  const page=await browser.newPage(),web=request.agent(app),login=await web.get('/login');
  const signed=await web.post('/login').type('form').send({_csrf:csrf(login.text),email,password});
+ const customPage=await web.get(novel).expect(200);assert.equal(customPage.headers['x-stockchief-page'],'1');
  const cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
  await page.context().addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:origin}]);
- const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../../src/assistant/postgres-codex-pilot');
+ const store=require('../../src/assistant/postgres-goal-store'),pilot=require('../helpers/codex-native-pilot');
  const send=async message=>{await page.goto(origin+'/ask');await page.getByRole('textbox',{name:'Ask StockChief',exact:true}).fill(message);
   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Continue',exact:true}).click()]);};
  const businessCounts=async()=>(await db.query(`SELECT (SELECT count(*) FROM movements WHERE workspace_id=$1) AS movements,
   (SELECT count(*) FROM stockchief_runtime.assistant_action_proposals WHERE workspace_id=$1) AS proposals`,[ctx.workspaceId])).rows[0];
  const before=await businessCounts(),times=[];
- for(const [message,target]of [['Open suppliers tab','/suppliers'],['Open customers tab','/customers'],['Open inventory page','/inventory']]){
+ for(const [message,target]of [['Open suppliers tab','/suppliers'],['Open customers tab','/sales/customers'],['Open inventory page','/inventory']]){
   const start=performance.now();await send(message);times.push({message,ms:Math.round(performance.now()-start)});
   assert.equal(new URL(page.url()).pathname,target);
  }
@@ -55,7 +61,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
  // restricted browser. Only this offline provider fixture supplies decisions.
  const run=await pilot.run(db,ctx,requested.id,{apiKey:'FAKE',
   image:process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(require('node:fs').readFileSync('data/environment-agent-demo/codex-sdk-approval-handoff/runtime.json')).image,
-  countInput:async()=>({object:'response.input_tokens',input_tokens:200}),fetchImpl:async(_url,init)=>{
+  countInput:async()=>({object:'response.input_tokens',input_tokens:200}),fetchImpl:async(_url,init)=>{try{
    const body=JSON.parse(init.body);nativeCalls++;
    if(nativeCalls===1)return require('../helpers/codex-offline-response')(body,nativeCalls,
     `const b=ALL_TOOLS.find(t=>t.name.endsWith('__environment_browser'));text(await tools[b.name]({action:'inspect',ref:null,value:null}));`);
@@ -64,7 +70,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
    const observed=JSON.parse(entry.text),screen=observed.screen||observed,prefix=observed.screen?'/screen':'';
    assert(Array.isArray(screen.controls),'The recorded browser observation contains live controls: '+JSON.stringify(Object.keys(screen)));
    if(nativeCalls<4){
-    const target=screen.controls.find(c=>c.href===(nativeCalls===2?'/purchasing':'/suppliers'));assert(target,JSON.stringify(screen.controls.map(c=>({label:c.label,href:c.href}))));
+    const target=screen.controls.find(c=>nativeCalls===2?['/buy','/purchasing'].includes(c.href):c.href==='/suppliers')||screen.controls.find(c=>nativeCalls===2?/^(?:Buy|Purchasing)(?:$|\s)/.test(c.label):/^Suppliers(?:$|\s)/.test(c.label));assert(target,JSON.stringify(screen.controls.map(c=>({label:c.label,href:c.href}))));
     return require('../helpers/codex-offline-response')(body,nativeCalls,
      `const b=ALL_TOOLS.find(t=>t.name.endsWith('__environment_browser'));text(await tools[b.name](${JSON.stringify({action:'click',ref:target.ref,value:null})}));`);
    }
@@ -76,7 +82,7 @@ test('pilot preserves fast navigation and hands native navigation to the custome
     'Recorded title-only final cannot falsely claim user-browser completion');
    return require('../helpers/codex-offline-response').final(body,nativeCalls,JSON.stringify({...recordedFinal,outcome:'navigation',
     navigation:{evidenceId:entry.id,path:prefix+'/url'}}));
-  }});
+  }catch(error){t.diagnostic(error.stack);throw error;}}});
  assert.equal(run.status,'WAITING_EVENT',JSON.stringify({failure:run.checkpoint.harness.failure,interruption:run.checkpoint.harness.interruption,nativeCalls}));assert.equal(nativeCalls,4);
  assert.equal(new URL(page.url()).pathname,'/ask','Private browser arrival is not user-browser arrival');
  await page.getByRole('textbox',{name:'Ask StockChief',exact:true}).fill('');

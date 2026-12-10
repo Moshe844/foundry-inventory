@@ -1,4 +1,7 @@
 'use strict';
+// The retained raw SDK driver tests dollar ceilings; customer credit enrollment
+// is covered by the commercial native lifecycle fixtures.
+process.env.STOCKCHIEF_AI_METER='cost';
 process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {randomUUID}=require('node:crypto'),base='../../scripts/environment-agent-demo/';

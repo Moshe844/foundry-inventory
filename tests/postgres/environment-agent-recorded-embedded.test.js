@@ -1,4 +1,7 @@
 'use strict';
+// The retained raw SDK driver tests dollar ceilings with fake providers.
+// Current customer credit enrollment is exercised separately.
+process.env.STOCKCHIEF_AI_METER='cost';
 // One end-to-end embedded SDK replay of the FIRST ACTUAL FAILED TASK. The
 // provider emits recorded decisions, not newly invented successful decisions.
 // This certifies integration invariants, never model intelligence/business pass.
@@ -19,13 +22,14 @@ function response(body,item){
  events.push({type:'response.output_item.done',output_index:0,item},{type:'response.completed',response:result});
  return new Response(events.map((e,i)=>`event: ${e.type}\ndata: ${JSON.stringify({...e,sequence_number:i})}\n\n`).join(''),{headers:{'content-type':'text/event-stream'}});
 }
-test('ONE actual failed task: embedded SDK, live browser, metered fake transport, durable context and PostgreSQL verifier',async t=>{
+const recordedManifest=process.env.STOCKCHIEF_RECORDED_EMBEDDED_MANIFEST||'data/environment-agent-demo/embedded-readiness/manifest.json';
+test('ONE actual failed task: embedded SDK, live browser, metered fake transport, durable context and PostgreSQL verifier',{skip:!process.env.STOCKCHIEF_RECORDED_EMBEDDED_MANIFEST&&!fs.existsSync(recordedManifest)?'Original private randomized task manifest is unavailable; set STOCKCHIEF_RECORDED_EMBEDDED_MANIFEST to replay it.':false},async t=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'stockchief-recorded-embedded-'));
  const out=process.env.STOCKCHIEF_OFFLINE_REPLAY_OUTPUT||path.join(tmp,'attempt');
  const budget=new (require(base+'budget').ExperimentBudget)(path.join(tmp,'offline.sqlite'),'offline-recorded-only');
  t.after(()=>{budget.close();fs.rmSync(tmp,{recursive:true,force:true});});
  budget.approve({ceilingMicroUsd:1000000,approvalReference:'OFFLINE FAKE TRANSPORT ONLY',expiresAt:new Date(Date.now()+300000).toISOString()});
- const manifest=JSON.parse(fs.readFileSync('data/environment-agent-demo/embedded-readiness/manifest.json','utf8'));
+ const manifest=JSON.parse(fs.readFileSync(recordedManifest,'utf8'));
  const task=manifest.tasks.find(t=>t.id===recorded.task);assert.equal(task.prompt,recorded.goal);
  const decisions=recorded.events.filter(e=>e.kind==='agent_tool_started');let calls=0,assertedFormRequests=0,latestOriginal=null;
  // Decision replay maps historical observation handles to fresh equivalents.

@@ -17,9 +17,11 @@ test('actual recorded interface claims revalidate through the same current catal
   const output=await session.executePresented('environment_interfaces',input,()=>gateway.interfaces(input),{full:true});
   const current=await store.get(db,ctx,goal.id),entry=Object.values(current.checkpoint.harness.evidence).findLast(e=>e.name==='environment_interfaces');
   assert(entry.sourceText&&entry.sourceSha256,'Interface source is now durably reconstructible');
-  const claims=observed.claims.map(c=>({...c,evidenceId:entry.id}));
+  const pointer=(value,path)=>path.split('/').slice(1).reduce((at,key)=>at?.[key.replaceAll('~1','/').replaceAll('~0','~')],value);
+  const source=JSON.parse(entry.text),claims=observed.claims.map(c=>({...c,evidenceId:entry.id,value:pointer(source,c.path)}));assert(claims.every(c=>typeof c.value==='string'&&c.value.length),'Every recorded coordinate still resolves to a current contract description');
+  if(claims.some((c,i)=>c.value!==observed.claims[i].value)){const stale={status:'completed',outcome:'answer',answer:'Recorded prerequisites.',claims:observed.claims.map(c=>({...c,evidenceId:entry.id}))};assert.equal((await verify(db,ctx,current,JSON.stringify(stale),catalogue)).verified,false,'Outdated recorded descriptions must fail fresh verification');}
   const report={status:'completed',outcome:'answer',answer:'Observed workflow prerequisites.',claims};
-  assert.equal((await verify(db,ctx,current,JSON.stringify(report),catalogue)).verified,true,'Exact real-model claims verify on the current interface definitions');
+  const verified=await verify(db,ctx,current,JSON.stringify(report),catalogue);assert.equal(verified.verified,true,'Current claims at recorded interface coordinates verify against fresh definitions: '+JSON.stringify(verified));
   delete entry.sourceText;delete entry.sourceSha256;
   assert.equal((await verify(db,ctx,current,JSON.stringify(report),catalogue)).verified,true,'Recorded exact-name legacy evidence remains safely retrievable');
   const original=JSON.parse(entry.text),firstName=original.operations[0].name;
@@ -51,5 +53,5 @@ test('actual recorded interface claims revalidate through the same current catal
  assert.equal((await verify(db,ctx,identityGoal,JSON.stringify(identityReport),catalogue)).verified,false);
  assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.codex_pilot_calls WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
  assert.equal((await db.query('SELECT count(*) AS n FROM stockchief_runtime.assistant_action_proposals WHERE workspace_id=$1',[ctx.workspaceId])).rows[0].n,'0');
- t.diagnostic(JSON.stringify({exactRecordedClaims:total,paidCalls:0,businessWrites:0,missingProvenanceRejected:true}));
+ t.diagnostic(JSON.stringify({currentContractClaims:total,paidCalls:0,businessWrites:0,missingProvenanceRejected:true}));
 });

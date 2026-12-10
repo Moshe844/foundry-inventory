@@ -5,8 +5,8 @@ const policy=require('../commercial/agent-plan'),native=require('./product-sourc
 const table='stockchief_runtime.agent_product_source_readings',factTable='stockchief_runtime.agent_sourced_product_facts',kind='import.read-product-facts.v1';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const tx=(db,fn)=>typeof db.transaction==='function'?db.transaction(fn,{isolation:'SERIALIZABLE',retrySafe:true}):fn(db);
-async function owner(db,ctx){
- if(!(await db.query("SELECT u.id FROM users u JOIN workspaces w ON w.id=u.workspace_id AND w.owner_account_id=u.account_id WHERE u.workspace_id=$1 AND u.id=$2 AND u.role='owner' AND w.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM platform_account_access a WHERE a.account_id=u.account_id AND a.disabled_at IS NOT NULL) FOR SHARE OF u,w",[ctx.workspaceId,ctx.actorId])).rowCount)throw new AuthorizationError('Only the current inventory owner can read and save these private product sources.');
+async function owner(db,ctx,{lock=true}={}){
+ if(!(await db.query("SELECT u.id FROM users u JOIN workspaces w ON w.id=u.workspace_id AND w.owner_account_id=u.account_id WHERE u.workspace_id=$1 AND u.id=$2 AND u.role='owner' AND w.deletion_requested_at IS NULL AND NOT EXISTS(SELECT 1 FROM platform_account_access a WHERE a.account_id=u.account_id AND a.disabled_at IS NOT NULL)"+(lock?' FOR SHARE OF u,w':''),[ctx.workspaceId,ctx.actorId])).rowCount)throw new AuthorizationError('Only the current inventory owner can read and save these private product sources.');
  await require('../operations/postgres-warehouse-access').assertInventoryWide(db,ctx);
 }
 async function authorize(db,ctx,{automatic=false,enrich=false,preview=false}={}){
@@ -156,7 +156,9 @@ async function screen(db,ctx,{id=null,itemId=null,page=1}={}){
  return {labels:require('./product-source-reader').labels,nativeLabels:require('../domain/agent-supplier-specs').labels,allowed,routineIncluded:allowed&&policy.permits(state.plan,136,'automatic'),plan:state.plan,shadow:state.shadow,record,view,rows:rows.slice(0,50),more:rows.length>50,page,itemId,fixedCredits:creditPolicy?.fixedAgentCredits===true,credits:rate?Number(rate.units)*creditPolicy.scale:null};
 }
 async function forItem(db,ctx,itemId){
- await owner(db,ctx);return(await db.query(`SELECT * FROM (
+ // Product-page reads also run through Ask's read-only database connection.
+ // Keep fresh owner and warehouse checks; saving paths retain their locks.
+ await owner(db,ctx,{lock:false});return(await db.query(`SELECT * FROM (
  SELECT f.id,f.fact,r.filename,r.id AS reading_id,'/autopilot/product-facts/'||r.id AS href,f.saved_at AS at FROM ${factTable} f JOIN ${table} r ON r.workspace_id=f.workspace_id AND r.id=f.reading_id WHERE f.workspace_id=$1 AND f.item_id=$2
  UNION ALL SELECT d.id||':'||f.n,d.product_facts->(f.n::int-1)||jsonb_build_object('kind',f.value->>'field'),d.filename,d.id,'/autopilot/documents/'||d.id,d.facts_recorded_at
  FROM stockchief_runtime.agent_filed_documents d CROSS JOIN LATERAL jsonb_array_elements(d.product_facts) WITH ORDINALITY f(value,n) WHERE d.workspace_id=$1 AND d.target_kind='item' AND d.target_id=$2) facts ORDER BY at DESC NULLS LAST,id LIMIT 51`,[ctx.workspaceId,itemId])).rows;

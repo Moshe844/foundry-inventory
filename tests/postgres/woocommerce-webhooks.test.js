@@ -19,7 +19,7 @@ const sign=(secret,body)=>crypto.createHmac('sha256',secret).update(body).digest
 
 test('real Chromium qualifies signed WooCommerce create, snapshot fulfillment and cancellation on PostgreSQL',
   {timeout:180000},async(context)=>{
-    const eventDay=new Date().toISOString().slice(0,10);
+    // Provider events use recorded instants, avoiding future noon timestamps before noon UTC.
     const cluster=await startCluster();
     const database=openPostgres(cluster.connectionString,{applicationName:'stockchief-postgres-woocommerce-webhooks'});
     await migratePostgres(database);
@@ -61,8 +61,9 @@ test('real Chromium qualifies signed WooCommerce create, snapshot fulfillment an
       VALUES($1,$2,$3,$4,$5,$6,'approved',$7,$8,$8)`,
     [newId('cmap'),ctx.workspaceId,connectorId,entityType,externalId,foundryRecordId,ctx.actorId,at]);
     const endpoint=`${base}/api/v1/connections/woocommerce/webhooks/${connectorId}`;
+    const createdAt=new Date().toISOString();
     const order=(id,status,quantity=2)=>({id,number:`WEB-${id}`,status,currency:'USD',customer_id:77,
-      date_created_gmt:`${eventDay}T12:00:00.000Z`,date_modified_gmt:`${eventDay}T12:00:00.000Z`,
+      date_created_gmt:createdAt,date_modified_gmt:createdAt,
       billing:{first_name:'Wendy',last_name:'Buyer',email:`wendy-${id}@example.test`},
       shipping:{address_1:'10 Main Street',city:'Monroe',state:'NY',postcode:'10950',country:'US'},
       line_items:[{product_id:501,variation_id:0,sku:'WOO-MUG',quantity,price:'10.00'}]});
@@ -89,8 +90,9 @@ test('real Chromium qualifies signed WooCommerce create, snapshot fulfillment an
     assert.equal((await send(changedBody,'order.created','woo-delivery-create-9001')).status,409);assert.equal(Number((await database.query('SELECT count(*) AS n FROM connection_event_conflicts WHERE workspace_id=$1 AND connector_id=$2',[ctx.workspaceId,connectorId])).rows[0].n),1);
     const forged=await send(createdBody,'order.created','woo-delivery-forged','forged');assert.equal(forged.status,401);
 
-    const fulfilledBody=JSON.stringify({...order(9001,'completed'),date_modified_gmt:`${eventDay}T13:00:00.000Z`,
-      date_completed_gmt:`${eventDay}T13:00:00.000Z`});
+    const fulfilledAt=new Date().toISOString();
+    const fulfilledBody=JSON.stringify({...order(9001,'completed'),date_modified_gmt:fulfilledAt,
+      date_completed_gmt:fulfilledAt});
     const fulfilled=await send(fulfilledBody,'order.updated','woo-delivery-fulfilled-9001');
     assert.equal(fulfilled.status,202);assert.equal((await require('../helpers/provider-webhook-worker').result(database,fulfilled)).accepted,2);
     salesOrder=(await database.query('SELECT * FROM sales_orders WHERE workspace_id=$1 AND id=$2',
@@ -103,7 +105,7 @@ test('real Chromium qualifies signed WooCommerce create, snapshot fulfillment an
 
     const secondBody=JSON.stringify(order(9002,'processing',1));
     const secondResponse=await send(secondBody,'order.created','woo-delivery-create-9002');assert.equal(secondResponse.status,202);await require('../helpers/provider-webhook-worker').result(database,secondResponse);
-    const cancelledBody=JSON.stringify({...order(9002,'cancelled',1),date_modified_gmt:`${eventDay}T14:00:00.000Z`});
+    const cancelledBody=JSON.stringify({...order(9002,'cancelled',1),date_modified_gmt:new Date().toISOString()});
     const cancelled=await send(cancelledBody,'order.updated','woo-delivery-cancel-9002');
     assert.equal(cancelled.status,202);assert.equal((await require('../helpers/provider-webhook-worker').result(database,cancelled)).accepted,1);
     const cancelledOrder=(await database.query(`SELECT so.* FROM sales_orders so JOIN connection_mappings m

@@ -46,3 +46,15 @@ test('provider failure refunds the complete new reading, while source/identity/d
  const events=async()=>(await f.db.query("SELECT status FROM commercial_usage_events WHERE workspace_id=$1 AND meter IN('agent_documents','ai_work_credits')",[f.ctx.workspaceId])).rows;assert((await events()).every(e=>e.status==='REVERSED'));assert.equal((await f.service.forItem(f.db,f.ctx,f.item.itemId)).length,0);assert(Number((await f.db.query('SELECT sum(amount_minor) AS n FROM commercial_cost_events WHERE workspace_id=$1',[f.ctx.workspaceId])).rows[0].n)>0);
  f.failAt(null);const retry=await f.start();await f.subscribe('starter');const before=f.calls();const processed=await require('../../src/operations/postgres-job-queue').processOne(f.db,{[f.service.kind]:require('../../src/operations/postgres-runtime-handlers').create(undefined,{productSourceProvider:f.provider})[f.service.kind]},{owner:'downgraded-source-worker'});assert.equal(processed.status,'PAUSED');assert.equal(f.calls(),before);assert((await events()).every(e=>e.status==='REVERSED'));await assert.rejects(f.start(),/Growth/);
 });
+
+
+test('saved product facts remain readable in a read-only investigation without crossing owner or tenant scope',{timeout:120000},async t=>{
+ const f=await fixture(t);f.setFacts([f.fact('manufacturer','Read-only verified maker')]);
+ const reading=await f.start();const processed=await f.process(reading.id);assert.equal(processed.job.status,'COMPLETED');await f.approve(reading.id);
+ const before=await f.balance();
+ const rows=await f.db.transaction(client=>f.service.forItem(client,f.ctx,f.item.itemId),{readOnly:true});
+ assert.equal(rows.length,1);assert.equal(rows[0].fact.value,'Read-only verified maker');assert.equal(rows[0].reading_id,reading.id);
+ await assert.rejects(f.db.transaction(client=>f.service.forItem(client,{...f.ctx,actorId:'foreign-owner'},f.item.itemId),{readOnly:true}),e=>e.status===403);
+ await assert.rejects(f.db.transaction(client=>f.service.forItem(client,{...f.ctx,workspaceId:'foreign-inventory'},f.item.itemId),{readOnly:true}),e=>e.status===403);
+ assert.equal(await f.balance(),before);
+});

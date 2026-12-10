@@ -21,16 +21,20 @@ function queries(itemIds){
  const divisor=column=>'CASE '+[...groups].map(([n,codes])=>"WHEN "+column+" IN ("+codes.map(c=>"'"+c+"'").join(',')+") THEN "+10**n).join(' ')+' ELSE 100 END';
  const places=column=>'CASE '+[...groups].map(([n,codes])=>"WHEN "+column+" IN ("+codes.map(c=>"'"+c+"'").join(',')+") THEN "+n).join(' ')+' ELSE 2 END';
  const major=(minor,column)=>`round(${minor}::numeric/(${divisor(column)}),${places(column)})`;
+ // A new import can precede refreshed table statistics. Keep the item lookup
+ // keyed to each SKU so a streaming cursor cannot repeatedly scan the whole
+ // catalogue after PostgreSQL underestimates a newly populated workspace.
  const inventory=`SELECT i.name AS "Product",i.base_code AS "Item code",s.code AS "SKU",s.variant_label AS "Variant",
  i.unit_label AS "Unit",l.name AS "Location",coalesce(b.on_hand,0) AS "On hand",p.amount_minor AS "Selling price (minor)",${major('p.amount_minor','p.currency')} AS "Selling price",
  p.currency AS "Price currency",c.quantity_units AS "Units with recorded cost",c.total_cost_minor AS "Inventory value (minor)",${major('c.total_cost_minor','a.base_currency')} AS "Inventory value",a.base_currency AS "Book currency"
- FROM items i JOIN skus s ON s.workspace_id=i.workspace_id AND s.item_id=i.id
+ FROM skus s JOIN LATERAL(SELECT item.id,item.workspace_id,item.name,item.base_code,item.unit_label
+   FROM items item WHERE item.workspace_id=s.workspace_id AND item.id=s.item_id OFFSET 0)i ON true
  LEFT JOIN balances b ON b.workspace_id=s.workspace_id AND b.sku_id=s.id
  LEFT JOIN locations l ON l.workspace_id=b.workspace_id AND l.id=b.location_id
  LEFT JOIN accounting_inventory_cost_balances c ON c.workspace_id=b.workspace_id AND c.sku_id=b.sku_id AND c.location_id=b.location_id
  LEFT JOIN accounting_settings a ON a.workspace_id=i.workspace_id
  LEFT JOIN LATERAL(SELECT amount_minor,currency FROM sku_prices WHERE workspace_id=s.workspace_id AND sku_id=s.id ORDER BY created_at DESC,id DESC LIMIT 1)p ON true
- WHERE i.workspace_id=$1${itemIds?' AND i.id=ANY($2::text[])':''}`;
+ WHERE s.workspace_id=$1${itemIds?' AND s.item_id=ANY($2::text[])':''}`;
  const selected=[['Products','SELECT * FROM items WHERE workspace_id=$1 AND id=ANY($2::text[])'],
  ['SKUs and variants','SELECT * FROM skus WHERE workspace_id=$1 AND item_id=ANY($2::text[])'],
  ['Stock by location','SELECT b.* FROM balances b JOIN skus s ON s.workspace_id=b.workspace_id AND s.id=b.sku_id WHERE b.workspace_id=$1 AND s.item_id=ANY($2::text[])'],

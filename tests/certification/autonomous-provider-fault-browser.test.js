@@ -49,7 +49,14 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     const identity=(await database.query(`SELECT w.id AS workspace_id,u.id AS actor_id FROM workspaces w
       JOIN users u ON u.workspace_id=w.id AND u.role='owner' WHERE w.name=$1`,[business])).rows[0];
     const ctx={workspaceId:identity.workspace_id,actorId:identity.actor_id};
-    const place=await locations.createLocation(database,ctx,{name:`Parts Bay ${suffix}`,kind:'warehouse'});
+    // This is the retained legacy bounded-purchasing contract, with real paid-plan
+    // enforcement. An unsubscribed registration is not an automatic-mail fixture.
+    await database.query(`INSERT INTO account_subscriptions(id,account_id,plan_id,plan_version_id,status,billing_interval,source)
+      SELECT $1,owner_account_id,'pro','wallet-foundation:pro','COMP','CUSTOM','OFFLINE_PROVIDER_FAULT_CERTIFICATION'
+      FROM workspaces WHERE id=$2 ON CONFLICT(account_id) DO UPDATE SET
+      plan_id=EXCLUDED.plan_id,plan_version_id=EXCLUDED.plan_version_id,status=EXCLUDED.status,source=EXCLUDED.source`,
+    [newId('sub'),ctx.workspaceId]);
+    const place=await locations.createLocation(database,ctx,{name:`Parts Bay ${suffix}`,kind:'warehouse',address:'1 Fixture Road, Monroe, NY 10950'});
     const supplier=await commerce.createSupplier(database,ctx,
       {name:`Regional Components ${suffix}`,email:`orders-${suffix.toLowerCase()}@supplier.example.test`});
     const connectorId=newId('con');const at=nowIso();
@@ -78,6 +85,17 @@ test('browser purchasing refuses unproven provider responses and revoked authori
       [newId('rpol'),ctx.workspaceId,product.skuIds[0],place.id,supplier.id,at]);
       return product.skuIds[0];
     }
+    async function checkOperation(){
+      await Promise.all([page.waitForURL(`${base}/autopilot`),
+        page.getByRole('button',{name:'Check the operation now'}).click()]);
+      // The browser queues a durable review. Run its actual maintenance batches,
+      // without claiming any mail effect before the revocation/fault checks.
+      const handler=runtime.create(providers)['autopilot.evaluate'];let batches=0,result;
+      while((result=await jobs.processOne(database,{'autopilot.evaluate':handler},{owner:'fault-review-worker'}))){
+        assert.equal(result.status,'COMPLETED',JSON.stringify(result));assert(++batches<20,'Review batches must finish');
+      }
+      assert(batches>0,'The browser must queue a business review');await page.reload();
+    }
     const firstSku=await seedShortage('Rotor Bolt');
     await page.goto(`${base}/autopilot`);
     await Promise.all([page.waitForURL(/\/autopilot#jobs$/),page.locator('.job')
@@ -88,14 +106,13 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     await page.locator('input[name="weeklyValue"]').fill('500');
     await Promise.all([page.waitForURL(`${base}/autopilot`),
       page.getByRole('button',{name:'Confirm these limits'}).click()]);
-    await Promise.all([page.waitForURL(`${base}/autopilot`),
-      page.getByRole('button',{name:'Check the operation now'}).click()]);
+    await checkOperation();
     const firstWork=(await database.query(`SELECT * FROM work_items WHERE workspace_id=$1
       AND affected_entities LIKE $2 ORDER BY created_at DESC LIMIT 1`,
     [ctx.workspaceId,`%${firstSku}%`])).rows[0];
+    assert.ok(firstWork,`An authorized shortage must produce work: ${await page.locator('main').innerText()}`);
     assert.equal(firstWork.execution_status,'EXECUTING');
-    await Promise.all([page.waitForURL(`${base}/autopilot`),
-      page.getByRole('button',{name:'Check the operation now'}).click()]);
+    await checkOperation();
     const repeated=(await database.query(`SELECT COUNT(*)::int AS work_count FROM work_items
       WHERE workspace_id=$1 AND affected_entities LIKE $2`,
     [ctx.workspaceId,`%${firstSku}%`])).rows[0];
@@ -103,7 +120,7 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     await Promise.all([page.waitForURL(/\/autopilot#jobs$/),page.locator('.job')
       .filter({hasText:'Email suppliers'}).getByRole('button',{name:'Take this back'}).click()]);
     assert.match(await page.locator('main').innerText(),/That authority was removed immediately/i);
-    await jobs.processOne(database,runtime.create(providers),{owner:'fault-mail-worker'});
+    await jobs.processOne(database,runtime.create(providers),{owner:'fault-mail-worker',kinds:['provider.effect']});
     const firstEffect=(await database.query(`SELECT status,result FROM stockchief_runtime.provider_effects
       WHERE workspace_id=$1 AND id=$2`,[ctx.workspaceId,JSON.parse(firstWork.outcome).effectId])).rows[0];
     const firstOrder=(await database.query(`SELECT status FROM purchase_orders WHERE workspace_id=$1 AND id=$2`,
@@ -116,13 +133,12 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     const secondSku=await seedShortage('Caliper Spring');
     await Promise.all([page.waitForURL(/\/autopilot#jobs$/),page.locator('.job')
       .filter({hasText:'Email suppliers'}).getByRole('button',{name:'Let StockChief do this'}).click()]);
-    await Promise.all([page.waitForURL(`${base}/autopilot`),
-      page.getByRole('button',{name:'Check the operation now'}).click()]);
+    await checkOperation();
     const secondWork=(await database.query(`SELECT * FROM work_items WHERE workspace_id=$1
       AND affected_entities LIKE $2 ORDER BY created_at DESC LIMIT 1`,
     [ctx.workspaceId,`%${secondSku}%`])).rows[0];
     assert.equal(secondWork.execution_status,'EXECUTING');
-    await jobs.processOne(database,runtime.create(providers),{owner:'unverified-receipt-worker'});
+    await jobs.processOne(database,runtime.create(providers),{owner:'unverified-receipt-worker',kinds:['provider.effect']});
     const unverified=(await database.query(`SELECT status,result FROM stockchief_runtime.provider_effects
       WHERE workspace_id=$1 AND id=$2`,[ctx.workspaceId,JSON.parse(secondWork.outcome).effectId])).rows[0];
     const unverifiedOrder=(await database.query(`SELECT status FROM purchase_orders WHERE workspace_id=$1 AND id=$2`,
@@ -134,8 +150,7 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     // A third work item models a worker dying after claim but before it calls
     // the provider. Recovery must fence the old claim and avoid a duplicate send.
     const thirdSku=await seedShortage('Cable Washer');
-    await Promise.all([page.waitForURL(`${base}/autopilot`),
-      page.getByRole('button',{name:'Check the operation now'}).click()]);
+    await checkOperation();
     const thirdWork=(await database.query(`SELECT * FROM work_items WHERE workspace_id=$1
       AND affected_entities LIKE $2 ORDER BY created_at DESC LIMIT 1`,
     [ctx.workspaceId,`%${thirdSku}%`])).rows[0];
@@ -149,7 +164,7 @@ test('browser purchasing refuses unproven provider responses and revoked authori
     const afterCrash=(await database.query(`SELECT status FROM stockchief_runtime.provider_effects
       WHERE workspace_id=$1 AND id=$2`,[ctx.workspaceId,thirdEffectId])).rows[0];
     const callsBeforeRetry=sendCalls;
-    await jobs.processOne(database,runtime.create(providers),{owner:'crash-replay-worker'});
+    await jobs.processOne(database,runtime.create(providers),{owner:'crash-replay-worker',kinds:['provider.effect']});
     t.diagnostic(`After stale claim: effect=${afterCrash.status}, provider calls after retry=${sendCalls-callsBeforeRetry}`);
     assert.equal(afterCrash.status,'AMBIGUOUS');
     assert.equal(sendCalls,callsBeforeRetry,'A stale provider claim must not dispatch twice.');

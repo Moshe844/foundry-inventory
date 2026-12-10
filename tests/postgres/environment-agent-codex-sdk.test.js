@@ -1,5 +1,7 @@
 'use strict';
 process.env.NODE_ENV='test';
+// This retained raw-cost transport fixture predates prepaid customer credits.
+process.env.STOCKCHIEF_AI_METER='cost';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {randomUUID}=require('node:crypto'),base='../../scripts/environment-agent-demo/';
 const goals=require('../../src/assistant/postgres-goal-store'),wire=require(base+'codex-wire');
@@ -61,7 +63,7 @@ test('actual Codex SDK in network-none Docker: governed MCP, native restart, and
  const chromium=await require('playwright').chromium.launch({headless:true});
  const browser=await require(base+'browser').createBrowserTools(chromium,{origin:inspection.origin,audit});
  t.after(async()=>{await browser.close();await chromium.close();await inspection.close();await relay.close();budget.close();await db.close();await cluster.stop();fs.rmSync(tmp,{recursive:true,force:true});});
- const image=JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;
+ const image=process.env.STOCKCHIEF_OFFLINE_CODEX_IMAGE||JSON.parse(fs.readFileSync(path.join(out,'runtime.json'))).image;
  const options={session,transport,budget,gateway,browser,codexImage:image,audit,offlineOnly:true,credentials:{openai:'FAKE'}};
  process.env.STOCKCHIEF_CODEX_SDK_DEMO='1';t.after(()=>{delete process.env.STOCKCHIEF_CODEX_SDK_DEMO;});
  const first=await require(base+'codex-runtime').run(options);
@@ -72,7 +74,9 @@ test('actual Codex SDK in network-none Docker: governed MCP, native restart, and
  assert.equal((await require('../../src/assistant/postgres-codex-verification').verify(db,ctx,await goals.get(db,ctx,held.id),first.answer,(await gateway.authorize()).catalogue,{browser})).verified,true,'The real SDK source-reference report passes unchanged host and fresh-browser verification');
  const cp=(await goals.get(db,ctx,held.id)).checkpoint.harness;
  assert(cp.native.codex.threadId);assert(Object.keys(cp.native.codex.files).length);assert.equal(cp.codexRequests,2);
- assert.equal(Object.values(cp.evidence).length,2);assert(Object.values(cp.evidence)[0].text.includes('STALE_BROWSER_REFERENCE'));
+ const browserEvidence=Object.values(cp.evidence).filter(entry=>entry.name==='environment_browser');
+ assert.equal(browserEvidence.length,2);assert(browserEvidence[0].text.includes('STALE_BROWSER_REFERENCE'));
+ assert(Object.values(cp.evidence).filter(entry=>entry.name!=='environment_browser').every(entry=>['authorized_environment','authorized_navigation'].includes(entry.name)),'Startup authority records are separate from the two browser observations');
  assert(!cp.progress,'bespoke repeat controller is absent');assert(!cp.native.openaiHistory);
  resumed=true;
  const second=await require(base+'codex-runtime').run({...options,resumeContext:'Describe the observation already made.'});
@@ -85,7 +89,7 @@ test('actual Codex SDK in network-none Docker: governed MCP, native restart, and
  const charges=(await db.query('SELECT model,status,maximum_minor,actual_minor FROM commercial_model_cost_holds WHERE goal_id=$1',[held.id])).rows;
  assert.equal(charges.length,5);assert(charges.every(h=>h.model===wire.MODEL&&h.status==='SETTLED'&&Number(h.maximum_minor)<=30));
  assert.equal((await goals.get(db,ctx,held.id)).checkpoint.harness.codexRequests,5,'native compaction counts as a model request');
- const journalAfterCompaction=await session.evidenceIndex();assert.equal(journalAfterCompaction.length,2);
+ const journalAfterCompaction=await session.evidenceIndex();assert.deepEqual(journalAfterCompaction.filter(entry=>entry.tool==='environment_browser').map(entry=>entry.id).sort(),browserEvidence.map(entry=>entry.id).sort());
  assert.equal((await session.evidence({id:journalAfterCompaction[0].id,offset:0})).sha256,journalAfterCompaction[0].sha256);
  // The real commercial layer must refuse an over-cap count before generation.
  countTokens=(300000-3000*wire.PRICES.output)/wire.PRICES.input+1;

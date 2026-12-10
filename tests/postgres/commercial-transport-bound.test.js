@@ -1,4 +1,6 @@
-'use strict';process.env.NODE_ENV='test';
+'use strict';
+// This fixture covers retained dollar-cost accounting; launch customers use prepaid credits.
+process.env.STOCKCHIEF_AI_METER='cost';process.env.NODE_ENV='test';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 test('verified single-attempt transport reserves its full request bound without changing ceilings or old holds',{timeout:90000},async t=>{
  const cluster=await require('../helpers/postgres-cluster').startCluster(),db=require('../../src/db/postgres').openPostgres(cluster.connectionString);await require('../../src/db/migrate-postgres').migratePostgres(db);t.after(async()=>{await db.close();await cluster.stop();});

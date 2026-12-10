@@ -8,7 +8,7 @@ test('physical stock rejects duplicate serials, impossible dates and quantities;
  const serial='DEVICE-'+randomUUID();await inventory.receive(db,ctx,{skuId:skus.serial,locationId:a.id,quantity:1,serials:[serial],idempotencyKey:'serial-first'});
  await assert.rejects(inventory.receive(db,ctx,{skuId:skus.serial,locationId:b.id,quantity:1,serials:[serial],idempotencyKey:'serial-again'}),e=>e.status===400&&/already/.test(e.message));
  await assert.rejects(inventory.receive(db,ctx,{skuId:skus.lot,locationId:a.id,quantity:5,lotCode:'EARLY',lotReceivedAt:'2026-10-01',expiresAt:'2026-01-01',idempotencyKey:'expired'}),/expires before/);
- await assert.rejects(inventory.receive(db,ctx,{skuId:skus.quantity,locationId:a.id,quantity:99999999999,idempotencyKey:'huge'}),/supported maximum/);
+ await assert.rejects(inventory.receive(db,ctx,{skuId:skus.quantity,locationId:a.id,quantity:99999999999,idempotencyKey:'huge'}),/supported (?:per-movement )?maximum/);
  await assert.rejects(inventory.receive(db,ctx,{skuId:skus.quantity,locationId:a.id,quantity:2.5,idempotencyKey:'fraction'}),/whole number/);
  const receipt={skuId:skus.quantity,locationId:a.id,quantity:7,reference:'SAME-RECEIPT',idempotencyKey:'quantity-first'};await inventory.receive(db,ctx,receipt);assert((await inventory.receive(db,ctx,receipt)).replayed);
  await assert.rejects(inventory.issue(db,ctx,{skuId:skus.quantity,locationId:a.id,quantity:1,reasonCode:'used',occurredAt:'2031-01-01',idempotencyKey:'future'}),/future/);

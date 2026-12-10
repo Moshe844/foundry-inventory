@@ -72,14 +72,17 @@ test('PostgreSQL rendered UI completes onboarding, catalog, location and stock t
       FROM workspaces w JOIN locations l ON l.workspace_id=w.id JOIN skus s ON s.workspace_id=w.id
       WHERE w.name='Harbour Clothing' AND l.name='Main Warehouse' AND s.code='SHOE-BLACK-8'`)).rows[0];
     assert.ok(identity);
+    const actor=(await database.query("SELECT id FROM users WHERE workspace_id=$1 AND role='owner'",[identity.workspace_id])).rows[0];
+    await require('../../src/accounting/postgres-ledger').configure(database,{workspaceId:identity.workspace_id,actorId:actor.id},{currency:'USD',startDate:'2020-01-01'});
 
     const received=await agent.post(`/inventory/${itemId}/receive`).type('form').send({_csrf:csrfFrom(detail.text),
-      skuId:identity.sku_id,locationId:identity.location_id,quantity:'7',reference:'OPENING-1',
+      skuId:identity.sku_id,locationId:identity.location_id,quantity:'7',unitCost:'1.25',reference:'OPENING-1',
       idempotencyKey:'catalog-ui-opening-one'});
     assert.equal(received.status,303);
     const afterReceipt=await agent.get(`/inventory/${itemId}`);
-    assert.match(afterReceipt.text,/>\s*7\s*<\/span>\s*<span class="rm-stat__d">pairs on hand/);
-    assert.match(afterReceipt.text,/OPENING-1/);
+    assert.match(afterReceipt.text,/<span>On hand<\/span><strong data-count-up>7<\/strong>/);
+    assert.match(afterReceipt.text,/7 on hand/);
+    const receiptHistory=await agent.get(`/inventory/${itemId}?tab=history`);assert.equal(receiptHistory.status,200);assert.match(receiptHistory.text,/OPENING-1/);
 
     const issued=await agent.post(`/inventory/${itemId}/issue`).type('form').send({_csrf:csrfFrom(afterReceipt.text),
       skuId:identity.sku_id,locationId:identity.location_id,quantity:'2',reasonCode:'sold',reference:'SO-UI-1',
