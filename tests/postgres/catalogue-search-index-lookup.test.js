@@ -18,7 +18,7 @@ test('stock search finds exactly what the single OR condition found, through ind
  await db.query("INSERT INTO lots(id,workspace_id,sku_id,code,created_at) VALUES($1,$2,$3,'LOT-77A',$4)",[randomUUID(),w,coffee.skuIds[0],at]);
  await db.query("INSERT INTO serial_units(id,workspace_id,sku_id,serial,status,location_id,received_at,updated_at) VALUES($1,$2,$3,'SN-ABC-1',$4,$5,$6,$6)",[randomUUID(),w,meter.skuIds[0],'in_stock',f.location.id,at]);
  await db.query("INSERT INTO reorder_policies(id,workspace_id,sku_id,location_id,reorder_point,created_at,updated_at) VALUES($1,$2,$3,$4,5,$5,$5)",[randomUUID(),w,coffee.skuIds[1],f.location.id,at]);
- const coffeeLabels=(await db.query('SELECT variant_label FROM skus WHERE item_id=$1 ORDER BY id',[coffee.itemId])).rows.map(r=>r.variant_label);
+ const coffeeRows=(await db.query('SELECT variant_label,is_active FROM skus WHERE item_id=$1 ORDER BY id',[coffee.itemId])).rows,coffeeLabels=coffeeRows.map(r=>r.variant_label),activeCoffeeLabel=coffeeRows.find(r=>Number(r.is_active)).variant_label,archivedCoffeeLabel=coffeeRows.find(r=>!Number(r.is_active)).variant_label;
  assert(coffeeLabels.every(Boolean),'variants carry labels to search');
  // The previous condition, verbatim, as the reference.
  const reference=async(q,{includeArchived=false,archivedOnly=false}={})=>(await db.query(`SELECT i.id FROM items i
@@ -42,8 +42,10 @@ test('stock search finds exactly what the single OR condition found, through ind
  }
  assert(found>20,'the searches exercise real matches');
  // Every field is reachable on its own.
- for(const [q,item] of [['Blue Widget',widget],['BW-100',widget],['0123456789012',widget],['LOT-77A',coffee],['SN-ABC-1',meter],[coffeeLabels[0],coffee]])
+ for(const [q,item] of [['Blue Widget',widget],['BW-100',widget],['0123456789012',widget],['LOT-77A',coffee],['SN-ABC-1',meter],[activeCoffeeLabel,coffee]])
   assert((await listed({q})).ids.includes(item.itemId),`"${q}" finds its product`);
+ assert(!(await listed({q:archivedCoffeeLabel})).ids.includes(coffee.itemId),'An archived variant label stays out of ordinary search');
+ assert((await listed({q:archivedCoffeeLabel,includeArchived:true})).ids.includes(coffee.itemId),'Including archived variants restores that exact label match');
  assert.deepEqual((await listed({q:'LAMP-9'})).ids,[],'archived products stay out of an ordinary search');
  assert.deepEqual((await listed({q:'LAMP-9',archivedOnly:true})).ids,[lamp.itemId]);
  // "lamp" finds one product by name and another only by its SKU code; with archived
