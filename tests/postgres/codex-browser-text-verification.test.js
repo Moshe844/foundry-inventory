@@ -13,6 +13,11 @@ test('real website form remains verifiable after navigation chrome changes; actu
  const web=request.agent(app),login=await web.get('/login'),csrf=/name="_csrf" value="([^"]+)"/.exec(login.text)[1];
  const signed=await web.post('/login').type('form').send({_csrf:csrf,email,password}),cookie=signed.headers['set-cookie'].find(c=>c.startsWith('foundry.sid='));
  const tools=await require('../../scripts/environment-agent-demo/browser').createBrowserTools(browser,{origin});cleanup.push(()=>tools.close());
+ // The assertion varies navigation chrome only. The live report preview must
+ // finish its asynchronous update before comparing the complete form regions.
+ const settlePreview=async()=>{await tools.page.locator('#report-canvas.is-updating').waitFor({state:'hidden',timeout:15000});return tools.inspect();};
+ const readFresh=tools.verifyObservation;
+ tools.verifyObservation=async(...args)=>{await readFresh(...args);return settlePreview();};
  await tools.context.addCookies([{name:'foundry.sid',value:cookie.split(';')[0].slice('foundry.sid='.length),url:origin}]);
  const fixture=require('../fixtures/codex-browser-line-shift.json');
  const store=require('../../src/assistant/postgres-goal-store'),goal=await store.claim(db,ctx,(await store.create(db,ctx,fixture.request)).id);
@@ -21,7 +26,7 @@ test('real website form remains verifiable after navigation chrome changes; actu
  // This is the real report-builder route from the recorded trace, reached as
  // host test setup. No route/field knowledge is added to the embedded agent.
  await tools.page.goto(origin+'/reports');
- const form=await session.execute('environment_browser',{action:'recorded-navigation'},()=>tools.restore(origin+'/reports/builder?dataset=stock'));
+ const form=await session.execute('environment_browser',{action:'recorded-navigation'},async()=>{await tools.restore(origin+'/reports/builder?dataset=stock');return settlePreview();});
  assert(form.textRegions.some(region=>region.tag==='form'));
  const saved=await store.get(db,ctx,goal.id),entry=Object.values(saved.checkpoint.harness.evidence).findLast(e=>e.name==='environment_browser');
  // Insert unrelated navigation chrome into the ORIGINAL observation as an
